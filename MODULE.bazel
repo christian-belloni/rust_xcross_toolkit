@@ -57,6 +57,8 @@ crate.from_cargo(
     incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
         "aarch64-linux-android",
         "aarch64-unknown-linux-gnu",
         "x86_64-apple-darwin",

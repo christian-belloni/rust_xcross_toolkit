@@ -110,6 +110,8 @@ rust_xcross_toolkit/   public rules and private implementation
 toolchains/            uniffi_toolchain definition
 tools/uniffi_bindgen/  the uniffi-bindgen CLI crate
 examples/hello_world/  Swift and Kotlin end-to-end example
+examples/android_app/  Android APK + emulator test
+examples/ios_app/      iOS app + UI test
 tests/                 smoke tests
 ```
 
