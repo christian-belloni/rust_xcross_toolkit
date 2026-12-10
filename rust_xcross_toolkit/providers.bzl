@@ -1,0 +1,18 @@
+"""Providers exposed by rust_xcross_toolkit."""
+
+UniffiInfo = provider(
+    doc = "Information about UniFFI bindings generated from a Rust library.",
+    fields = {
+        "crate_name": "The Rust crate name the bindings were generated for.",
+        "crate_root": "Struct describing this crate's staged UniFFI root, or None.",
+        "deps": "List of UniffiInfo from transitive UniFFI dependencies.",
+        "ffi_header": "Depset with the generated C FFI header (Swift), if any.",
+        "ffi_modulemap": "Depset with the generated C FFI modulemap (Swift), if any.",
+        "kotlin_srcs": "Depset of generated Kotlin sources.",
+        "python_srcs": "Depset of generated Python sources.",
+        "ruby_srcs": "Depset of generated Ruby sources.",
+        "shared_library": "Depset with the compiled shared library.",
+        "static_library": "Depset with the compiled static library.",
+        "swift_srcs": "Depset of generated Swift sources.",
+    },
+)

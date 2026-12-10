@@ -1,0 +1,12 @@
+# Use platform specific configuration on every platform.
+common --enable_platform_specific_config
+
+# Keep the action environment hermetic.
+build --incompatible_strict_action_env
+
+# Show test output when something fails.
+test --test_output=errors
+
+# Apple toolchains need an explicit deployment target; the host default is
+# below what Swift's standard library requires.
+build:macos --minimum_os_version=12.0

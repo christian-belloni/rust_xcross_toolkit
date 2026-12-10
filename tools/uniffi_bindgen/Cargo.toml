@@ -1,0 +1,15 @@
+[package]
+name = "uniffi_bindgen_tool"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/main.rs"
+
+[dependencies]
+# `cargo-metadata` is deliberately disabled: under Bazel there is no Cargo
+# workspace, and uniffi-bindgen would otherwise shell out to `cargo metadata`.
+# `macro-scaffolding` is kept so the example crates can share this crate hub.
+uniffi = { version = "0.33", default-features = false, features = ["cli", "macro-scaffolding"] }
