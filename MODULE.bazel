@@ -72,13 +72,19 @@ register_toolchains("@coreutils_toolchains//:all")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "uniffi_maven",
-    artifacts = [
-        "junit:junit:4.13.2",
-        "net.java.dev.jna:jna:5.19.1",
-    ],
+    artifacts = ["net.java.dev.jna:jna:5.19.1"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
 use_repo(maven, "uniffi_maven")
+
+# Test-only artifacts; dev_dependency keeps them out of downstream modules.
+maven_test = use_extension("@rules_jvm_external//:extensions.bzl", "maven", dev_dependency = True)
+maven_test.install(
+    name = "uniffi_test_maven",
+    artifacts = ["junit:junit:4.13.2"],
+    repositories = ["https://repo1.maven.org/maven2"],
+)
+use_repo(maven_test, "uniffi_test_maven")
 
 # ---------------------------------------------------------------------------
 # Our own UniFFI toolchain.

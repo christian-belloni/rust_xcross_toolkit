@@ -54,6 +54,6 @@ kt_jvm_test(
     test_class = "com.example.hello.HelloWorldTest",
     deps = [
         ":hello_world_kotlin",
-        "@uniffi_maven//:junit_junit",
+        "@uniffi_test_maven//:junit_junit",
     ],
 )
