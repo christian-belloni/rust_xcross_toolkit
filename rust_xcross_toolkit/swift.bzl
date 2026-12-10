@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", "cc_import")
 load("@rules_swift//swift:swift.bzl", "swift_interop_hint", "swift_library")
 load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_field")
 
-def _macos_deployment_copts(version):
+def macos_deployment_copts(version):
     """Deployment-target copts for macOS targets.
 
     The hermetic LLVM C++ toolchain reports an unversioned triple, so Swift
@@ -33,7 +33,7 @@ def uniffi_swift_library(name, library, module_name, deps = [], minimum_os_versi
     """
     copts = kwargs.pop("copts", [])
     if minimum_os_version:
-        copts = _macos_deployment_copts(minimum_os_version) + copts
+        copts = macos_deployment_copts(minimum_os_version) + copts
 
     uniffi_field(name = name + "_swift_srcs", library = library, field = "swift_srcs")
     uniffi_field(name = name + "_header", library = library, field = "ffi_header")

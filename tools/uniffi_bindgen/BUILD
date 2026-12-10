@@ -1,3 +1,4 @@
+load("@uniffi_bindgen_crates//uniffi_bindgen_tool:data.bzl", "all_crate_deps")
 load("//tools:defs.bzl", "uniffi_bindgen_tool")
 
 exports_files([
@@ -7,5 +8,5 @@ exports_files([
 
 uniffi_bindgen_tool(
     name = "uniffi_bindgen",
-    deps = ["@uniffi_bindgen_crates//:uniffi"],
+    deps = all_crate_deps(),
 )

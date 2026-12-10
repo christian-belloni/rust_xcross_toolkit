@@ -153,7 +153,7 @@ def uniffi_library(
         visibility: Visibility applied to every generated target.
         **kwargs: Forwarded to the underlying rules_rs Rust rules.
     """
-    edition = kwargs.pop("edition", "2021")
+    edition = kwargs.pop("edition", "2024")
 
     has_swift = False
     has_other = False

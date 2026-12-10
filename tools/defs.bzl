@@ -14,7 +14,6 @@ def uniffi_bindgen_tool(name, deps, **kwargs):
         name = name,
         srcs = ["src/main.rs"],
         crate_name = "uniffi_bindgen_tool",
-        edition = "2021",
         deps = deps,
         visibility = ["//visibility:public"],
         **kwargs

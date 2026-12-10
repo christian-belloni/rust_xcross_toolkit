@@ -128,5 +128,9 @@ bazel test //...
 - On macOS, the hermetic LLVM C++ toolchain reports an unversioned target
   triple, so the Swift adapter adds an explicit deployment target
   (`minimum_os_version`, default `12.0`).
+- `swift_test` (and Swift binaries in general) additionally need an Apple C++
+  toolchain: with the LLVM toolchain that Rust uses, rules_swift's internal
+  tools cannot link the Swift runtime. The example's Swift test is therefore
+  tagged `manual`. `kt_jvm_test` runs normally.
 - The crate hub for the bindgen tool must be declared by the root module; a
   module extension cannot call another module extension.
