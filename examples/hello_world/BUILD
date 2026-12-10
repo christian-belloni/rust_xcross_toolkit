@@ -1,7 +1,7 @@
 load("@rules_apple//apple:macos.bzl", "macos_unit_test")
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
-load("//rust_xcross_toolkit:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
+load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -29,6 +29,11 @@ uniffi_swift_library(
 
 uniffi_kotlin_library(
     name = "hello_world_kotlin",
+    library = ":hello_world",
+)
+
+uniffi_android_library(
+    name = "hello_world_android",
     library = ":hello_world",
 )
 

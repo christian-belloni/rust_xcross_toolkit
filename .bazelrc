@@ -10,3 +10,13 @@ test --test_output=errors
 # Apple toolchains need an explicit deployment target; the host default is
 # below what Swift's standard library requires.
 build:macos --minimum_os_version=12.0
+
+# Hermetic Android SDK/NDK license acceptance.
+common --repo_env=ACCEPTED_ANDROID_SDK_LICENSE_VERSION=37.0
+common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
+
+# Java language/runtime level required by the Android rules and tools.
+build --java_language_version=25
+build --java_runtime_version=25
+build --tool_java_language_version=25
+build --tool_java_runtime_version=25
