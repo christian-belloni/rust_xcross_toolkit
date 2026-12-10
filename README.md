@@ -75,6 +75,24 @@ for the generated modulemap.
 - **Hermetic CLI.** The bindgen tool is built without the `cargo-metadata`
   feature, so it never shells out to Cargo, and formatting is disabled
   (`--no-format`) since formatters are not hermetic inputs.
+- **One Rust compile per target.** Metadata lives in both the shared and static
+  library, so Swift targets read it from the static archive they already link
+  against; other languages read it from the shared library they already ship.
+  A crate only compiles twice when it serves both kinds of consumer.
+- **Depsets end to end.** Transitive crate roots and action inputs are depsets,
+  and command lines are built with `ctx.actions.args()`.
+
+## Performance
+
+The rules follow Bazel's [performance guidelines](https://bazel.build/rules/performance)
+for rulesets: transitive data is published as depsets, depsets are not flattened
+except to render the TOML config, and action inputs stay depsets.
+
+A synthetic canary profiles analysis of a 50-deep dependency chain:
+
+```sh
+tests/performance/profile.sh
+```
 
 ## Repository layout
 

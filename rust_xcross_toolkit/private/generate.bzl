@@ -5,21 +5,32 @@ load("//toolchains:toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
 _SHARED_LIBRARY_EXTENSIONS = [".dylib", ".so", ".dll"]
 _STATIC_LIBRARY_EXTENSIONS = [".a", ".lib"]
 
-def shared_library_from_target(target):
-    """Returns the shared library produced by `target`.
+def _library_kind(file):
+    for extension in _SHARED_LIBRARY_EXTENSIONS:
+        if file.basename.endswith(extension):
+            return "shared"
+    for extension in _STATIC_LIBRARY_EXTENSIONS:
+        if file.basename.endswith(extension):
+            return "static"
+    return None
+
+def library_from_target(target):
+    """Returns (kind, file) for the shared or static library produced by `target`.
 
     Args:
-        target: A target (usually `rust_shared_library`) whose outputs include a
-            shared library.
+        target: A target whose outputs include a shared or static library.
 
     Returns:
-        The shared library `File`.
+        A tuple `(kind, file)` where `kind` is "shared" or "static".
     """
+
+    # Bounded exception to the "no to_list" guideline: these are a rule's own
+    # direct outputs (a handful of files), not a transitive accumulation.
     for file in target[DefaultInfo].files.to_list():
-        for extension in _SHARED_LIBRARY_EXTENSIONS:
-            if file.basename.endswith(extension):
-                return file
-    fail("No shared library found in %s; `library` must be a rust_shared_library" % target.label)
+        kind = _library_kind(file)
+        if kind:
+            return (kind, file)
+    fail("No shared or static library found in %s" % target.label)
 
 def static_library_from_target(target):
     """Returns the static library files produced by `target`.
@@ -99,11 +110,11 @@ def run_bindgen(ctx, language, library, crate_name, module_name, config, crate_r
     Args:
         ctx: The rule context.
         language: Binding language to generate.
-        library: Compiled shared library to read UniFFI metadata from.
+        library: Compiled library to read UniFFI metadata from.
         crate_name: Rust crate name.
         module_name: Foreign module name (Swift FFI module).
         config: Optional global config file.
-        crate_root_files: Files staged into crate root directories.
+        crate_root_files: Depset of files staged into crate root directories.
 
     Returns:
         The list of generated files, in `bindings_outputs` order.
@@ -111,25 +122,26 @@ def run_bindgen(ctx, language, library, crate_name, module_name, config, crate_r
     tool = ctx.toolchains[UNIFFI_TOOLCHAIN_TYPE].uniffi_bindgen
     outputs = bindings_outputs(ctx, language, crate_name, module_name)
 
-    inputs = [library] + crate_root_files
-    arguments = [
-        "generate",
-        library.path,
-        "--language",
-        language,
-        "--out-dir",
-        outputs["out_dir"],
-        # Formatting tools are not hermetic build inputs; leave output unformatted.
-        "--no-format",
-    ]
+    inputs = depset(
+        direct = [library] + ([config] if config else []),
+        transitive = [crate_root_files],
+    )
+
+    args = ctx.actions.args()
+    args.add("generate")
+    args.add(library)
+    args.add("--language", language)
+    args.add("--out-dir", outputs["out_dir"])
+
+    # Formatting tools are not hermetic build inputs; leave output unformatted.
+    args.add("--no-format")
     if config:
-        inputs.append(config)
-        arguments += ["--config", config.path]
+        args.add("--config", config)
 
     ctx.actions.run(
         inputs = inputs,
         executable = tool,
-        arguments = arguments,
+        arguments = [args],
         outputs = outputs["files"],
         mnemonic = "UniffiGenerate" + language.capitalize(),
         progress_message = "Generating UniFFI %s bindings for %%{label}" % language,
