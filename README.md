@@ -8,8 +8,8 @@ This ruleset is part of `rust_xcross_toolkit`. It generates foreign-language
 bindings from a Rust library built with [rules_rs](https://github.com/hermeticbuild/rules_rs)
 and wires them into the corresponding native rules.
 
-> **Status:** early. Swift is the first supported binding target. APIs may
-> change without notice.
+> **Status:** early. Swift and Kotlin/JVM are supported binding targets. APIs
+> may change without notice.
 
 ## Installation
 
@@ -39,7 +39,7 @@ register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
 ## Usage
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit:defs.bzl", "uniffi_library", "uniffi_swift_library")
+load("@rust_xcross_toolkit//rust_xcross_toolkit:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
 
 uniffi_library(
     name = "math",
@@ -54,15 +54,24 @@ uniffi_swift_library(
     library = ":math",
     module_name = "math",
 )
+
+uniffi_kotlin_library(
+    name = "math_kotlin",
+    library = ":math",
+)
 ```
 
-`uniffi_library` builds a shared library (for metadata) and a static library
-(for linking) from `srcs`, then runs `uniffi-bindgen generate` for every
-requested language. Its outputs are exposed through `UniffiInfo`.
+`uniffi_library` builds the Rust library, then runs `uniffi-bindgen generate`
+for every requested language. Its outputs are exposed through `UniffiInfo`.
 
 `uniffi_swift_library` turns those outputs into a `swift_library`, including a
 `cc_import` for the C FFI header and static library plus a `swift_interop_hint`
 for the generated modulemap.
+
+`uniffi_kotlin_library` turns them into a `kt_jvm_library` with JNA on the
+compile classpath and the shared library in its runfiles (the Kotlin bindings
+call the native code through JNA). At runtime, point `jna.library.path` at the
+runfiles directory containing the shared library.
 
 ## How it works
 
@@ -100,7 +109,7 @@ tests/performance/profile.sh
 rust_xcross_toolkit/   public rules and private implementation
 toolchains/            uniffi_toolchain definition
 tools/uniffi_bindgen/  the uniffi-bindgen CLI crate
-examples/hello_world/  Swift end-to-end example
+examples/hello_world/  Swift and Kotlin end-to-end example
 tests/                 smoke tests
 ```
 
@@ -112,8 +121,8 @@ bazel test //...
 
 ## Known limitations
 
-- Only the Swift adapter is implemented so far; Kotlin, Python and Ruby
-  generation exists in the core rule but has no native adapter yet.
+- Swift and Kotlin/JVM adapters are implemented; Android, Python and Ruby
+  adapters are not yet.
 - UDL-based crates are accepted (`udl` attribute) but proc-macros are the
   supported path.
 - On macOS, the hermetic LLVM C++ toolchain reports an unversioned target

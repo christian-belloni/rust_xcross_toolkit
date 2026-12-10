@@ -2,27 +2,7 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_import")
 load("@rules_swift//swift:swift.bzl", "swift_interop_hint", "swift_library")
-load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
-
-def _uniffi_field_impl(ctx):
-    info = ctx.attr.library[UniffiInfo]
-    return [DefaultInfo(files = getattr(info, ctx.attr.field))]
-
-_uniffi_field = rule(
-    implementation = _uniffi_field_impl,
-    attrs = {
-        "field": attr.string(
-            doc = "UniffiInfo field to expose.",
-            mandatory = True,
-        ),
-        "library": attr.label(
-            doc = "UniFFI library to extract from.",
-            mandatory = True,
-            providers = [UniffiInfo],
-        ),
-    },
-    doc = "Exposes one UniffiInfo field as DefaultInfo files.",
-)
+load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_field")
 
 def _macos_deployment_copts(version):
     """Deployment-target copts for macOS targets.
@@ -55,10 +35,10 @@ def uniffi_swift_library(name, library, module_name, deps = [], minimum_os_versi
     if minimum_os_version:
         copts = _macos_deployment_copts(minimum_os_version) + copts
 
-    _uniffi_field(name = name + "_swift_srcs", library = library, field = "swift_srcs")
-    _uniffi_field(name = name + "_header", library = library, field = "ffi_header")
-    _uniffi_field(name = name + "_modulemap", library = library, field = "ffi_modulemap")
-    _uniffi_field(name = name + "_static", library = library, field = "static_library")
+    uniffi_field(name = name + "_swift_srcs", library = library, field = "swift_srcs")
+    uniffi_field(name = name + "_header", library = library, field = "ffi_header")
+    uniffi_field(name = name + "_modulemap", library = library, field = "ffi_modulemap")
+    uniffi_field(name = name + "_static", library = library, field = "static_library")
 
     swift_interop_hint(
         name = name + "_interop",

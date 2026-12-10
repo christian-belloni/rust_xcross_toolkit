@@ -14,6 +14,8 @@ bazel_dep(name = "llvm", version = "0.8.27")
 
 # Foreign-language integration.
 bazel_dep(name = "rules_swift", version = "4.4.0")
+bazel_dep(name = "rules_kotlin", version = "2.4.21")
+bazel_dep(name = "rules_jvm_external", version = "7.2")
 
 # ---------------------------------------------------------------------------
 # Rust toolchain
@@ -55,6 +57,17 @@ bazel_lib_toolchains.coreutils()
 use_repo(bazel_lib_toolchains, "coreutils_toolchains")
 
 register_toolchains("@coreutils_toolchains//:all")
+
+# ---------------------------------------------------------------------------
+# JVM dependencies for the Kotlin bindings (JNA is used by uniffi).
+# ---------------------------------------------------------------------------
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    name = "uniffi_maven",
+    artifacts = ["net.java.dev.jna:jna:5.19.1"],
+    repositories = ["https://repo1.maven.org/maven2"],
+)
+use_repo(maven, "uniffi_maven")
 
 # ---------------------------------------------------------------------------
 # Our own UniFFI toolchain.
