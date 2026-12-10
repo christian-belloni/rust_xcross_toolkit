@@ -1,6 +1,7 @@
+load("@rules_apple//apple:macos.bzl", "macos_unit_test")
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
-load("@rules_swift//swift:swift.bzl", "swift_test")
-load("//rust_xcross_toolkit:defs.bzl", "macos_deployment_copts", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//rust_xcross_toolkit:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -31,15 +32,18 @@ uniffi_kotlin_library(
     library = ":hello_world",
 )
 
-swift_test(
-    name = "hello_world_swift_test",
+swift_library(
+    name = "hello_world_swift_test_lib",
+    testonly = True,
     srcs = ["HelloWorldTests.swift"],
-    copts = macos_deployment_copts("12.0"),
-    # The hermetic LLVM C++ toolchain used for Rust cannot link the Swift
-    # runtime for rules_swift's internal test tools. Run this explicitly once
-    # an Apple C++ toolchain is configured for the invocation.
-    tags = ["manual"],
     deps = [":hello_world_swift"],
+    alwayslink = True,
+)
+
+macos_unit_test(
+    name = "hello_world_swift_test",
+    minimum_os_version = "12.0",
+    deps = [":hello_world_swift_test_lib"],
 )
 
 kt_jvm_test(
