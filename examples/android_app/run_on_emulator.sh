@@ -2,24 +2,38 @@
 # Installs and launches the hello_world APK on an Android emulator, verifies the
 # activity text, and shuts the emulator down on exit if this script started it.
 #
-# Usage: examples/android_app/run_on_emulator.sh [apk] [avd]
+# Usage: examples/android_app/run_on_emulator.sh [apk] [avd] [emulator] [adb] [system-image-paths]
+#
+# When `emulator`, `adb` and `system-image-paths` are given (the Bazel test does
+# this with the hermetic SDK), a throwaway AVD is assembled from the hermetic
+# system image. Otherwise the locally installed SDK/AVD is used.
 set -euo pipefail
 
-APK="${1:-bazel-bin/examples/android_app/hello_world_apk.apk}"
+APK="${1:-${UNIFFI_APK:-bazel-bin/examples/android_app/hello_world_apk.apk}}"
 AVD="${2:-${UNIFFI_AVD:-Pixel_8_API_35}}"
+EMULATOR_BIN="${3:-${UNIFFI_EMULATOR:-}}"
+ADB_BIN="${4:-${UNIFFI_ADB:-}}"
+SYSTEM_IMAGE_PATHS="${5:-${UNIFFI_SYSTEM_IMAGE_PATHS:-}}"
 
-SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
-ADB="$SDK/platform-tools/adb"
-EMULATOR="$SDK/emulator/emulator"
 PACKAGE="com.example.helloworld"
 ACTIVITY="$PACKAGE/.MainActivity"
 EXPECTED="2 + 3 = 5"
+EMULATOR_PORT="5556"
+AVD_NAME="uniffi_test"
 
+WORKDIR=""
 STARTED_EMULATOR=0
+EMULATOR_PID=""
 cleanup() {
     if [ "$STARTED_EMULATOR" = "1" ]; then
         echo "Shutting down emulator..."
         "$ADB" emu kill >/dev/null 2>&1 || true
+        if [ -n "$EMULATOR_PID" ]; then
+            kill "$EMULATOR_PID" 2>/dev/null || true
+        fi
+    fi
+    if [ -n "$WORKDIR" ]; then
+        rm -rf "$WORKDIR"
     fi
 }
 trap cleanup EXIT
@@ -29,18 +43,96 @@ if [ ! -f "$APK" ]; then
     exit 1
 fi
 
-if ! "$ADB" get-state >/dev/null 2>&1; then
-    echo "Starting emulator $AVD..."
-    nohup "$EMULATOR" -avd "$AVD" -no-snapshot -no-audio -no-window >/dev/null 2>&1 &
-    STARTED_EMULATOR=1
-    "$ADB" wait-for-device
+if [ -n "$EMULATOR_BIN" ]; then
+    # Hermetic mode: assemble an AVD from the hermetic SDK.
+    EMULATOR="$EMULATOR_BIN"
+    ADB="$ADB_BIN"
+    read -r -a image_files <<< "$SYSTEM_IMAGE_PATHS"
+    SYSDIR=$(cd "$(dirname "${image_files[0]}")" && pwd)
+    SDK_ROOT=$(cd "$SYSDIR/../../../.." && pwd)
+    export ANDROID_HOME="$SDK_ROOT"
+    export ANDROID_SDK_ROOT="$SDK_ROOT"
+
+    WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/uniffi_emulator.XXXXXX")
+    mkdir -p "$WORKDIR/avd/$AVD_NAME.avd" "$WORKDIR/emulator" "$WORKDIR/user"
+
+    cat > "$WORKDIR/avd/$AVD_NAME.ini" <<EOF
+avd.ini.encoding=UTF-8
+path=$WORKDIR/avd/$AVD_NAME.avd
+path.rel=avd/$AVD_NAME.avd
+target=android-35
+EOF
+
+    cat > "$WORKDIR/avd/$AVD_NAME.avd/config.ini" <<EOF
+AvdId=$AVD_NAME
+PlayStore.enabled=false
+abi.type=arm64-v8a
+avd.ini.displayname=$AVD_NAME
+avd.ini.encoding=UTF-8
+disk.dataPartition.size=2G
+hw.accelerometer=yes
+hw.audioInput=no
+hw.audioOutput=no
+hw.cpu.arch=arm64
+hw.cpu.ncore=4
+hw.gpu.enabled=yes
+hw.gpu.mode=swiftshader_indirect
+hw.keyboard=yes
+hw.lcd.density=320
+hw.lcd.height=1920
+hw.lcd.width=1080
+hw.ramSize=2048
+image.sysdir.1=$SYSDIR/
+tag.display=Default Android System Image
+tag.id=default
+vm.heapSize=256
+EOF
+
+    export ANDROID_AVD_HOME="$WORKDIR/avd"
+    export ANDROID_EMULATOR_HOME="$WORKDIR/emulator"
+    export ANDROID_USER_HOME="$WORKDIR/user"
+    export ANDROID_SERIAL="emulator-$EMULATOR_PORT"
+    EMULATOR_ARGS=(-avd "$AVD_NAME" -port "$EMULATOR_PORT")
+else
+    SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+    ADB="$SDK/platform-tools/adb"
+    EMULATOR="$SDK/emulator/emulator"
+    EMULATOR_ARGS=(-avd "$AVD")
 fi
+
+EMULATOR_LOG="${WORKDIR:-${TMPDIR:-/tmp}}/emulator.log"
+
+if ! "$ADB" get-state >/dev/null 2>&1; then
+    echo "Starting emulator..."
+    nohup "$EMULATOR" "${EMULATOR_ARGS[@]}" \
+        -no-snapshot -no-audio -no-window -no-boot-anim \
+        -gpu swiftshader_indirect > "$EMULATOR_LOG" 2>&1 &
+    EMULATOR_PID=$!
+    STARTED_EMULATOR=1
+fi
+
+echo "Waiting for device..."
+device_deadline=$((SECONDS + 120))
+until "$ADB" get-state >/dev/null 2>&1; do
+    if [ -n "$EMULATOR_PID" ] && ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+        echo "Emulator exited before registering with adb; log:" >&2
+        tail -30 "$EMULATOR_LOG" >&2
+        exit 1
+    fi
+    if [ "$SECONDS" -ge "$device_deadline" ]; then
+        echo "Emulator did not register with adb; log:" >&2
+        tail -30 "$EMULATOR_LOG" >&2
+        exit 1
+    fi
+    sleep 1
+done
 
 echo "Waiting for boot..."
 boot_deadline=$((SECONDS + 300))
 until [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
     if [ "$SECONDS" -ge "$boot_deadline" ]; then
-        echo "Emulator did not boot within 5 minutes" >&2
+        echo "Emulator did not boot within 5 minutes; log:" >&2
+        tail -30 "$EMULATOR_LOG" >&2
         exit 1
     fi
     sleep 2

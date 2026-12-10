@@ -46,13 +46,23 @@ android_binary(
 sh_test(
     name = "hello_world_apk_emulator_test",
     srcs = ["run_on_emulator.sh"],
-    args = ["$(rootpath :hello_world_apk.apk)"],
-    data = [":hello_world_apk.apk"],
+    data = [
+        ":hello_world_apk.apk",
+        "@androidsdk//:adb",
+        "@androidsdk//:emulator",
+        "@androidsdk//:emulator_images_android_35_arm64-v8a",
+        "@androidsdk//:emulator_runtime",
+    ],
+    env = {
+        "UNIFFI_ADB": "$(rootpath @androidsdk//:adb)",
+        "UNIFFI_APK": "$(rootpath :hello_world_apk.apk)",
+        "UNIFFI_EMULATOR": "$(rootpath @androidsdk//:emulator)",
+        "UNIFFI_SYSTEM_IMAGE_PATHS": "$(rootpaths @androidsdk//:emulator_images_android_35_arm64-v8a)",
+    },
     env_inherit = [
         "ANDROID_HOME",
         "ANDROID_SDK_ROOT",
         "HOME",
-        "UNIFFI_AVD",
     ],
     tags = [
         "exclusive",

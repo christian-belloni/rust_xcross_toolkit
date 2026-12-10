@@ -103,6 +103,11 @@ android.sdk(
     build_tools_version = "37.0.0",
     version = "37.0",
 )
+android.emulator(version = "37.1.11")
+android.system_image(
+    arch = "arm64-v8a",
+    version = "35",
+)
 android.ndk(version = "r29")
 use_repo(android, "androidndk", "androidsdk")
 
