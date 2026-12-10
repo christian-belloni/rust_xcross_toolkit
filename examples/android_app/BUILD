@@ -1,0 +1,62 @@
+load("@rules_android//rules:rules.bzl", "android_binary")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# Build for an Android ABI, e.g.:
+#   bazel build //examples/android_app:hello_world_apk \
+#     --platforms=@rules_android//:arm64-v8a \
+#     --android_platforms=@rules_android//:arm64-v8a
+uniffi_library(
+    name = "hello_world_rust",
+    srcs = ["src/lib.rs"],
+    # The uniffi proc-macros read Cargo.toml to derive package metadata.
+    compile_data = ["Cargo.toml"],
+    crate_name = "hello_world_android",
+    languages = ["kotlin"],
+    deps = ["@uniffi_bindgen_crates//uniffi"],
+)
+
+uniffi_android_library(
+    name = "hello_world_android",
+    library = ":hello_world_rust",
+)
+
+kt_android_library(
+    name = "app_lib",
+    srcs = ["MainActivity.kt"],
+    manifest = "AndroidManifest.xml",
+    deps = [":hello_world_android"],
+)
+
+android_binary(
+    name = "hello_world_apk",
+    manifest = "AndroidManifest.xml",
+    # Requires Android platform flags; not part of `bazel test //...`.
+    tags = ["manual"],
+    deps = [":app_lib"],
+)
+
+# Installs the APK on an emulator, verifies the activity text, then shuts the
+# emulator down if this test started it. Requires an Android target platform:
+#   bazel test --config=android_arm64 \
+#     //examples/android_app:hello_world_apk_emulator_test
+sh_test(
+    name = "hello_world_apk_emulator_test",
+    srcs = ["run_on_emulator.sh"],
+    args = ["$(rootpath :hello_world_apk.apk)"],
+    data = [":hello_world_apk.apk"],
+    env_inherit = [
+        "ANDROID_HOME",
+        "ANDROID_SDK_ROOT",
+        "HOME",
+        "UNIFFI_AVD",
+    ],
+    tags = [
+        "exclusive",
+        "local",
+        "manual",
+    ],
+)

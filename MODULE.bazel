@@ -20,6 +20,7 @@ bazel_dep(name = "llvm", version = "0.8.27")
 bazel_dep(name = "rules_swift", version = "4.4.0")
 bazel_dep(name = "rules_kotlin", version = "2.4.21")
 bazel_dep(name = "rules_jvm_external", version = "7.2")
+bazel_dep(name = "rules_shell", version = "0.8.0")
 bazel_dep(name = "rules_java", version = "9.9.0")
 bazel_dep(name = "rules_android", version = "0.8.2")
 bazel_dep(name = "rules_android_ndk", version = "0.1.5")
@@ -35,6 +36,7 @@ use_repo(rules_rust, "rules_rust")
 rust_toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 rust_toolchains.toolchain(
     edition = "2024",
+    use_rust_redist = False,
     version = "1.100.0",
 )
 use_repo(rust_toolchains, "default_rust_toolchains")
@@ -55,8 +57,10 @@ crate.from_cargo(
     incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
+        "aarch64-linux-android",
         "aarch64-unknown-linux-gnu",
         "x86_64-apple-darwin",
+        "x86_64-linux-android",
         "x86_64-unknown-linux-gnu",
     ],
 )

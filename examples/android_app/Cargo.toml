@@ -1,0 +1,7 @@
+[package]
+name = "hello_world_android"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+uniffi = "0.33"
