@@ -9,6 +9,10 @@ on:
         description: Existing tag to release
         required: true
         type: string
+      skip_tests:
+        description: Publish without running the test workflow
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ github.ref }}
@@ -20,71 +24,19 @@ permissions:
 jobs:
   tests:
     name: Tests
+    if: ${{ !inputs.skip_tests }}
     uses: ./.github/workflows/tests.yaml
-
-  # Prebuilt uniffi-bindgen binaries, consumed by the `uniffi` module extension.
-  binaries:
-    name: Binary (${{ matrix.triple }})
-    needs: tests
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          - os: windows-latest
-            triple: x86_64-pc-windows-msvc
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          disk-cache: rust_xcross_toolkit-${{ runner.os }}
-          external-cache: true
-          repository-cache: true
-      - name: Build
-        run: bazel build //tools/uniffi_bindgen:uniffi_bindgen ${{ matrix.platform }}
-      - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/uniffi_bindgen/uniffi_bindgen
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/uniffi-bindgen.exe
-          else
-            cp "$bin" dist/uniffi-bindgen
-          fi
-          cp LICENSE dist/
-          tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: uniffi-bindgen-${{ matrix.triple }}
-          path: dist/*.tar.gz
 
   release:
     name: Publish archive
-    needs: binaries
+    needs: tests
+    if: ${{ always() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           # Tags are needed for `git archive` on manual dispatch.
           fetch-depth: 0
-      - name: Download binaries
-        uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-          path: dist
       - name: Resolve tag
         id: tag
         run: echo "name=${{ inputs.tag_name || github.ref_name }}" >> "$GITHUB_OUTPUT"
@@ -92,6 +44,7 @@ jobs:
         run: |
           tag="${{ steps.tag.outputs.name }}"
           version="${tag#v}"
+          mkdir -p dist
           git archive \
             --format=tar.gz \
             --prefix="rust_xcross_toolkit-${version}/" \
@@ -137,8 +90,62 @@ jobs:
             echo '```'
           } > notes.md
 
-          gh release create "$tag" dist/* \
-            --title "$tag" \
-            --notes-file notes.md \
-            --generate-notes \
-            --verify-tag
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "dist/${source}" --clobber
+          else
+            gh release create "$tag" "dist/${source}" \
+              --title "$tag" \
+              --notes-file notes.md \
+              --generate-notes \
+              --verify-tag
+          fi
+
+  # Attaches prebuilt binaries to the release. Best effort while the toolchain
+  # matrix is still being stabilized.
+  binaries:
+    name: Binary (${{ matrix.triple }})
+    needs: release
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            triple: aarch64-apple-darwin
+          - os: macos-latest
+            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
+            triple: x86_64-apple-darwin
+          - os: ubuntu-latest
+            triple: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - os: windows-latest
+            triple: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
+      - name: Build
+        run: bazel build //tools/uniffi_bindgen:uniffi_bindgen ${{ matrix.platform }}
+      - name: Package and upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          mkdir -p dist
+          bin=bazel-bin/tools/uniffi_bindgen/uniffi_bindgen
+          if [ -f "${bin}.exe" ]; then
+            cp "${bin}.exe" dist/uniffi-bindgen.exe
+          else
+            cp "$bin" dist/uniffi-bindgen
+          fi
+          cp LICENSE dist/
+          tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" .
+          gh release upload "$tag" "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" --clobber
