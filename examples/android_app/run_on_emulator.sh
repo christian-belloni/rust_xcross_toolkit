@@ -21,6 +21,17 @@ EXPECTED="2 + 3 = 5"
 EMULATOR_PORT="5556"
 AVD_NAME="uniffi_test"
 
+# The system image ABI must match both the host and the APK.
+ABI="${UNIFFI_ABI:-arm64-v8a}"
+case "$ABI" in
+    arm64-v8a) CPU_ARCH="arm64" ;;
+    x86_64) CPU_ARCH="x86_64" ;;
+    *)
+        echo "unsupported ABI: $ABI" >&2
+        exit 1
+        ;;
+esac
+
 WORKDIR=""
 STARTED_EMULATOR=0
 EMULATOR_PID=""
@@ -66,14 +77,14 @@ EOF
     cat > "$WORKDIR/avd/$AVD_NAME.avd/config.ini" <<EOF
 AvdId=$AVD_NAME
 PlayStore.enabled=false
-abi.type=arm64-v8a
+abi.type=$ABI
 avd.ini.displayname=$AVD_NAME
 avd.ini.encoding=UTF-8
 disk.dataPartition.size=2G
 hw.accelerometer=yes
 hw.audioInput=no
 hw.audioOutput=no
-hw.cpu.arch=arm64
+hw.cpu.arch=$CPU_ARCH
 hw.cpu.ncore=4
 hw.gpu.enabled=yes
 hw.gpu.mode=swiftshader_indirect

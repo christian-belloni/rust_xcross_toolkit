@@ -39,8 +39,8 @@ jobs:
         if: runner.os == 'macOS'
         run: bazel test //examples/hello_world:hello_world_swift_test --test_output=errors
 
-  platform-tests:
-    name: Platform tests (macOS)
+  ios-simulator:
+    name: iOS simulator test (macOS)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,15 +51,9 @@ jobs:
           path: |
             ~/.cache/bazel
             ~/Library/Caches/bazel
-          key: bazel-platform-${{ runner.os }}-${{ hashFiles('MODULE.bazel', '**/Cargo.lock') }}
+          key: bazel-ios-${{ runner.os }}-${{ hashFiles('MODULE.bazel', '**/Cargo.lock') }}
           restore-keys: |
-            bazel-platform-${{ runner.os }}-
-      - name: Android emulator test
-        run: >-
-          bazel test --config=android_arm64
-          //examples/android_app:hello_world_apk_emulator_test
-          --test_output=errors
-          --test_timeout=900
+            bazel-ios-${{ runner.os }}-
       - name: Select iOS simulator
         id: simulator
         run: |
@@ -74,6 +68,35 @@ jobs:
           --ios_simulator_device="${{ steps.simulator.outputs.device }}"
           --ios_simulator_version="${{ steps.simulator.outputs.version }}"
           --test_output=errors
+
+  # Hosted macOS runners don't expose nested virtualization, so the Android
+  # emulator runs on Linux with KVM and the x86_64 system image.
+  android-emulator:
+    name: Android emulator test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.2
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+          key: bazel-android-${{ runner.os }}-${{ hashFiles('MODULE.bazel', '**/Cargo.lock') }}
+          restore-keys: |
+            bazel-android-${{ runner.os }}-
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Android emulator test
+        run: >-
+          bazel test --config=android_x86_64
+          //examples/android_app:hello_world_apk_emulator_test
+          --test_output=errors
+          --test_timeout=900
 
   consumer:
     name: Downstream consumer

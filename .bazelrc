@@ -15,6 +15,9 @@ build:macos --minimum_os_version=12.0
 common --repo_env=ACCEPTED_ANDROID_SDK_LICENSE_VERSION=37.0
 common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
 
+# rules_rs Windows Rust toolchains need the LLVM MSVC ABI constraint on the host.
+common:windows --host_platform=//platforms:local_windows_msvc
+
 # Java language/runtime level required by the Android rules and tools.
 build --java_language_version=25
 build --java_runtime_version=25

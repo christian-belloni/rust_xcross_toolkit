@@ -40,9 +40,10 @@ android_binary(
 )
 
 # Installs the APK on an emulator, verifies the activity text, then shuts the
-# emulator down if this test started it. Requires an Android target platform:
-#   bazel test --config=android_arm64 \
-#     //examples/android_app:hello_world_apk_emulator_test
+# emulator down if this test started it. The APK ABI must match the system image
+# selected below:
+#   macOS arm64:  bazel test --config=android_arm64 ...
+#   Linux x86_64: bazel test --config=android_x86_64 ...
 sh_test(
     name = "hello_world_apk_emulator_test",
     srcs = ["run_on_emulator.sh"],
@@ -50,15 +51,27 @@ sh_test(
         ":hello_world_apk.apk",
         "@androidsdk//:adb",
         "@androidsdk//:emulator",
-        "@androidsdk//:emulator_images_android_35_arm64-v8a",
         "@androidsdk//:emulator_runtime",
-    ],
-    env = {
-        "UNIFFI_ADB": "$(rootpath @androidsdk//:adb)",
-        "UNIFFI_APK": "$(rootpath :hello_world_apk.apk)",
-        "UNIFFI_EMULATOR": "$(rootpath @androidsdk//:emulator)",
-        "UNIFFI_SYSTEM_IMAGE_PATHS": "$(rootpaths @androidsdk//:emulator_images_android_35_arm64-v8a)",
-    },
+    ] + select({
+        "@platforms//cpu:aarch64": ["@androidsdk//:emulator_images_android_35_arm64-v8a"],
+        "@platforms//cpu:x86_64": ["@androidsdk//:emulator_images_android_35_x86_64"],
+    }),
+    env = select({
+        "@platforms//cpu:aarch64": {
+            "UNIFFI_ABI": "arm64-v8a",
+            "UNIFFI_ADB": "$(rootpath @androidsdk//:adb)",
+            "UNIFFI_APK": "$(rootpath :hello_world_apk.apk)",
+            "UNIFFI_EMULATOR": "$(rootpath @androidsdk//:emulator)",
+            "UNIFFI_SYSTEM_IMAGE_PATHS": "$(rootpaths @androidsdk//:emulator_images_android_35_arm64-v8a)",
+        },
+        "@platforms//cpu:x86_64": {
+            "UNIFFI_ABI": "x86_64",
+            "UNIFFI_ADB": "$(rootpath @androidsdk//:adb)",
+            "UNIFFI_APK": "$(rootpath :hello_world_apk.apk)",
+            "UNIFFI_EMULATOR": "$(rootpath @androidsdk//:emulator)",
+            "UNIFFI_SYSTEM_IMAGE_PATHS": "$(rootpaths @androidsdk//:emulator_images_android_35_x86_64)",
+        },
+    }),
     env_inherit = [
         "ANDROID_HOME",
         "ANDROID_SDK_ROOT",

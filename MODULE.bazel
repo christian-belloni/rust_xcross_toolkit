@@ -127,6 +127,10 @@ android.system_image(
     arch = "arm64-v8a",
     version = "35",
 )
+android.system_image(
+    arch = "x86_64",
+    version = "35",
+)
 android.ndk(version = "r29")
 use_repo(android, "androidndk", "androidsdk")
 
