@@ -141,13 +141,18 @@ jobs:
           version="${tag#v}"
           mkdir -p dist
           bin=bazel-bin/tools/uniffi_bindgen/uniffi_bindgen
+          files=()
           if [ -f "${bin}.exe" ]; then
             cp "${bin}.exe" dist/uniffi-bindgen.exe
+            files+=(uniffi-bindgen.exe)
           else
             cp "$bin" dist/uniffi-bindgen
+            files+=(uniffi-bindgen)
           fi
           cp LICENSE dist/
-          tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" .
+          files+=(LICENSE)
+          # List the files: archiving `.` would include the archive being written.
+          tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: uniffi-bindgen-${{ matrix.triple }}
