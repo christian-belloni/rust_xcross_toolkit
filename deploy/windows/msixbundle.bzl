@@ -5,6 +5,7 @@ distribution artifact. Unsigned, like the individual packages.
 """
 
 load("//deploy:providers.bzl", "AppPackageInfo")
+load(":toolchain.bzl", "MSIX_TOOLCHAIN_TYPE")
 
 def _msixbundle_impl(ctx):
     packages = [dep[AppPackageInfo] for dep in ctx.attr.packages]
@@ -38,7 +39,7 @@ def _msixbundle_impl(ctx):
 
     ctx.actions.run(
         inputs = depset([package.artifact for package in packages]),
-        executable = ctx.attr._tool[DefaultInfo].files_to_run,
+        executable = ctx.toolchains[MSIX_TOOLCHAIN_TYPE].bundle_pack,
         arguments = [args],
         outputs = [out],
         mnemonic = "MsixBundlePack",
@@ -67,11 +68,7 @@ msixbundle = rule(
             mandatory = True,
             providers = [AppPackageInfo],
         ),
-        "_tool": attr.label(
-            cfg = "exec",
-            default = Label("//tools/msix_bundle_pack:msix_bundle_pack"),
-            executable = True,
-        ),
     },
     doc = "Groups architecture-specific MSIX packages into an unsigned MSIX bundle.",
+    toolchains = [MSIX_TOOLCHAIN_TYPE],
 )

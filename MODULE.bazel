@@ -182,6 +182,8 @@ use_repo(maven_android, "uniffi_android_maven")
 # ---------------------------------------------------------------------------
 register_toolchains("//toolchains:default_uniffi")
 
+register_toolchains("//deploy/windows:default_msix")
+
 # Prebuilt uniffi-bindgen binaries. Dev-only: CI selects this toolchain with
 # --extra_toolchains to avoid compiling the CLI for every test.
 uniffi = use_extension("//rust_xcross_toolkit:extensions.bzl", "uniffi", dev_dependency = True)

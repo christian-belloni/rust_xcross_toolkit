@@ -10,6 +10,7 @@ re-checking against a Windows validator when signing is added.
 """
 
 load("//deploy:providers.bzl", "AppPackageInfo")
+load(":toolchain.bzl", "MSIX_TOOLCHAIN_TYPE")
 
 _REQUIRED_ASSETS = ["StoreLogo.png"]
 _VISUAL_ASSETS = ["Square150x150Logo.png", "Square44x44Logo.png"]
@@ -295,7 +296,7 @@ def _msix_bundle_impl(ctx):
 
     ctx.actions.run(
         inputs = depset([manifest, content_types] + [file for (file, _) in files]),
-        executable = ctx.attr._msix_pack[DefaultInfo].files_to_run,
+        executable = ctx.toolchains[MSIX_TOOLCHAIN_TYPE].pack,
         arguments = [args],
         outputs = [out],
         mnemonic = "MsixPack",
@@ -411,11 +412,7 @@ msix_bundle = rule(
             default = "1.0.0.0",
             doc = "Four-part MSIX version.",
         ),
-        "_msix_pack": attr.label(
-            cfg = "exec",
-            default = Label("//tools/msix_pack:msix_pack"),
-            executable = True,
-        ),
     },
     doc = "Packages an application into an unsigned MSIX archive.",
+    toolchains = [MSIX_TOOLCHAIN_TYPE],
 )

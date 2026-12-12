@@ -4,6 +4,14 @@ MSIX packaging rules. They produce **unsigned** packages: the archives are
 structurally valid (manifest, content types, block map) but not installable
 until signed.
 
+The packaging executables come from the `msix_toolchain`. This repository
+registers `//deploy/windows:default_msix`; downstream modules must register it
+too:
+
+```starlark
+register_toolchains("@rust_xcross_toolkit//deploy/windows:default_msix")
+```
+
 ## `msix_bundle`
 
 ```starlark
