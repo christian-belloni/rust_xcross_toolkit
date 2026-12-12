@@ -126,6 +126,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Binaries must correspond to the released tag, not the dispatched ref.
+          ref: ${{ inputs.tag_name || github.ref_name }}
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
