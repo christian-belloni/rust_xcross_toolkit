@@ -80,6 +80,51 @@ bzl_library(
     ],
 )
 
+# --- Deployment rules -------------------------------------------------------
+
+bzl_library(
+    name = "deploy_providers",
+    srcs = ["//rust_xcross_toolkit/deploy:providers.bzl"],
+)
+
+bzl_library(
+    name = "deploy_msix_toolchain",
+    srcs = ["//rust_xcross_toolkit/deploy/windows:toolchain.bzl"],
+)
+
+bzl_library(
+    name = "deploy_msix",
+    srcs = ["//rust_xcross_toolkit/deploy/windows:msix.bzl"],
+    deps = [
+        ":deploy_msix_toolchain",
+        ":deploy_providers",
+    ],
+)
+
+bzl_library(
+    name = "deploy_msixbundle",
+    srcs = ["//rust_xcross_toolkit/deploy/windows:msixbundle.bzl"],
+    deps = [
+        ":deploy_msix_toolchain",
+        ":deploy_providers",
+    ],
+)
+
+bzl_library(
+    name = "deploy_appinstaller",
+    srcs = ["//rust_xcross_toolkit/deploy/windows:appinstaller.bzl"],
+    deps = [":deploy_providers"],
+)
+
+bzl_library(
+    name = "deploy_signing",
+    srcs = ["//rust_xcross_toolkit/deploy/windows:signing.bzl"],
+    deps = [
+        ":deploy_msix_toolchain",
+        ":deploy_providers",
+    ],
+)
+
 # --- Generated docs ---------------------------------------------------------
 
 stardoc(
@@ -115,4 +160,46 @@ stardoc(
     out = "toolchain.md",
     input = "//toolchains:toolchain.bzl",
     deps = [":toolchain"],
+)
+
+stardoc(
+    name = "deploy_providers_doc",
+    out = "deploy_providers.md",
+    input = "//rust_xcross_toolkit/deploy:providers.bzl",
+    deps = [":deploy_providers"],
+)
+
+stardoc(
+    name = "deploy_msix_toolchain_doc",
+    out = "deploy_msix_toolchain.md",
+    input = "//rust_xcross_toolkit/deploy/windows:toolchain.bzl",
+    deps = [":deploy_msix_toolchain"],
+)
+
+stardoc(
+    name = "deploy_msix_doc",
+    out = "deploy_msix.md",
+    input = "//rust_xcross_toolkit/deploy/windows:msix.bzl",
+    deps = [":deploy_msix"],
+)
+
+stardoc(
+    name = "deploy_msixbundle_doc",
+    out = "deploy_msixbundle.md",
+    input = "//rust_xcross_toolkit/deploy/windows:msixbundle.bzl",
+    deps = [":deploy_msixbundle"],
+)
+
+stardoc(
+    name = "deploy_appinstaller_doc",
+    out = "deploy_appinstaller.md",
+    input = "//rust_xcross_toolkit/deploy/windows:appinstaller.bzl",
+    deps = [":deploy_appinstaller"],
+)
+
+stardoc(
+    name = "deploy_signing_doc",
+    out = "deploy_signing.md",
+    input = "//rust_xcross_toolkit/deploy/windows:signing.bzl",
+    deps = [":deploy_signing"],
 )
