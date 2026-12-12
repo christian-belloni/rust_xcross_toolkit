@@ -62,6 +62,11 @@ def check_archive(path, identity):
         return manifest
 
 
+def manifest_of(path):
+    with zipfile.ZipFile(path) as archive:
+        return archive.read("AppxManifest.xml").decode()
+
+
 full = check_archive(sys.argv[1], "com.example.hello")
 assert 'IgnorableNamespaces="uap rescap"' in full, full
 assert "xmlns:rescap=" in full, full
@@ -75,6 +80,9 @@ assert '<uap:SplashScreen Image="Assets\\SplashScreen.png" />' in full, full
 assert '<uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" />' in full, full
 assert "windows.protocol" in full, full
 assert "windows.appService" in full, full
+assert '<PackageDependency Name="Microsoft.VCLibs.140.00"' in full, full
+assert 'MinVersion="10.0.19041.0"' in full, full
+assert '<Resource Language="fr-FR" />' in full, full
 
 minimal = check_archive(sys.argv[2], "com.example.hello.minimal")
 assert "runFullTrust" not in minimal, minimal
@@ -103,5 +111,14 @@ with zipfile.ZipFile(sys.argv[3]) as bundle:
 appinstaller = open(sys.argv[4]).read()
 assert '<MainPackage Name="com.example.hello"' in appinstaller, appinstaller
 assert 'Uri="https://example.com/hello.msix"' in appinstaller, appinstaller
+
+# Framework and resource packages omit the application element.
+framework = manifest_of(sys.argv[5])
+assert "<Framework>true</Framework>" in framework, framework
+assert "<Applications>" not in framework, framework
+
+resource = manifest_of(sys.argv[6])
+assert "<ResourcePackage>true</ResourcePackage>" in resource, resource
+assert "<Applications>" not in resource, resource
 
 print("MSIX contents OK")

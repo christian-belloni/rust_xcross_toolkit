@@ -1,7 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
 load("//deploy/windows:appinstaller.bzl", "appinstaller")
-load("//deploy/windows:msix.bzl", "msix_bundle")
+load("//deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
 load("//deploy/windows:msixbundle.bzl", "msixbundle")
 
 package(default_visibility = ["//visibility:public"])
@@ -20,6 +20,18 @@ rust_binary(
     edition = "2024",
 )
 
+msix_dependency(
+    name = "vclibs",
+    package_name = "Microsoft.VCLibs.140.00",
+    min_version = "14.0.0.0",
+    publisher = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+)
+
+msix_target_device(
+    name = "desktop_19041",
+    min_version = "10.0.19041.0",
+)
+
 msix_bundle(
     name = "hello_msix",
     app_list_entry = "none",
@@ -36,13 +48,19 @@ msix_bundle(
     display_name = "Hello",
     executable = "hello.exe",
     identity_name = "com.example.hello",
+    package_dependencies = [":vclibs"],
     package_extensions = """<uap:Extension Category="windows.appService" Executable="hello.exe" EntryPoint="Windows.FullTrustApplication">
         <uap:AppService Name="com.example.hello.service" />
     </uap:Extension>""",
     payload = {":hello": "hello.exe"},
     publisher = "CN=Example",
+    resources_languages = [
+        "en-US",
+        "fr-FR",
+    ],
     restricted_capabilities = ["unvirtualizedResources"],
     splash_screen_image = "SplashScreen.png",
+    target_device_families = [":desktop_19041"],
 )
 
 msix_bundle(
@@ -79,6 +97,22 @@ appinstaller(
     uri = "https://example.com/hello.appinstaller",
 )
 
+msix_bundle(
+    name = "hello_framework_msix",
+    assets = ["assets/StoreLogo.png"],
+    framework = True,
+    identity_name = "com.example.hello.framework",
+    payload = {":hello": "hello.exe"},
+)
+
+msix_bundle(
+    name = "hello_resource_msix",
+    assets = ["assets/StoreLogo.png"],
+    identity_name = "com.example.hello.resources",
+    payload = {},
+    resource_package = True,
+)
+
 py_test(
     name = "hello_msix_test",
     srcs = ["msix_test.py"],
@@ -87,12 +121,16 @@ py_test(
         "$(rootpath :hello_msix_minimal)",
         "$(rootpath :hello_bundle)",
         "$(rootpath :hello_appinstaller)",
+        "$(rootpath :hello_framework_msix)",
+        "$(rootpath :hello_resource_msix)",
     ],
     data = [
         ":hello_appinstaller",
         ":hello_bundle",
+        ":hello_framework_msix",
         ":hello_msix",
         ":hello_msix_minimal",
+        ":hello_resource_msix",
     ],
     main = "msix_test.py",
 )

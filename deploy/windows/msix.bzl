@@ -3,15 +3,16 @@
 Assembles an unsigned MSIX archive from a payload and generated metadata. The
 archive is structurally valid but not installable until it is signed (which also
 adds the signature part).
+
+The manifest element order follows the AppxManifest schema sequence as
+documented; `Framework`, `ResourcePackage` and `Extensions` placement is worth
+re-checking against a Windows validator when signing is added.
 """
 
 load("//deploy:providers.bzl", "AppPackageInfo")
 
-_REQUIRED_ASSETS = [
-    "Square150x150Logo.png",
-    "Square44x44Logo.png",
-    "StoreLogo.png",
-]
+_REQUIRED_ASSETS = ["StoreLogo.png"]
+_VISUAL_ASSETS = ["Square150x150Logo.png", "Square44x44Logo.png"]
 
 _CONTENT_TYPES = {
     "dll": "application/octet-stream",
@@ -20,6 +21,24 @@ _CONTENT_TYPES = {
     "png": "image/png",
     "xml": "application/xml",
 }
+
+MsixDependencyInfo = provider(
+    doc = "A framework package dependency.",
+    fields = {
+        "min_version": "Minimum package version.",
+        "name": "Package name.",
+        "publisher": "Package publisher.",
+    },
+)
+
+MsixTargetDeviceInfo = provider(
+    doc = "A target device family.",
+    fields = {
+        "max_version_tested": "Highest Windows version tested.",
+        "min_version": "Minimum Windows version.",
+        "name": "Device family name.",
+    },
+)
 
 def _xml_escape(value):
     return (
@@ -33,6 +52,58 @@ def _xml_escape(value):
 def _extension(path):
     parts = path.split(".")
     return parts[-1].lower() if len(parts) > 1 else ""
+
+def _msix_dependency_impl(ctx):
+    return [MsixDependencyInfo(
+        min_version = ctx.attr.min_version,
+        name = ctx.attr.package_name,
+        publisher = ctx.attr.publisher,
+    )]
+
+msix_dependency = rule(
+    implementation = _msix_dependency_impl,
+    attrs = {
+        "min_version": attr.string(
+            doc = "Minimum required version.",
+            mandatory = True,
+        ),
+        "package_name": attr.string(
+            doc = "Framework package name, e.g. Microsoft.VCLibs.140.00.",
+            mandatory = True,
+        ),
+        "publisher": attr.string(
+            doc = "Framework package publisher.",
+            mandatory = True,
+        ),
+    },
+    doc = "Declares a framework package dependency for msix_bundle.",
+)
+
+def _msix_target_device_impl(ctx):
+    return [MsixTargetDeviceInfo(
+        max_version_tested = ctx.attr.max_version_tested,
+        min_version = ctx.attr.min_version,
+        name = ctx.attr.device_family,
+    )]
+
+msix_target_device = rule(
+    implementation = _msix_target_device_impl,
+    attrs = {
+        "device_family": attr.string(
+            default = "Windows.Desktop",
+            doc = "Device family name.",
+        ),
+        "max_version_tested": attr.string(
+            default = "10.0.22621.0",
+            doc = "Highest Windows version tested.",
+        ),
+        "min_version": attr.string(
+            default = "10.0.17763.0",
+            doc = "Minimum Windows version.",
+        ),
+    },
+    doc = "Declares a target device family for msix_bundle.",
+)
 
 def _manifest(ctx, executable):
     display = _xml_escape(ctx.attr.display_name or ctx.label.name)
@@ -57,10 +128,42 @@ def _manifest(ctx, executable):
         "    <Logo>Assets\\StoreLogo.png</Logo>",
         "    <Description>{}</Description>".format(description),
         "  </Properties>",
-        "  <Dependencies>",
-        "    <TargetDeviceFamily Name=\"Windows.Desktop\" MinVersion=\"10.0.17763.0\" MaxVersionTested=\"10.0.22621.0\" />",
-        "  </Dependencies>",
     ]
+
+    if ctx.attr.framework:
+        lines.append("  <Framework>true</Framework>")
+    if ctx.attr.resource_package:
+        lines.append("  <ResourcePackage>true</ResourcePackage>")
+
+    if ctx.attr.resources_languages:
+        lines.append("  <Resources>")
+        for language in ctx.attr.resources_languages:
+            lines.append("    <Resource Language=\"{}\" />".format(_xml_escape(language)))
+        lines.append("  </Resources>")
+
+    lines.append("  <Dependencies>")
+    if ctx.attr.target_device_families:
+        for target in ctx.attr.target_device_families:
+            info = target[MsixTargetDeviceInfo]
+            lines.append(
+                "    <TargetDeviceFamily Name=\"{}\" MinVersion=\"{}\" MaxVersionTested=\"{}\" />".format(
+                    _xml_escape(info.name),
+                    info.min_version,
+                    info.max_version_tested,
+                ),
+            )
+    else:
+        lines.append("    <TargetDeviceFamily Name=\"Windows.Desktop\" MinVersion=\"10.0.17763.0\" MaxVersionTested=\"10.0.22621.0\" />")
+    for target in ctx.attr.package_dependencies:
+        info = target[MsixDependencyInfo]
+        lines.append(
+            "    <PackageDependency Name=\"{}\" Publisher=\"{}\" MinVersion=\"{}\" />".format(
+                _xml_escape(info.name),
+                _xml_escape(info.publisher),
+                info.min_version,
+            ),
+        )
+    lines.append("  </Dependencies>")
 
     capabilities = []
     if ctx.attr.run_full_trust:
@@ -79,45 +182,46 @@ def _manifest(ctx, executable):
         lines.append(ctx.attr.package_extensions)
         lines.append("  </Extensions>")
 
-    visual_attrs = [
-        "DisplayName=\"{}\"".format(display),
-        "Description=\"{}\"".format(description),
-        "BackgroundColor=\"{}\"".format(_xml_escape(ctx.attr.background_color)),
-        "Square150x150Logo=\"Assets\\Square150x150Logo.png\"",
-        "Square44x44Logo=\"Assets\\Square44x44Logo.png\"",
-    ]
-    if ctx.attr.app_list_entry:
-        visual_attrs.append("AppListEntry=\"{}\"".format(ctx.attr.app_list_entry))
+    if executable:
+        visual_attrs = [
+            "DisplayName=\"{}\"".format(display),
+            "Description=\"{}\"".format(description),
+            "BackgroundColor=\"{}\"".format(_xml_escape(ctx.attr.background_color)),
+            "Square150x150Logo=\"Assets\\Square150x150Logo.png\"",
+            "Square44x44Logo=\"Assets\\Square44x44Logo.png\"",
+        ]
+        if ctx.attr.app_list_entry:
+            visual_attrs.append("AppListEntry=\"{}\"".format(ctx.attr.app_list_entry))
 
-    lines.extend([
-        "  <Applications>",
-        "    <Application Id=\"App\" Executable=\"{}\" EntryPoint=\"{}\">".format(
-            _xml_escape(executable),
-            _xml_escape(ctx.attr.entry_point),
-        ),
-        "      <uap:VisualElements " + "\n          ".join(visual_attrs) + ">",
-    ])
+        lines.extend([
+            "  <Applications>",
+            "    <Application Id=\"App\" Executable=\"{}\" EntryPoint=\"{}\">".format(
+                _xml_escape(executable),
+                _xml_escape(ctx.attr.entry_point),
+            ),
+            "      <uap:VisualElements " + "\n          ".join(visual_attrs) + ">",
+        ])
+        if ctx.attr.default_tile_wide_logo:
+            lines.append("        <uap:DefaultTile Wide310x150Logo=\"Assets\\{}\" />".format(
+                _xml_escape(ctx.attr.default_tile_wide_logo),
+            ))
+        if ctx.attr.splash_screen_image:
+            lines.append("        <uap:SplashScreen Image=\"Assets\\{}\" />".format(
+                _xml_escape(ctx.attr.splash_screen_image),
+            ))
+        lines.append("      </uap:VisualElements>")
 
-    if ctx.attr.default_tile_wide_logo:
-        lines.append("        <uap:DefaultTile Wide310x150Logo=\"Assets\\{}\" />".format(
-            _xml_escape(ctx.attr.default_tile_wide_logo),
-        ))
-    if ctx.attr.splash_screen_image:
-        lines.append("        <uap:SplashScreen Image=\"Assets\\{}\" />".format(
-            _xml_escape(ctx.attr.splash_screen_image),
-        ))
-    lines.append("      </uap:VisualElements>")
+        if ctx.attr.application_extensions:
+            lines.append("      <Extensions>")
+            lines.append(ctx.attr.application_extensions)
+            lines.append("      </Extensions>")
 
-    if ctx.attr.application_extensions:
-        lines.append("      <Extensions>")
-        lines.append(ctx.attr.application_extensions)
-        lines.append("      </Extensions>")
+        lines.extend([
+            "    </Application>",
+            "  </Applications>",
+        ])
 
-    lines.extend([
-        "    </Application>",
-        "  </Applications>",
-        "</Package>",
-    ])
+    lines.append("</Package>")
 
     return "\n".join(lines) + "\n"
 
@@ -160,11 +264,14 @@ def _msix_bundle_impl(ctx):
             files.append((asset, "Assets/" + asset.basename))
             asset_names.append(asset.basename)
 
-    for required in _REQUIRED_ASSETS:
-        if required not in asset_names:
-            fail("msix_bundle '%s': missing required asset %s in `assets`" % (ctx.label.name, required))
+    required = list(_REQUIRED_ASSETS)
+    if ctx.attr.executable:
+        required.extend(_VISUAL_ASSETS)
+    for asset in required:
+        if asset not in asset_names:
+            fail("msix_bundle '%s': missing required asset %s in `assets`" % (ctx.label.name, asset))
 
-    if ctx.attr.executable not in entries:
+    if ctx.attr.executable and ctx.attr.executable not in entries:
         fail("msix_bundle '%s': executable '%s' is not among the packaged files %s" % (
             ctx.label.name,
             ctx.attr.executable,
@@ -226,7 +333,7 @@ msix_bundle = rule(
         ),
         "assets": attr.label_list(
             allow_files = True,
-            doc = "Images placed under Assets/. Must include " + ", ".join(_REQUIRED_ASSETS) + ".",
+            doc = "Images placed under Assets/. Must include " + ", ".join(_REQUIRED_ASSETS + _VISUAL_ASSETS) + " for application packages.",
         ),
         "background_color": attr.string(
             default = "transparent",
@@ -249,12 +356,19 @@ msix_bundle = rule(
             doc = "Application EntryPoint.",
         ),
         "executable": attr.string(
-            doc = "Entry point inside the package, matching a payload destination.",
-            mandatory = True,
+            doc = "Entry point inside the package, matching a payload destination. Omit for framework/resource packages.",
+        ),
+        "framework": attr.bool(
+            default = False,
+            doc = "Whether this is a framework package.",
         ),
         "identity_name": attr.string(
             doc = "Package identity name, e.g. com.example.app.",
             mandatory = True,
+        ),
+        "package_dependencies": attr.label_list(
+            doc = "Framework packages this package depends on.",
+            providers = [MsixDependencyInfo],
         ),
         "package_extensions": attr.string(
             doc = "Raw XML inserted in the package <Extensions> element.",
@@ -272,6 +386,13 @@ msix_bundle = rule(
             default = "Example",
             doc = "Publisher display name.",
         ),
+        "resource_package": attr.bool(
+            default = False,
+            doc = "Whether this is a resource package.",
+        ),
+        "resources_languages": attr.string_list(
+            doc = "Languages declared in the <Resources> element.",
+        ),
         "restricted_capabilities": attr.string_list(
             doc = "Restricted capability names emitted as <rescap:Capability>.",
         ),
@@ -281,6 +402,10 @@ msix_bundle = rule(
         ),
         "splash_screen_image": attr.string(
             doc = "Splash screen image (in Assets/) for uap:SplashScreen.",
+        ),
+        "target_device_families": attr.label_list(
+            doc = "Target device families; defaults to Windows.Desktop.",
+            providers = [MsixTargetDeviceInfo],
         ),
         "version": attr.string(
             default = "1.0.0.0",
