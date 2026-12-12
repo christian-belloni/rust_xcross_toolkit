@@ -105,6 +105,8 @@ jobs:
   binaries:
     name: Binary (${{ matrix.triple }})
     needs: release
+    # `needs` is skipped when an ancestor (tests) was skipped, so opt back in.
+    if: ${{ always() && needs.release.result == 'success' }}
     continue-on-error: true
     strategy:
       fail-fast: false
