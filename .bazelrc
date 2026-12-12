@@ -17,6 +17,7 @@ common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
 
 # rules_rs Windows Rust toolchains need the LLVM Windows ABI constraint on the host.
 common:windows --host_platform=//platforms:local_windows_gnullvm
+common:windows --extra_toolchains=@llvm//toolchain:all
 
 # Link Rust binaries with rules_cc's linker on Windows.
 build:windows --@rules_rust//rust/settings:experimental_use_cc_common_link=True
