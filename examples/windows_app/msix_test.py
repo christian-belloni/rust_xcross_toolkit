@@ -69,6 +69,12 @@ assert '<rescap:Capability Name="runFullTrust" />' in full, full
 assert '<Capability Name="internetClient" />' in full, full
 assert '<rescap:Capability Name="unvirtualizedResources" />' in full, full
 assert 'EntryPoint="Windows.FullTrustApplication"' in full, full
+assert 'BackgroundColor="#0078D4"' in full, full
+assert 'AppListEntry="none"' in full, full
+assert '<uap:SplashScreen Image="Assets\\SplashScreen.png" />' in full, full
+assert '<uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" />' in full, full
+assert "windows.protocol" in full, full
+assert "windows.appService" in full, full
 
 minimal = check_archive(sys.argv[2], "com.example.hello.minimal")
 assert "runFullTrust" not in minimal, minimal
