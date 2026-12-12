@@ -7,7 +7,8 @@ permissions:
   contents: read
 
 env:
-  BAZEL_CACHE_DIR: ${{ github.workspace }}/.bazel-cache
+  # Must live outside the main repo: Bazel rejects a repo contents cache inside it.
+  BAZEL_CACHE_DIR: ${{ runner.temp }}/bazel-cache
 
 jobs:
   test:

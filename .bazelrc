@@ -18,6 +18,9 @@ common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
 # rules_rs Windows Rust toolchains need the LLVM MSVC ABI constraint on the host.
 common:windows --host_platform=//platforms:local_windows_msvc
 
+# Link Rust binaries with rules_cc's linker on Windows.
+build:windows --@rules_rust//rust/settings:experimental_use_cc_common_link=True
+
 # Java language/runtime level required by the Android rules and tools.
 build --java_language_version=25
 build --java_runtime_version=25
