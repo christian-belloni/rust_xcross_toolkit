@@ -74,6 +74,12 @@ runfiles directory containing the shared library.
 `uniffi_android_library` and `uniffi_python_library` are also exported from
 `defs.bzl`; see the examples below.
 
+Multi-crate libraries are supported: `uniffi_library` collects every UniFFI
+crate linked into the library with an aspect over the Rust dependency graph, so
+no crate list is needed. `uniffi_swift_library` compiles all generated Swift
+sources into one module and exposes each crate's C FFI module through an
+umbrella modulemap.
+
 ## How it works
 
 - **Library mode.** `uniffi-bindgen` reads metadata embedded in the compiled
@@ -88,6 +94,9 @@ runfiles directory containing the shared library.
 - **Metadata from the linked artifact.** Swift targets read metadata from the
   static archive they link against; other languages read it from the shared
   library they ship.
+- **Multi-crate.** An aspect over the Rust dependency graph collects every crate
+  that depends on `uniffi`; bindings are generated for all of them, one module
+  per crate.
 
 ## Repository layout
 
@@ -99,6 +108,7 @@ examples/hello_world/  Swift and Kotlin end-to-end example
 examples/android_app/  Android APK + emulator test
 examples/ios_app/      iOS app + UI test
 examples/python_app/   Python test
+examples/multi_crate/  two Rust crates with external types and features
 e2e/consumer/          downstream-consumption check
 tests/                 smoke tests
 ```
@@ -115,6 +125,8 @@ bazel test //...
   yet.
 - UDL-based crates are accepted (`udl` attribute) but proc-macros are the
   supported path.
+- Multi-crate discovery assumes each crate depends on `uniffi` directly;
+  crates that re-export it must be listed in `crate_names`.
 - Swift targets require an Apple C++ toolchain (`apple_support`). The hermetic
   LLVM toolchain is kept as a dependency for future cross builds but is not
   registered by default.

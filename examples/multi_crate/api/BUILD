@@ -13,7 +13,6 @@ uniffi_library(
         "kotlin",
         "swift",
     ],
-    uniffi_deps = ["//examples/multi_crate/core:core_bindings"],
     deps = [
         "//examples/multi_crate/core",
         "@rust_xcross_toolkit_uniffi_bindgen_crates//uniffi",
