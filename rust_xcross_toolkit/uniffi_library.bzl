@@ -22,7 +22,7 @@ def _uniffi_bindgen_impl(ctx):
     # UniFFI normally uses `cargo metadata` to find each crate's uniffi.toml and
     # UDL files. There is no Cargo workspace under Bazel, so we stage those
     # crate roots ourselves and hand UniFFI a `[crate-roots]` config instead.
-    root = stage_crate_root(ctx, crate_name, ctx.file.crate_root, ctx.file.udl)
+    root = stage_crate_root(ctx, crate_name, ctx.file.uniffi_toml, ctx.file.udl)
     dep_infos = [dep[UniffiInfo] for dep in ctx.attr.deps]
 
     crate_roots = depset(
@@ -82,7 +82,7 @@ uniffi_bindgen = rule(
             doc = "Rust crate name; also the UniFFI namespace.",
             mandatory = True,
         ),
-        "crate_root": attr.label(
+        "uniffi_toml": attr.label(
             allow_single_file = [".toml"],
             doc = "The crate's uniffi.toml, if any.",
         ),
@@ -127,10 +127,12 @@ def uniffi_library(
         languages = ["swift"],
         deps = [],
         uniffi_deps = [],
-        crate_root = None,
+        uniffi_toml = None,
         udl = None,
         static = False,
         visibility = None,
+        shared_kwargs = {},
+        static_kwargs = {},
         **kwargs):
     """Builds a Rust library together with its generated UniFFI bindings.
 
@@ -146,14 +148,24 @@ def uniffi_library(
         languages: Binding languages to generate.
         deps: Rust dependencies.
         uniffi_deps: Other `uniffi_library` targets this library depends on.
-        crate_root: Optional `uniffi.toml` for the crate.
+        uniffi_toml: Optional `uniffi.toml` for the crate.
         udl: Optional UDL file for legacy UDL-based crates.
         static: Also expose a static library when Swift bindings are not
             generated. Swift bindings always use a static library for linking.
         visibility: Visibility applied to every generated target.
-        **kwargs: Forwarded to the underlying rules_rs Rust rules.
+        shared_kwargs: Extra attributes for the `_shared` Rust target, merged
+            over `kwargs`.
+        static_kwargs: Extra attributes for the `_static` Rust target, merged
+            over `kwargs`.
+        **kwargs: Forwarded to both underlying rules_rs Rust rules.
     """
-    edition = kwargs.pop("edition", "2024")
+    if not srcs:
+        fail("uniffi_library '%s' requires at least one Rust source in srcs" % name)
+    if not languages:
+        fail("uniffi_library '%s' requires at least one language" % name)
+    for reserved in ["crate_name", "deps", "srcs"]:
+        if reserved in shared_kwargs or reserved in static_kwargs:
+            fail("uniffi_library '%s': %s is a reserved argument" % (name, reserved))
 
     has_swift = False
     has_other = False
@@ -163,24 +175,31 @@ def uniffi_library(
         else:
             has_other = True
 
+    # `kwargs` apply to both Rust targets; the per-target dicts win on conflict.
+    common = dict(kwargs)
+    if "edition" not in common:
+        common["edition"] = "2024"
+    shared_attrs = dict(common)
+    shared_attrs.update(shared_kwargs)
+    static_attrs = dict(common)
+    static_attrs.update(static_kwargs)
+
     rust_shared_library(
         name = name + "_shared",
-        crate_name = crate_name,
         srcs = srcs,
+        crate_name = crate_name,
         deps = deps,
-        edition = edition,
         visibility = visibility,
-        **kwargs
+        **shared_attrs
     )
 
     rust_static_library(
         name = name + "_static",
-        crate_name = crate_name,
         srcs = srcs,
+        crate_name = crate_name,
         deps = deps,
-        edition = edition,
         visibility = visibility,
-        **kwargs
+        **static_attrs
     )
 
     # Swift only needs the static library (metadata + linking). Other languages
@@ -194,7 +213,7 @@ def uniffi_library(
     uniffi_bindgen(
         name = name,
         crate_name = crate_name,
-        crate_root = crate_root,
+        uniffi_toml = uniffi_toml,
         deps = uniffi_deps,
         languages = languages,
         library = metadata_label,

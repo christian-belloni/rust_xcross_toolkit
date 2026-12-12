@@ -11,11 +11,11 @@ uniffi_library(
     # The uniffi proc-macros read Cargo.toml to derive package metadata.
     compile_data = ["Cargo.toml"],
     crate_name = "hello_world",
-    crate_root = "uniffi.toml",
     languages = [
         "swift",
         "kotlin",
     ],
+    uniffi_toml = "uniffi.toml",
     # Reuses the bindgen tool's crate hub so the example stays dependency-free.
     deps = ["@rust_xcross_toolkit_uniffi_bindgen_crates//uniffi"],
 )
