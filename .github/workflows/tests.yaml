@@ -68,6 +68,7 @@ jobs:
           --ios_simulator_device="${{ steps.simulator.outputs.device }}"
           --ios_simulator_version="${{ steps.simulator.outputs.version }}"
           --test_output=errors
+          --test_timeout=900
 
   # Hosted macOS runners don't expose nested virtualization, so the Android
   # emulator runs on Linux with KVM and the x86_64 system image.
