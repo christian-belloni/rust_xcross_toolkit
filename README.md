@@ -1,12 +1,12 @@
-# UniFFI rules for Bazel
+# rust_xcross_toolkit
 
-Bazel rules for [UniFFI](https://mozilla.github.io/uniffi-rs/), the code
-generation library that exposes a Rust library to Swift, Kotlin, Python and
-Ruby.
+Cross-platform Rust tooling for [Bazel](https://bazel.build).
 
-This ruleset is part of `rust_xcross_toolkit`. It generates foreign-language
-bindings from a Rust library built with [rules_rs](https://github.com/hermeticbuild/rules_rs)
-and wires them into the corresponding native rules.
+The toolkit currently provides rules for
+[UniFFI](https://mozilla.github.io/uniffi-rs/), the code generation library
+that exposes a Rust library to Swift, Kotlin, Python and Ruby. UniFFI is the
+first piece implemented here, not the scope of the repository; further
+cross-compilation support will be added over time.
 
 > **Status:** early. Swift, Kotlin/JVM, Android and Python binding targets are
 > supported. APIs may change without notice.
@@ -63,6 +63,9 @@ compile classpath and the shared library in its runfiles (the Kotlin bindings
 call the native code through JNA). At runtime, point `jna.library.path` at the
 runfiles directory containing the shared library.
 
+`uniffi_android_library` and `uniffi_python_library` are also exported from
+`defs.bzl`; see the examples below.
+
 ## How it works
 
 - **Library mode.** `uniffi-bindgen` reads metadata embedded in the compiled
@@ -103,6 +106,7 @@ examples/hello_world/  Swift and Kotlin end-to-end example
 examples/android_app/  Android APK + emulator test
 examples/ios_app/      iOS app + UI test
 examples/python_app/   Python test
+e2e/consumer/          downstream-consumption check
 tests/                 smoke tests
 ```
 
@@ -118,6 +122,6 @@ bazel test //...
   yet.
 - UDL-based crates are accepted (`udl` attribute) but proc-macros are the
   supported path.
-- Swift targets require an Apple C++ toolchain (`apple_support`). The
-  hermetic LLVM toolchain is kept as a dependency for future cross builds but
-  is not registered by default.
+- Swift targets require an Apple C++ toolchain (`apple_support`). The hermetic
+  LLVM toolchain is kept as a dependency for future cross builds but is not
+  registered by default.
