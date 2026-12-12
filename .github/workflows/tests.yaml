@@ -68,8 +68,10 @@ jobs:
       - name: Select iOS simulator
         id: simulator
         run: |
-          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9][^(]*' | sed 's/ *$//')
-          version=$(xcrun simctl list runtimes | grep -m1 -oE 'iOS [0-9.]+' | cut -d' ' -f2)
+          devices=$(xcrun simctl list devices available)
+          device=$(grep -m1 -oE 'iPhone [0-9][^(]*' <<< "$devices" | sed 's/ *$//')
+          runtimes=$(xcrun simctl list runtimes)
+          version=$(grep -m1 -oE 'iOS [0-9.]+' <<< "$runtimes" | cut -d' ' -f2)
           echo "device=$device" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: iOS simulator test

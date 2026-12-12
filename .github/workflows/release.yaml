@@ -100,7 +100,7 @@ jobs:
           version="${tag#v}"
           source="rust_xcross_toolkit-${version}.tar.gz"
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${source}"
-          integrity="sha256-$(openssl dgst -sha256 -binary dist/${source} | openssl base64 -A)"
+          integrity="sha256-$(openssl dgst -sha256 -binary "dist/${source}" | openssl base64 -A)"
 
           # Custom notes; `--generate-notes` appends GitHub's changelog.
           {
