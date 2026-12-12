@@ -35,10 +35,24 @@ def _extension(path):
     return parts[-1].lower() if len(parts) > 1 else ""
 
 def _manifest(ctx, executable):
+    capabilities = []
+    if ctx.attr.run_full_trust:
+        capabilities.append('    <rescap:Capability Name="runFullTrust" />')
+    for capability in ctx.attr.capabilities:
+        capabilities.append('    <Capability Name="{}" />'.format(_xml_escape(capability)))
+    for capability in ctx.attr.restricted_capabilities:
+        capabilities.append('    <rescap:Capability Name="{}" />'.format(_xml_escape(capability)))
+
+    capabilities_xml = ""
+    if capabilities:
+        capabilities_xml = "  <Capabilities>\n" + "\n".join(capabilities) + "\n  </Capabilities>\n"
+
     return """<?xml version="1.0" encoding="utf-8"?>
 <Package
     xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10">
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap rescap">
   <Identity Name="{identity}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="{arch}" />
   <Properties>
     <DisplayName>{display}</DisplayName>
@@ -49,8 +63,8 @@ def _manifest(ctx, executable):
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
   </Dependencies>
-  <Applications>
-    <Application Id="App" Executable="{executable}" EntryPoint="Windows.FullTrustApplication">
+{capabilities}  <Applications>
+    <Application Id="App" Executable="{executable}" EntryPoint="{entry_point}">
       <uap:VisualElements DisplayName="{display}" Description="{description}" BackgroundColor="transparent"
           Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png" />
     </Application>
@@ -58,8 +72,10 @@ def _manifest(ctx, executable):
 </Package>
 """.format(
         arch = ctx.attr.architecture,
+        capabilities = capabilities_xml,
         description = _xml_escape(ctx.attr.description),
         display = _xml_escape(ctx.attr.display_name or ctx.label.name),
+        entry_point = _xml_escape(ctx.attr.entry_point),
         executable = _xml_escape(executable),
         identity = _xml_escape(ctx.attr.identity_name),
         publisher = _xml_escape(ctx.attr.publisher),
@@ -166,8 +182,15 @@ msix_bundle = rule(
             allow_files = True,
             doc = "Images placed under Assets/. Must include " + ", ".join(_REQUIRED_ASSETS) + ".",
         ),
+        "capabilities": attr.string_list(
+            doc = "Capability names emitted as <Capability>.",
+        ),
         "description": attr.string(
             doc = "Package description.",
+        ),
+        "entry_point": attr.string(
+            default = "Windows.FullTrustApplication",
+            doc = "Application EntryPoint.",
         ),
         "display_name": attr.string(
             doc = "Display name; defaults to the target name.",
@@ -192,6 +215,13 @@ msix_bundle = rule(
         "publisher_display_name": attr.string(
             default = "Example",
             doc = "Publisher display name.",
+        ),
+        "restricted_capabilities": attr.string_list(
+            doc = "Restricted capability names emitted as <rescap:Capability>.",
+        ),
+        "run_full_trust": attr.bool(
+            default = True,
+            doc = "Whether to declare the runFullTrust restricted capability.",
         ),
         "version": attr.string(
             default = "1.0.0.0",
