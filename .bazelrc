@@ -15,8 +15,8 @@ build:macos --minimum_os_version=12.0
 common --repo_env=ACCEPTED_ANDROID_SDK_LICENSE_VERSION=37.0
 common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
 
-# rules_rs Windows Rust toolchains need the LLVM MSVC ABI constraint on the host.
-common:windows --host_platform=//platforms:local_windows_msvc
+# rules_rs Windows Rust toolchains need the LLVM Windows ABI constraint on the host.
+common:windows --host_platform=//platforms:local_windows_gnullvm
 
 # Link Rust binaries with rules_cc's linker on Windows.
 build:windows --@rules_rust//rust/settings:experimental_use_cc_common_link=True
