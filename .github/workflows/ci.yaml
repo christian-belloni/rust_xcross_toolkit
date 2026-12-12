@@ -77,7 +77,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: bazelbuild/setup-bazelisk@v2
+      - uses: bazel-contrib/setup-bazel@0.19.2
       - name: Build Android APK
         run: bazel build --config=android_arm64 //examples/android_app:hello_world_apk
       - name: Build iOS app
