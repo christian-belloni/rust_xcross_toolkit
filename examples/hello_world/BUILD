@@ -54,8 +54,8 @@ macos_unit_test(
 kt_jvm_test(
     name = "hello_world_kotlin_test",
     srcs = ["HelloWorldTest.kt"],
-    data = [":hello_world_shared"],
-    jvm_flags = ["-Duniffi.native=$(rootpath :hello_world_shared)"],
+    data = [":hello_world_kotlin_native"],
+    jvm_flags = ["-Duniffi.native=$(rootpath :hello_world_kotlin_native)"],
     test_class = "com.example.hello.HelloWorldTest",
     deps = [
         ":hello_world_kotlin",

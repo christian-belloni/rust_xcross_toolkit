@@ -32,8 +32,8 @@ uniffi_kotlin_library(
 kt_jvm_test(
     name = "api_kotlin_test",
     srcs = ["ApiTest.kt"],
-    data = [":api_bindings_shared"],
-    jvm_flags = ["-Duniffi.native=$(rootpath :api_bindings_shared)"],
+    data = [":api_kotlin_native"],
+    jvm_flags = ["-Duniffi.native=$(rootpath :api_kotlin_native)"],
     test_class = "com.example.multicrate.ApiTest",
     deps = [
         ":api_kotlin",

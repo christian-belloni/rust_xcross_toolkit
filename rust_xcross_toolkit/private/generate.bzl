@@ -26,10 +26,16 @@ def library_from_target(target):
 
     # Bounded exception to the "no to_list" guideline: these are a rule's own
     # direct outputs (a handful of files), not a transitive accumulation.
-    for file in target[DefaultInfo].files.to_list():
-        kind = _library_kind(file)
-        if kind:
-            return (kind, file)
+    files = target[DefaultInfo].files.to_list()
+
+    # Prefer shared libraries: a Windows shared library also emits an import
+    # library (`foo.dll.lib`) that would otherwise match as a static library.
+    for file in files:
+        if _library_kind(file) == "shared":
+            return ("shared", file)
+    for file in files:
+        if _library_kind(file) == "static":
+            return ("static", file)
     fail("No shared or static library found in %s" % target.label)
 
 def static_library_from_target(target):
