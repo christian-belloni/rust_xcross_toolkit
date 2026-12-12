@@ -202,6 +202,7 @@ def _msix_bundle_impl(ctx):
             metadata = {
                 "architecture": ctx.attr.architecture,
                 "identity": ctx.attr.identity_name,
+                "publisher": ctx.attr.publisher,
                 "version": ctx.attr.version,
             },
             platform = "windows",

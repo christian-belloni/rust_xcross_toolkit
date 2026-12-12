@@ -1,6 +1,8 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
+load("//deploy/windows:appinstaller.bzl", "appinstaller")
 load("//deploy/windows:msix.bzl", "msix_bundle")
+load("//deploy/windows:msixbundle.bzl", "msixbundle")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -53,14 +55,42 @@ msix_bundle(
     run_full_trust = False,
 )
 
+msix_bundle(
+    name = "hello_msix_arm64",
+    architecture = "arm64",
+    assets = _ASSETS,
+    executable = "hello.exe",
+    identity_name = "com.example.hello",
+    payload = {":hello": "hello.exe"},
+)
+
+msixbundle(
+    name = "hello_bundle",
+    packages = [
+        ":hello_msix",
+        ":hello_msix_arm64",
+    ],
+)
+
+appinstaller(
+    name = "hello_appinstaller",
+    package = ":hello_msix",
+    package_uri = "https://example.com/hello.msix",
+    uri = "https://example.com/hello.appinstaller",
+)
+
 py_test(
     name = "hello_msix_test",
     srcs = ["msix_test.py"],
     args = [
         "$(rootpath :hello_msix)",
         "$(rootpath :hello_msix_minimal)",
+        "$(rootpath :hello_bundle)",
+        "$(rootpath :hello_appinstaller)",
     ],
     data = [
+        ":hello_appinstaller",
+        ":hello_bundle",
         ":hello_msix",
         ":hello_msix_minimal",
     ],

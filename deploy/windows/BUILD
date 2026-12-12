@@ -1,1 +1,5 @@
-exports_files(["msix.bzl"])
+exports_files([
+    "appinstaller.bzl",
+    "msix.bzl",
+    "msixbundle.bzl",
+])

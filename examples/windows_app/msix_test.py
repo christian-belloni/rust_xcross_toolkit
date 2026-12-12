@@ -80,4 +80,28 @@ minimal = check_archive(sys.argv[2], "com.example.hello.minimal")
 assert "runFullTrust" not in minimal, minimal
 assert 'EntryPoint="Windows.PartialTrustApplication"' in minimal, minimal
 
+# MSIX bundle: stored children, offsets addressing their data.
+with zipfile.ZipFile(sys.argv[3]) as bundle:
+    names = set(bundle.namelist())
+    assert "AppxMetadata/AppxBundleManifest.xml" in names, names
+    assert "AppxBlockMap.xml" in names, names
+    manifest = bundle.read("AppxMetadata/AppxBundleManifest.xml").decode()
+    assert '<Identity Name="com.example.hello"' in manifest, manifest
+    assert 'Architecture="x64"' in manifest, manifest
+    assert 'Architecture="arm64"' in manifest, manifest
+    for entry in [name for name in names if name.endswith(".msix")]:
+        info = bundle.getinfo(entry)
+        assert info.compress_type == zipfile.ZIP_STORED, entry
+        bundle.fp.seek(info.header_offset)
+        header = bundle.fp.read(30)
+        name_len, extra_len = struct.unpack("<2H", header[26:30])
+        offset = info.header_offset + 30 + name_len + extra_len
+        assert 'Offset="%d"' % offset in manifest, (entry, offset)
+        assert 'Size="%d"' % info.file_size in manifest, (entry, info.file_size)
+
+# App Installer
+appinstaller = open(sys.argv[4]).read()
+assert '<MainPackage Name="com.example.hello"' in appinstaller, appinstaller
+assert 'Uri="https://example.com/hello.msix"' in appinstaller, appinstaller
+
 print("MSIX contents OK")
