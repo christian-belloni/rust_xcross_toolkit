@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing tag to release
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish archive
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Tags are needed for `git archive` on manual dispatch.
+          fetch-depth: 0
+      - name: Resolve tag
+        id: tag
+        run: echo "name=${{ inputs.tag_name || github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - name: Build source archive
+        run: |
+          tag="${{ steps.tag.outputs.name }}"
+          version="${tag#v}"
+          mkdir -p dist
+          git archive \
+            --format=tar.gz \
+            --prefix="rust_xcross_toolkit-${version}/" \
+            --output="dist/rust_xcross_toolkit-${version}.tar.gz" \
+            "$tag"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.tag.outputs.name }}"
+          version="${tag#v}"
+          archive=$(basename dist/*.tar.gz)
+          checksum=$(sha256sum dist/*.tar.gz | cut -d' ' -f1)
+
+          # Custom notes; `--generate-notes` appends GitHub's changelog.
+          {
+            echo "## Installation"
+            echo
+            echo "Add the module to your \`MODULE.bazel\`:"
+            echo
+            echo '```starlark'
+            echo "bazel_dep(name = \"rust_xcross_toolkit\", version = \"${version}\")"
+            echo
+            echo 'register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")'
+            echo '```'
+            echo
+            echo "The \`uniffi-bindgen\` CLI is built from source through \`rules_rs\`, so you also need a registered Rust toolchain."
+            echo
+            echo "Archive: \`${archive}\` (SHA-256 \`${checksum}\`)"
+          } > notes.md
+
+          gh release create "$tag" dist/*.tar.gz \
+            --title "$tag" \
+            --notes-file notes.md \
+            --generate-notes \
+            --verify-tag

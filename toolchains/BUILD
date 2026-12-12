@@ -1,5 +1,7 @@
 load(":toolchain.bzl", "declare_uniffi_toolchain")
 
+exports_files(["toolchain.bzl"])
+
 toolchain_type(name = "uniffi_toolchain_type")
 
 declare_uniffi_toolchain(

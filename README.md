@@ -125,3 +125,8 @@ bazel test //...
 - Swift targets require an Apple C++ toolchain (`apple_support`). The hermetic
   LLVM toolchain is kept as a dependency for future cross builds but is not
   registered by default.
+
+## License
+
+[MIT](LICENSE)
+
