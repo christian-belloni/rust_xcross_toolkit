@@ -20,7 +20,8 @@ supported platforms. The generated API reference is in
 - `uniffi_bindgen` actions read it with
   `ctx.toolchains[UNIFFI_TOOLCHAIN_TYPE].uniffi_bindgen`.
 - `//toolchains:default_uniffi` is the instance declared in this repository; a
-  downstream project can register it or define its own.
+  downstream project can register it or define its own. Alternatively the
+  `uniffi` module extension downloads a prebuilt binary (see below).
 
 ## Setup
 
@@ -34,6 +35,32 @@ register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
 A Rust toolchain must also be registered (the usual `rules_rs` setup) because the
 CLI is compiled from source. No crate hub declaration is needed: the toolkit
 declares its own hub and resolves it through its module's repo mapping.
+
+### Prebuilt binaries
+
+To skip compiling the CLI, download a prebuilt `uniffi-bindgen` for the host
+platform from the toolkit's GitHub releases:
+
+```starlark
+uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")
+uniffi.toolchain(version = "0.2.0")
+use_repo(uniffi, "uniffi_bindgen_toolchain")
+
+register_toolchains("@uniffi_bindgen_toolchain//:default")
+```
+
+No Rust toolchain is needed for the CLI in this mode. Binaries are published
+for the platforms in the release matrix (see `.github/workflows/release.yaml`);
+on other platforms use the source toolchain. The URL and checksum can be
+overridden per host triple, e.g. for a mirror or strict pinning:
+
+```starlark
+uniffi.toolchain(
+    version = "0.2.0",
+    urls = {"aarch64-apple-darwin": "https://example.com/uniffi-bindgen-0.2.0-aarch64-apple-darwin.tar.gz"},
+    sha256s = {"aarch64-apple-darwin": "..."},
+)
+```
 
 ## How the CLI is built
 

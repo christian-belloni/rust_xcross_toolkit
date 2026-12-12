@@ -22,15 +22,64 @@ jobs:
     name: Tests
     uses: ./.github/workflows/tests.yaml
 
+  # Prebuilt uniffi-bindgen binaries, consumed by the `uniffi` module extension.
+  binaries:
+    name: Binary (${{ matrix.triple }})
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            triple: aarch64-apple-darwin
+          - os: macos-latest
+            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
+            triple: x86_64-apple-darwin
+          - os: ubuntu-latest
+            triple: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - os: windows-latest
+            triple: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.2
+      - name: Build
+        run: bazel build //tools/uniffi_bindgen:uniffi_bindgen ${{ matrix.platform }}
+      - name: Package
+        shell: bash
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          mkdir -p dist
+          bin=bazel-bin/tools/uniffi_bindgen/uniffi_bindgen
+          if [ -f "${bin}.exe" ]; then
+            cp "${bin}.exe" dist/uniffi-bindgen.exe
+          else
+            cp "$bin" dist/uniffi-bindgen
+          fi
+          cp LICENSE dist/
+          tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uniffi-bindgen-${{ matrix.triple }}
+          path: dist/*.tar.gz
+
   release:
     name: Publish archive
-    needs: tests
+    needs: binaries
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           # Tags are needed for `git archive` on manual dispatch.
           fetch-depth: 0
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
       - name: Resolve tag
         id: tag
         run: echo "name=${{ inputs.tag_name || github.ref_name }}" >> "$GITHUB_OUTPUT"
@@ -38,7 +87,6 @@ jobs:
         run: |
           tag="${{ steps.tag.outputs.name }}"
           version="${tag#v}"
-          mkdir -p dist
           git archive \
             --format=tar.gz \
             --prefix="rust_xcross_toolkit-${version}/" \
@@ -50,9 +98,9 @@ jobs:
         run: |
           tag="${{ steps.tag.outputs.name }}"
           version="${tag#v}"
-          archive=$(basename dist/*.tar.gz)
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${archive}"
-          integrity="sha256-$(openssl dgst -sha256 -binary dist/*.tar.gz | openssl base64 -A)"
+          source="rust_xcross_toolkit-${version}.tar.gz"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${source}"
+          integrity="sha256-$(openssl dgst -sha256 -binary dist/${source} | openssl base64 -A)"
 
           # Custom notes; `--generate-notes` appends GitHub's changelog.
           {
@@ -73,10 +121,18 @@ jobs:
             echo 'register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")'
             echo '```'
             echo
-            echo "The \`uniffi-bindgen\` CLI is built from source through \`rules_rs\`, so you also need a registered Rust toolchain."
+            echo "Or skip compiling the CLI and use a prebuilt \`uniffi-bindgen\` for your platform:"
+            echo
+            echo '```starlark'
+            echo 'uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")'
+            echo "uniffi.toolchain(version = \"${version}\")"
+            echo 'use_repo(uniffi, "uniffi_bindgen_toolchain")'
+            echo
+            echo 'register_toolchains("@uniffi_bindgen_toolchain//:default")'
+            echo '```'
           } > notes.md
 
-          gh release create "$tag" dist/*.tar.gz \
+          gh release create "$tag" dist/* \
             --title "$tag" \
             --notes-file notes.md \
             --generate-notes \

@@ -8,22 +8,32 @@ effect when registered by the root module; see `docs/toolchains.md`.
 UNIFFI_TOOLCHAIN_TYPE = Label("//toolchains:uniffi_toolchain_type")
 
 def _uniffi_toolchain_impl(ctx):
+    default_info = ctx.attr.uniffi_bindgen[DefaultInfo]
+
+    # Works for both an executable rule (rust_binary) and a plain filegroup
+    # (a downloaded prebuilt binary).
+    executable = default_info.files_to_run.executable if default_info.files_to_run else None
+    if not executable:
+        files = default_info.files.to_list()
+        if len(files) != 1:
+            fail("uniffi_bindgen must produce exactly one file, got %d" % len(files))
+        executable = files[0]
+
     return [platform_common.ToolchainInfo(
-        # The uniffi-bindgen executable, configured for the exec platform.
-        uniffi_bindgen = ctx.executable.uniffi_bindgen,
+        uniffi_bindgen = executable,
     )]
 
 uniffi_toolchain = rule(
     implementation = _uniffi_toolchain_impl,
     attrs = {
         "uniffi_bindgen": attr.label(
-            doc = """The uniffi-bindgen CLI executable.
+            doc = """The uniffi-bindgen CLI.
 
 It runs during the build, so it must be built for the exec platform, and it
 must expose the `generate` subcommand (typically via
-`uniffi::uniffi_bindgen_main()`).
+`uniffi::uniffi_bindgen_main()`). Either an executable rule or a filegroup
+with a single executable file.
 """,
-            executable = True,
             cfg = "exec",
             mandatory = True,
         ),

@@ -1,6 +1,7 @@
 exports_files([
     "android.bzl",
     "defs.bzl",
+    "extensions.bzl",
     "kotlin.bzl",
     "providers.bzl",
     "python.bzl",

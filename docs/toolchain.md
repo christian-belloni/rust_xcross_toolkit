@@ -24,7 +24,7 @@ Provides the uniffi-bindgen CLI to the UniFFI rules.
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="uniffi_toolchain-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="uniffi_toolchain-uniffi_bindgen"></a>uniffi_bindgen |  The uniffi-bindgen CLI executable.<br><br>It runs during the build, so it must be built for the exec platform, and it must expose the `generate` subcommand (typically via `uniffi::uniffi_bindgen_main()`).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="uniffi_toolchain-uniffi_bindgen"></a>uniffi_bindgen |  The uniffi-bindgen CLI.<br><br>It runs during the build, so it must be built for the exec platform, and it must expose the `generate` subcommand (typically via `uniffi::uniffi_bindgen_main()`). Either an executable rule or a filegroup with a single executable file.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
 
 <a id="declare_uniffi_toolchain"></a>
