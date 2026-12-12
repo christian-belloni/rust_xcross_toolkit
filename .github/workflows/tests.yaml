@@ -126,7 +126,8 @@ jobs:
           key: bazel-${{ runner.os }}-${{ github.run_id }}-android
 
   consumer:
-    name: Downstream consumer    runs-on: macos-latest
+    name: Downstream consumer
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
