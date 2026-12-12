@@ -8,7 +8,7 @@ permissions:
 
 env:
   # Must live outside the main repo: Bazel rejects a repo contents cache inside it.
-  BAZEL_CACHE_DIR: ${{ runner.temp }}/bazel-cache
+  BAZEL_CACHE_DIR: ${{ github.workspace }}/../bazel-cache
 
 jobs:
   test:
@@ -126,8 +126,7 @@ jobs:
           key: bazel-${{ runner.os }}-${{ github.run_id }}-android
 
   consumer:
-    name: Downstream consumer
-    runs-on: macos-latest
+    name: Downstream consumer    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
@@ -150,3 +149,11 @@ jobs:
         with:
           path: ${{ env.BAZEL_CACHE_DIR }}
           key: bazel-${{ runner.os }}-${{ github.run_id }}-consumer
+
+  lint:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yaml
