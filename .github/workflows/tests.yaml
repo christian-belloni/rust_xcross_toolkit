@@ -6,10 +6,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Must live outside the main repo: Bazel rejects a repo contents cache inside it.
-  BAZEL_CACHE_DIR: ${{ github.workspace }}/../bazel-cache
-
 jobs:
   test:
     name: Test (${{ matrix.os }})
@@ -21,13 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
-      - name: Restore Bazel cache
-        uses: actions/cache/restore@v4
         with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-test
-          restore-keys: |
-            bazel-${{ runner.os }}-
+          bazelisk-cache: true
+          cache-save: ${{ github.event_name != 'pull_request' }}
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
       - name: Test
         run: >-
           bazel test
@@ -35,22 +30,10 @@ jobs:
           //examples/python_app/...
           //examples/hello_world:hello_world_kotlin_test
           //tools/uniffi_bindgen:uniffi_bindgen
-          --disk_cache="${{ env.BAZEL_CACHE_DIR }}/disk"
-          --repository_cache="${{ env.BAZEL_CACHE_DIR }}/repos"
           --test_output=errors
       - name: Swift test (macOS)
         if: runner.os == 'macOS'
-        run: >-
-          bazel test //examples/hello_world:hello_world_swift_test
-          --disk_cache="${{ env.BAZEL_CACHE_DIR }}/disk"
-          --repository_cache="${{ env.BAZEL_CACHE_DIR }}/repos"
-          --test_output=errors
-      - name: Save Bazel cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-test
+        run: bazel test //examples/hello_world:hello_world_swift_test --test_output=errors
 
   ios-simulator:
     name: iOS simulator test (macOS)
@@ -58,13 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
-      - name: Restore Bazel cache
-        uses: actions/cache/restore@v4
         with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-ios
-          restore-keys: |
-            bazel-${{ runner.os }}-
+          bazelisk-cache: true
+          cache-save: ${{ github.event_name != 'pull_request' }}
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
       - name: Select iOS simulator
         id: simulator
         run: |
@@ -80,16 +62,8 @@ jobs:
           --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64
           --ios_simulator_device="${{ steps.simulator.outputs.device }}"
           --ios_simulator_version="${{ steps.simulator.outputs.version }}"
-          --disk_cache="${{ env.BAZEL_CACHE_DIR }}/disk"
-          --repository_cache="${{ env.BAZEL_CACHE_DIR }}/repos"
           --test_output=errors
           --test_timeout=900
-      - name: Save Bazel cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-ios
 
   # Hosted macOS runners don't expose nested virtualization, so the Android
   # emulator runs on Linux with KVM and the x86_64 system image.
@@ -99,13 +73,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
-      - name: Restore Bazel cache
-        uses: actions/cache/restore@v4
         with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-android
-          restore-keys: |
-            bazel-${{ runner.os }}-
+          bazelisk-cache: true
+          cache-save: ${{ github.event_name != 'pull_request' }}
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -116,16 +89,8 @@ jobs:
         run: >-
           bazel test --config=android_x86_64
           //examples/android_app:hello_world_apk_emulator_test
-          --disk_cache="${{ env.BAZEL_CACHE_DIR }}/disk"
-          --repository_cache="${{ env.BAZEL_CACHE_DIR }}/repos"
           --test_output=errors
           --test_timeout=900
-      - name: Save Bazel cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-android
 
   consumer:
     name: Downstream consumer
@@ -133,25 +98,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
-      - name: Restore Bazel cache
-        uses: actions/cache/restore@v4
         with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-consumer
-          restore-keys: |
-            bazel-${{ runner.os }}-
+          bazelisk-cache: true
+          cache-save: ${{ github.event_name != 'pull_request' }}
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          module-root: e2e/consumer
+          repository-cache: true
       - name: Build the bindgen tool as a downstream module
         working-directory: e2e/consumer
-        run: >-
-          bazel build //:bindgen
-          --disk_cache="${{ env.BAZEL_CACHE_DIR }}/disk"
-          --repository_cache="${{ env.BAZEL_CACHE_DIR }}/repos"
-      - name: Save Bazel cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ github.run_id }}-consumer
+        run: bazel build //:bindgen
 
   lint:
     name: Lint workflows

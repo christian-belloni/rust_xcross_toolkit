@@ -45,6 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
       - name: Build
         run: bazel build //tools/uniffi_bindgen:uniffi_bindgen ${{ matrix.platform }}
       - name: Package
