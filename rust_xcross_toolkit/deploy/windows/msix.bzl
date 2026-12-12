@@ -9,7 +9,7 @@ documented; `Framework`, `ResourcePackage` and `Extensions` placement is worth
 re-checking against a Windows validator when signing is added.
 """
 
-load("//deploy:providers.bzl", "AppPackageInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
 load(":toolchain.bzl", "MSIX_TOOLCHAIN_TYPE")
 
 _REQUIRED_ASSETS = ["StoreLogo.png"]

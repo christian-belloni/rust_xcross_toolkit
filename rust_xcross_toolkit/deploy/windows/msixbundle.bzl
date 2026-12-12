@@ -4,7 +4,7 @@ A bundle (.msixbundle) groups architecture-specific MSIX packages into one
 distribution artifact. Unsigned, like the individual packages.
 """
 
-load("//deploy:providers.bzl", "AppPackageInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
 load(":toolchain.bzl", "MSIX_TOOLCHAIN_TYPE")
 
 def _msixbundle_impl(ctx):

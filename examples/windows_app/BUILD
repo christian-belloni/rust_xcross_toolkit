@@ -1,8 +1,8 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
-load("//deploy/windows:appinstaller.bzl", "appinstaller")
-load("//deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
-load("//deploy/windows:msixbundle.bzl", "msixbundle")
+load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
+load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
+load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
 
 package(default_visibility = ["//visibility:public"])
 

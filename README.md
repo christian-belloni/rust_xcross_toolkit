@@ -108,7 +108,7 @@ umbrella modulemap.
 ## Repository layout
 
 ```
-deploy/                application packaging rules (Windows MSIX)
+rust_xcross_toolkit/deploy/  application packaging rules (Windows MSIX)
 rust_xcross_toolkit/   public rules and private implementation
 toolchains/            uniffi_toolchain definition
 tools/uniffi_bindgen/  the uniffi-bindgen CLI crate

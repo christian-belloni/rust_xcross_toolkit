@@ -4,7 +4,7 @@ The App Installer file points at a hosted MSIX package so users can sideload or
 auto-update it.
 """
 
-load("//deploy:providers.bzl", "AppPackageInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
 
 def _escape(value):
     return (

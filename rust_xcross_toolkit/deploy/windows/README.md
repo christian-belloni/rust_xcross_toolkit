@@ -5,17 +5,17 @@ structurally valid (manifest, content types, block map) but not installable
 until signed.
 
 The packaging executables come from the `msix_toolchain`. This repository
-registers `//deploy/windows:default_msix`; downstream modules must register it
+registers `//rust_xcross_toolkit/deploy/windows:default_msix`; downstream modules must register it
 too:
 
 ```starlark
-register_toolchains("@rust_xcross_toolkit//deploy/windows:default_msix")
+register_toolchains("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:default_msix")
 ```
 
 ## `msix_bundle`
 
 ```starlark
-load("//deploy/windows:msix.bzl", "msix_bundle")
+load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
 
 msix_bundle(
     name = "app_msix",
@@ -52,7 +52,7 @@ Returns `AppPackageInfo(platform = "windows", artifact = <name>.msix, metadata)`
 ## Helper rules
 
 ```starlark
-load("//deploy/windows:msix.bzl", "msix_dependency", "msix_target_device")
+load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_dependency", "msix_target_device")
 
 msix_dependency(
     name = "vclibs",
@@ -73,7 +73,7 @@ Groups architecture-specific packages that share identity, publisher and
 version:
 
 ```starlark
-load("//deploy/windows:msixbundle.bzl", "msixbundle")
+load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
 
 msixbundle(
     name = "app_bundle",
@@ -86,7 +86,7 @@ msixbundle(
 Generates the App Installer file used for sideloading and auto-updates:
 
 ```starlark
-load("//deploy/windows:appinstaller.bzl", "appinstaller")
+load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
 
 appinstaller(
     name = "app_installer",

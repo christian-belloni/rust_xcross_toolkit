@@ -1,6 +1,6 @@
 """The MSIX packaging toolchain."""
 
-MSIX_TOOLCHAIN_TYPE = Label("//deploy/windows:msix_toolchain_type")
+MSIX_TOOLCHAIN_TYPE = Label("//rust_xcross_toolkit/deploy/windows:msix_toolchain_type")
 
 def _msix_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
