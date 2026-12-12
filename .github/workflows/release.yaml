@@ -148,8 +148,25 @@ jobs:
           fi
           cp LICENSE dist/
           tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uniffi-bindgen-${{ matrix.triple }}
+          path: dist/*.tar.gz
+
+  attach:
+    name: Attach binaries
+    needs: binaries
+    if: ${{ always() && needs.binaries.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
       - name: Attach to release
+        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.tar.gz
+          overwrite_files: true
           tag_name: ${{ inputs.tag_name || github.ref_name }}
