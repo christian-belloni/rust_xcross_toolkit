@@ -7,3 +7,15 @@ platform(
     constraint_values = ["@llvm//constraints/windows/abi:msvc"],
     parents = ["@platforms//host"],
 )
+
+# Target platform for cross-building Windows artifacts, e.g.:
+#   bazel build --platforms=//platforms:windows_x86_64 \
+#     --extra_toolchains=@llvm//toolchain:all //examples/hello_world:hello_world
+platform(
+    name = "windows_x86_64",
+    constraint_values = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
