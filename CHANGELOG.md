@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-12)
+
+- Hardened the `uniffi_library` API: `shared_kwargs`/`static_kwargs`, argument
+  validation, and `crate_root` renamed to `uniffi_toml`
+- CI now runs an OS matrix (Linux, Windows, macOS) plus Android emulator and
+  iOS simulator tests, and releases are gated on all tests passing
+- Toolchain distribution improvements: namespaced bindgen crate hub, Windows
+  exec triples, `dev_dependency` cleanup and a downstream consumer check
+- `apple_support` added and Stardoc API documentation generated
+
 ## 0.1.0 (2026-12-12)
 
 Initial release.
