@@ -121,8 +121,14 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          - os: windows-latest
-            triple: x86_64-pc-windows-msvc
+          # Cross-compiled from macOS: building on the Windows host fails to
+          # pair the gnullvm Rust std with a matching C++ toolchain.
+          - os: macos-latest
+            platform: >-
+              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
+              --extra_toolchains=@llvm//toolchain:all
+              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
+            triple: x86_64-pc-windows-gnullvm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
