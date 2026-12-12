@@ -8,3 +8,15 @@ AppPackageInfo = provider(
         "platform": "str: android, ios, macos or windows.",
     },
 )
+
+SigningInfo = provider(
+    doc = "Signing credentials and parameters.",
+    fields = {
+        "certificate": "File: the signing certificate.",
+        "extra": "dict: platform-specific parameters.",
+        "identity": "str: certificate subject or signing identity.",
+        "password_env": "str: environment variable holding the certificate password.",
+        "platform": "str: windows, android or apple.",
+        "timestamp_url": "str: RFC3161 timestamp server, or empty.",
+    },
+)

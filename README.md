@@ -87,6 +87,36 @@ no crate list is needed. `uniffi_swift_library` compiles all generated Swift
 sources into one module and exposes each crate's C FFI module through an
 umbrella modulemap.
 
+## Packaging
+
+The `deploy/` rules package applications for distribution. Windows MSIX is
+implemented:
+
+```starlark
+load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
+
+msix_bundle(
+    name = "app_msix",
+    assets = [
+        "assets/Square44x44Logo.png",
+        "assets/Square150x150Logo.png",
+        "assets/StoreLogo.png",
+    ],
+    executable = "app.exe",
+    identity_name = "com.example.app",
+    payload = {":app": "app.exe"},
+)
+```
+
+Related rules:
+
+- `signing_config` + `sign_msix` - sign packages (certificate from an
+  environment-driven repository rule; never committed).
+- `msixbundle` - group architecture-specific packages into one `.msixbundle`.
+- `appinstaller` - generate an `.appinstaller` file for sideloading/updates.
+
+See [deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md) for the full API.
+
 ## How it works
 
 - **Library mode.** `uniffi-bindgen` reads metadata embedded in the compiled

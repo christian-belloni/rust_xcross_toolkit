@@ -6,6 +6,7 @@ def _msix_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         bundle_pack = ctx.attr.bundle_pack[DefaultInfo].files_to_run,
         pack = ctx.attr.pack[DefaultInfo].files_to_run,
+        sign = ctx.attr.sign[DefaultInfo].files_to_run,
     )]
 
 msix_toolchain = rule(
@@ -21,6 +22,12 @@ msix_toolchain = rule(
             cfg = "exec",
             default = Label("//tools/msix_pack:msix_pack"),
             doc = "Tool that assembles .msix archives.",
+            executable = True,
+        ),
+        "sign": attr.label(
+            cfg = "exec",
+            default = Label("//tools/msix_sign:msix_sign"),
+            doc = "Tool that signs .msix archives.",
             executable = True,
         ),
     },

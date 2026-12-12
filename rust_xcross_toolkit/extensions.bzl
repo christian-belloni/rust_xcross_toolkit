@@ -17,6 +17,7 @@ available for your platform.
 """
 
 load("//rust_xcross_toolkit/private:binary_repository.bzl", "uniffi_bindgen_binary_repository")
+load("//rust_xcross_toolkit/private:certificate_repository.bzl", "certificate_repository")
 
 _toolchain_tag = tag_class(
     attrs = {
@@ -59,4 +60,29 @@ uniffi = module_extension(
     implementation = _uniffi_extension_impl,
     tag_classes = {"toolchain": _toolchain_tag},
     doc = "Provides a prebuilt uniffi-bindgen toolchain for the host platform.",
+)
+
+_certificate_tag = tag_class(
+    attrs = {
+        "filename": attr.string(
+            default = "certificate.pfx",
+            doc = "Certificate file name in the generated repository.",
+        ),
+        "name": attr.string(
+            default = "signing_certificate",
+            doc = "Repository name to generate.",
+        ),
+    },
+    doc = "Exposes a signing certificate from $MSIX_CERTIFICATE_PATH.",
+)
+
+def _signing_extension_impl(mctx):
+    for module in mctx.modules:
+        for tag in module.tags.certificate:
+            certificate_repository(name = tag.name, filename = tag.filename)
+
+signing = module_extension(
+    implementation = _signing_extension_impl,
+    tag_classes = {"certificate": _certificate_tag},
+    doc = "Provides a signing certificate from the environment without committing it.",
 )

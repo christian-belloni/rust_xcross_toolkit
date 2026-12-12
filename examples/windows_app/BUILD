@@ -3,6 +3,7 @@ load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
 load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
 load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
 load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
+load("//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix", "signing_config")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -113,6 +114,21 @@ msix_bundle(
     resource_package = True,
 )
 
+signing_config(
+    name = "hello_signing",
+    certificate = "signing/dummy.pfx",
+    password_env = "MSIX_CERT_PASSWORD",
+    timestamp_url = "http://timestamp.digicert.com",
+)
+
+# dry_run copies the package because no signing tool is available in tests.
+sign_msix(
+    name = "hello_msix_signed",
+    dry_run = True,
+    package = ":hello_msix",
+    signing = ":hello_signing",
+)
+
 py_test(
     name = "hello_msix_test",
     srcs = ["msix_test.py"],
@@ -123,6 +139,7 @@ py_test(
         "$(rootpath :hello_appinstaller)",
         "$(rootpath :hello_framework_msix)",
         "$(rootpath :hello_resource_msix)",
+        "$(rootpath :hello_msix_signed)",
     ],
     data = [
         ":hello_appinstaller",
@@ -130,6 +147,7 @@ py_test(
         ":hello_framework_msix",
         ":hello_msix",
         ":hello_msix_minimal",
+        ":hello_msix_signed",
         ":hello_resource_msix",
     ],
     main = "msix_test.py",
