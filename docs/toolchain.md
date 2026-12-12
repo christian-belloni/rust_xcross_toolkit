@@ -2,6 +2,10 @@
 
 The UniFFI toolchain.
 
+Rules read the `uniffi-bindgen` CLI through
+`ctx.toolchains[UNIFFI_TOOLCHAIN_TYPE].uniffi_bindgen`. Toolchains only take
+effect when registered by the root module; see `docs/toolchains.md`.
+
 <a id="uniffi_toolchain"></a>
 
 ## uniffi_toolchain
@@ -20,7 +24,7 @@ Provides the uniffi-bindgen CLI to the UniFFI rules.
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="uniffi_toolchain-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="uniffi_toolchain-uniffi_bindgen"></a>uniffi_bindgen |  The uniffi-bindgen CLI executable.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="uniffi_toolchain-uniffi_bindgen"></a>uniffi_bindgen |  The uniffi-bindgen CLI executable.<br><br>It runs during the build, so it must be built for the exec platform, and it must expose the `generate` subcommand (typically via `uniffi::uniffi_bindgen_main()`).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
 
 <a id="declare_uniffi_toolchain"></a>
@@ -42,6 +46,6 @@ Declares a `uniffi_toolchain` together with its `toolchain()` target.
 | :------------- | :------------- | :------------- |
 | <a id="declare_uniffi_toolchain-name"></a>name |  Name of the resulting `toolchain` target.   |  none |
 | <a id="declare_uniffi_toolchain-uniffi_bindgen"></a>uniffi_bindgen |  Label of the uniffi-bindgen executable.   |  none |
-| <a id="declare_uniffi_toolchain-kwargs"></a>kwargs |  Forwarded to the underlying `toolchain` rule.   |  none |
+| <a id="declare_uniffi_toolchain-kwargs"></a>kwargs |  Forwarded to the underlying `toolchain` rule, e.g. `exec_compatible_with` or `target_settings`.   |  none |
 
 
