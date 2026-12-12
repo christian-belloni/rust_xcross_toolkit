@@ -64,55 +64,51 @@ def _output_dir(ctx, language):
         prefix += "/" + ctx.label.package
     return prefix + "/" + ctx.label.name + "/" + language
 
-def bindings_outputs(ctx, language, crate_name, module_name):
+def bindings_outputs(ctx, language, crate_names):
     """Declares the files expected from a binding generator.
+
+    UniFFI emits one module per crate contained in the compiled library, so
+    every crate name must be declared up front.
 
     Args:
         ctx: The rule context.
         language: One of `swift`, `kotlin`, `python` or `ruby`.
-        crate_name: Rust crate name (used as the UniFFI namespace).
-        module_name: Foreign module name (Swift FFI module).
+        crate_names: Sorted list of every UniFFI crate in the library.
 
     Returns:
         A dict with `out_dir` (execroot-relative) and the declared `files`.
     """
     base = ctx.label.name + "/" + language
     out_dir = _output_dir(ctx, language)
-    if language == "swift":
-        return {
-            "files": [
-                ctx.actions.declare_file(base + "/" + module_name + ".swift"),
-                ctx.actions.declare_file(base + "/" + module_name + "FFI.h"),
-                ctx.actions.declare_file(base + "/" + module_name + "FFI.modulemap"),
-            ],
-            "out_dir": out_dir,
-        }
-    if language == "kotlin":
-        return {
-            "files": [ctx.actions.declare_file(base + "/uniffi/{0}/{0}.kt".format(crate_name))],
-            "out_dir": out_dir,
-        }
-    if language == "python":
-        return {
-            "files": [ctx.actions.declare_file(base + "/" + crate_name + ".py")],
-            "out_dir": out_dir,
-        }
-    if language == "ruby":
-        return {
-            "files": [ctx.actions.declare_file(base + "/" + crate_name + ".rb")],
-            "out_dir": out_dir,
-        }
-    fail("Unsupported UniFFI language: %s" % language)
+    files = []
+    for crate in crate_names:
+        if language == "swift":
+            files.extend([
+                ctx.actions.declare_file(base + "/" + crate + ".swift"),
+                ctx.actions.declare_file(base + "/" + crate + "FFI.h"),
+                ctx.actions.declare_file(base + "/" + crate + "FFI.modulemap"),
+            ])
+        elif language == "kotlin":
+            files.append(ctx.actions.declare_file(base + "/uniffi/{0}/{0}.kt".format(crate)))
+        elif language == "python":
+            files.append(ctx.actions.declare_file(base + "/" + crate + ".py"))
+        elif language == "ruby":
+            files.append(ctx.actions.declare_file(base + "/" + crate + ".rb"))
+        else:
+            fail("Unsupported UniFFI language: %s" % language)
+    return {
+        "files": files,
+        "out_dir": out_dir,
+    }
 
-def run_bindgen(ctx, language, library, crate_name, module_name, config, crate_root_files):
+def run_bindgen(ctx, language, library, crate_names, config, crate_root_files):
     """Runs `uniffi-bindgen generate` for a single language.
 
     Args:
         ctx: The rule context.
         language: Binding language to generate.
         library: Compiled library to read UniFFI metadata from.
-        crate_name: Rust crate name.
-        module_name: Foreign module name (Swift FFI module).
+        crate_names: Sorted list of every UniFFI crate in the library.
         config: Optional global config file.
         crate_root_files: Depset of files staged into crate root directories.
 
@@ -120,7 +116,7 @@ def run_bindgen(ctx, language, library, crate_name, module_name, config, crate_r
         The list of generated files, in `bindings_outputs` order.
     """
     tool = ctx.toolchains[UNIFFI_TOOLCHAIN_TYPE].uniffi_bindgen
-    outputs = bindings_outputs(ctx, language, crate_name, module_name)
+    outputs = bindings_outputs(ctx, language, crate_names)
 
     inputs = depset(
         direct = [library] + ([config] if config else []),

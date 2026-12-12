@@ -5,6 +5,7 @@ load("@rules_rs//rs:rust_shared_library.bzl", "rust_shared_library")
 load("@rules_rs//rs:rust_static_library.bzl", "rust_static_library")
 load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
 load("//rust_xcross_toolkit/private:config.bzl", "stage_crate_root", "write_global_config")
+load("//rust_xcross_toolkit/private:crate_names.bzl", "CrateNamesInfo", "uniffi_crate_names_aspect")
 load("//rust_xcross_toolkit/private:generate.bzl", "library_from_target", "run_bindgen", "static_library_from_target")
 load("//toolchains:toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
 
@@ -12,8 +13,21 @@ _SUPPORTED_LANGUAGES = ["kotlin", "python", "ruby", "swift"]
 
 def _uniffi_bindgen_impl(ctx):
     crate_name = ctx.attr.crate_name
-    module_name = ctx.attr.module_name or crate_name
     (library_kind, library) = library_from_target(ctx.attr.library)
+
+    # UniFFI emits one module per crate contained in the compiled library, so
+    # every crate must be known when declaring outputs. The aspect discovers
+    # them from the Rust dependency graph; `crate_names` is an explicit escape
+    # hatch for crates that re-export uniffi.
+    crate_names = [crate_name]
+    if CrateNamesInfo in ctx.attr.library:
+        for name in ctx.attr.library[CrateNamesInfo].names.to_list():
+            if name not in crate_names:
+                crate_names.append(name)
+    for name in ctx.attr.crate_names:
+        if name not in crate_names:
+            crate_names.append(name)
+    crate_names = sorted(crate_names)
 
     for language in ctx.attr.languages:
         if language not in _SUPPORTED_LANGUAGES:
@@ -44,7 +58,7 @@ def _uniffi_bindgen_impl(ctx):
     python_files = []
     ruby_files = []
     for language in ctx.attr.languages:
-        files = run_bindgen(ctx, language, library, crate_name, module_name, config, crate_root_files)
+        files = run_bindgen(ctx, language, library, crate_names, config, crate_root_files)
         if language == "swift":
             swift_files = files
         elif language == "kotlin":
@@ -54,6 +68,17 @@ def _uniffi_bindgen_impl(ctx):
         elif language == "ruby":
             ruby_files = files
 
+    swift_srcs = []
+    swift_headers = []
+    swift_modulemaps = []
+    for file in swift_files:
+        if file.basename.endswith("FFI.modulemap"):
+            swift_modulemaps.append(file)
+        elif file.basename.endswith("FFI.h"):
+            swift_headers.append(file)
+        else:
+            swift_srcs.append(file)
+
     static_files = [library] if library_kind == "static" else []
     if ctx.attr.static_library:
         static_files.extend(static_library_from_target(ctx.attr.static_library))
@@ -62,16 +87,17 @@ def _uniffi_bindgen_impl(ctx):
         DefaultInfo(files = depset(swift_files + kotlin_files + python_files + ruby_files)),
         UniffiInfo(
             crate_name = crate_name,
+            crate_names = crate_names,
             crate_root_files = crate_root_files,
             crate_roots = crate_roots,
-            ffi_header = depset(swift_files[1:2]),
-            ffi_modulemap = depset(swift_files[2:3]),
+            ffi_header = depset(swift_headers),
+            ffi_modulemap = depset(swift_modulemaps),
             kotlin_srcs = depset(kotlin_files),
             python_srcs = depset(python_files),
             ruby_srcs = depset(ruby_files),
             shared_library = depset([library] if library_kind == "shared" else []),
             static_library = depset(static_files),
-            swift_srcs = depset(swift_files[0:1]),
+            swift_srcs = depset(swift_srcs),
         ),
     ]
 
@@ -95,11 +121,12 @@ uniffi_bindgen = rule(
             doc = "Binding languages to generate: swift, kotlin, python, ruby.",
         ),
         "library": attr.label(
+            aspects = [uniffi_crate_names_aspect],
             doc = "Compiled shared or static library to read UniFFI metadata from.",
             mandatory = True,
         ),
-        "module_name": attr.string(
-            doc = "Foreign module name; defaults to crate_name and must match ffi_module_name in uniffi.toml.",
+        "crate_names": attr.string_list(
+            doc = "Other UniFFI crates linked into the library; must list every UniFFI crate in the compiled library.",
         ),
         "static_library": attr.label(
             doc = "Optional additional static library to expose for native linking (Swift, Android).",
@@ -127,6 +154,7 @@ def uniffi_library(
         languages = ["swift"],
         deps = [],
         uniffi_deps = [],
+        uniffi_crates = [],
         uniffi_toml = None,
         udl = None,
         static = False,
@@ -148,6 +176,9 @@ def uniffi_library(
         languages: Binding languages to generate.
         deps: Rust dependencies.
         uniffi_deps: Other `uniffi_library` targets this library depends on.
+        uniffi_crates: Other UniFFI crates linked into this library. Must list
+            every UniFFI crate in the compiled library so all generated
+            modules are declared.
         uniffi_toml: Optional `uniffi.toml` for the crate.
         udl: Optional UDL file for legacy UDL-based crates.
         static: Also expose a static library when Swift bindings are not
@@ -213,6 +244,7 @@ def uniffi_library(
     uniffi_bindgen(
         name = name,
         crate_name = crate_name,
+        crate_names = uniffi_crates,
         uniffi_toml = uniffi_toml,
         deps = uniffi_deps,
         languages = languages,

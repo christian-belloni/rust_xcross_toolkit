@@ -4,6 +4,7 @@ UniffiInfo = provider(
     doc = "Information about UniFFI bindings generated from a Rust library.",
     fields = {
         "crate_name": "The Rust crate name the bindings were generated for.",
+        "crate_names": "Sorted list of every UniFFI crate in the library.",
         "crate_root_files": "Depset of files staged into crate root directories, transitively.",
         "crate_roots": "Depset of (crate name, execroot-relative root path) tuples, transitively.",
         "ffi_header": "Depset with the generated C FFI header (Swift), if any.",

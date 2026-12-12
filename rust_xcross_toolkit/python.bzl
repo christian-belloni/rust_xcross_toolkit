@@ -8,20 +8,22 @@ def _uniffi_python_module_impl(ctx):
     info = ctx.attr.library[UniffiInfo]
 
     # The generated loader opens the native library next to the Python module,
-    # so both files are staged into the same output directory.
-    src = info.python_srcs.to_list()[0]
+    # so all modules and the library are staged into the same directory.
     native_lib = info.shared_library.to_list()[0]
+    py_outs = []
+    for src in info.python_srcs.to_list():
+        py_out = ctx.actions.declare_file(ctx.label.name + "/" + src.basename)
+        copy_file_action(ctx, src, py_out)
+        py_outs.append(py_out)
 
-    py_out = ctx.actions.declare_file(ctx.label.name + "/" + src.basename)
     native_out = ctx.actions.declare_file(ctx.label.name + "/" + native_lib.basename)
-    copy_file_action(ctx, src, py_out)
     copy_file_action(ctx, native_lib, native_out)
 
     return [
-        DefaultInfo(files = depset([py_out, native_out])),
+        DefaultInfo(files = depset(py_outs + [native_out])),
         OutputGroupInfo(
             native = depset([native_out]),
-            python = depset([py_out]),
+            python = depset(py_outs),
         ),
     ]
 

@@ -97,7 +97,10 @@ register_toolchains("@coreutils_toolchains//:all")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "uniffi_maven",
-    artifacts = ["net.java.dev.jna:jna:5.19.1"],
+    artifacts = [
+        "net.java.dev.jna:jna:5.19.1",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+    ],
     repositories = ["https://repo1.maven.org/maven2"],
 )
 use_repo(maven, "uniffi_maven")

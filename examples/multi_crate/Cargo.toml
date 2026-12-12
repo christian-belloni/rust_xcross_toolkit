@@ -1,0 +1,6 @@
+[workspace]
+members = ["core", "api"]
+resolver = "2"
+
+[workspace.dependencies]
+uniffi = "0.33"

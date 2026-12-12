@@ -9,8 +9,8 @@ Providers exposed by rust_xcross_toolkit.
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
 
-UniffiInfo(<a href="#UniffiInfo-crate_name">crate_name</a>, <a href="#UniffiInfo-crate_root_files">crate_root_files</a>, <a href="#UniffiInfo-crate_roots">crate_roots</a>, <a href="#UniffiInfo-ffi_header">ffi_header</a>, <a href="#UniffiInfo-ffi_modulemap">ffi_modulemap</a>, <a href="#UniffiInfo-kotlin_srcs">kotlin_srcs</a>,
-           <a href="#UniffiInfo-python_srcs">python_srcs</a>, <a href="#UniffiInfo-ruby_srcs">ruby_srcs</a>, <a href="#UniffiInfo-shared_library">shared_library</a>, <a href="#UniffiInfo-static_library">static_library</a>, <a href="#UniffiInfo-swift_srcs">swift_srcs</a>)
+UniffiInfo(<a href="#UniffiInfo-crate_name">crate_name</a>, <a href="#UniffiInfo-crate_names">crate_names</a>, <a href="#UniffiInfo-crate_root_files">crate_root_files</a>, <a href="#UniffiInfo-crate_roots">crate_roots</a>, <a href="#UniffiInfo-ffi_header">ffi_header</a>, <a href="#UniffiInfo-ffi_modulemap">ffi_modulemap</a>,
+           <a href="#UniffiInfo-kotlin_srcs">kotlin_srcs</a>, <a href="#UniffiInfo-python_srcs">python_srcs</a>, <a href="#UniffiInfo-ruby_srcs">ruby_srcs</a>, <a href="#UniffiInfo-shared_library">shared_library</a>, <a href="#UniffiInfo-static_library">static_library</a>, <a href="#UniffiInfo-swift_srcs">swift_srcs</a>)
 </pre>
 
 Information about UniFFI bindings generated from a Rust library.
@@ -20,6 +20,7 @@ Information about UniFFI bindings generated from a Rust library.
 | Name  | Description |
 | :------------- | :------------- |
 | <a id="UniffiInfo-crate_name"></a>crate_name |  The Rust crate name the bindings were generated for.    |
+| <a id="UniffiInfo-crate_names"></a>crate_names |  Sorted list of every UniFFI crate in the library.    |
 | <a id="UniffiInfo-crate_root_files"></a>crate_root_files |  Depset of files staged into crate root directories, transitively.    |
 | <a id="UniffiInfo-crate_roots"></a>crate_roots |  Depset of (crate name, execroot-relative root path) tuples, transitively.    |
 | <a id="UniffiInfo-ffi_header"></a>ffi_header |  Depset with the generated C FFI header (Swift), if any.    |

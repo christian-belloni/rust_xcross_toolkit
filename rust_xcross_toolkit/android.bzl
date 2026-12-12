@@ -3,7 +3,7 @@
 load("@rules_android//rules:rules.bzl", "android_library")
 load("@rules_cc//cc:defs.bzl", "cc_import")
 load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
-load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_field")
+load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_files")
 
 def uniffi_android_library(
         name,
@@ -28,8 +28,8 @@ def uniffi_android_library(
         jna: Label of the JNA Android (AAR) artifact.
         **kwargs: Forwarded to `kt_android_library`.
     """
-    uniffi_field(name = name + "_kotlin_srcs", library = library, field = "kotlin_srcs")
-    uniffi_field(name = name + "_native", library = library, field = "shared_library")
+    uniffi_files(name = name + "_kotlin_srcs", library = library, kind = "kotlin_srcs")
+    uniffi_files(name = name + "_native", library = library, kind = "shared_library")
 
     cc_import(
         name = name + "_ffi",

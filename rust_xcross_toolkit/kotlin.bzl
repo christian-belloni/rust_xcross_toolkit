@@ -1,13 +1,14 @@
 """Kotlin adapters for UniFFI generated bindings."""
 
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
-load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_field")
+load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_files")
 
 def uniffi_kotlin_library(
         name,
         library,
         deps = [],
         jna = "@uniffi_maven//:net_java_dev_jna_jna",
+        coroutines = "@uniffi_maven//:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm",
         **kwargs):
     """Builds a `kt_jvm_library` for the Kotlin bindings generated from `library`.
 
@@ -23,15 +24,21 @@ def uniffi_kotlin_library(
         library: An `uniffi_library` target that generated Kotlin bindings.
         deps: Additional Kotlin/Java dependencies.
         jna: Label of the JNA artifact.
+        coroutines: Label of kotlinx-coroutines (needed by async bindings); set
+            to None to omit it.
         **kwargs: Forwarded to `kt_jvm_library`.
     """
-    uniffi_field(name = name + "_kotlin_srcs", library = library, field = "kotlin_srcs")
-    uniffi_field(name = name + "_native", library = library, field = "shared_library")
+    uniffi_files(name = name + "_kotlin_srcs", library = library, kind = "kotlin_srcs")
+    uniffi_files(name = name + "_native", library = library, kind = "shared_library")
+
+    runtime_deps = [jna]
+    if coroutines:
+        runtime_deps.append(coroutines)
 
     kt_jvm_library(
         name = name,
         srcs = [name + "_kotlin_srcs"],
         data = [name + "_native"],
-        deps = [jna] + deps,
+        deps = runtime_deps + deps,
         **kwargs
     )

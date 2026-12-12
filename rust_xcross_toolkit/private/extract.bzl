@@ -1,21 +1,43 @@
 """Exposes UniffiInfo fields as file targets.
 
 Macros cannot read providers, so language adapters use this rule to turn a
-provider field into a label that native rules (``cc_import``, ``kt_jvm_library``,
+provider field into labels that native rules (``cc_import``, ``kt_jvm_library``,
 ...) can consume.
 """
 
 load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
 
-def _uniffi_field_impl(ctx):
-    info = ctx.attr.library[UniffiInfo]
-    return [DefaultInfo(files = getattr(info, ctx.attr.field))]
+_MODULE_FILE_SUFFIXES = {
+    "ffi_header": "FFI.h",
+    "ffi_modulemap": "FFI.modulemap",
+    "kotlin_srcs": ".kt",
+    "python_srcs": ".py",
+    "ruby_srcs": ".rb",
+    "swift_srcs": ".swift",
+}
 
-uniffi_field = rule(
-    implementation = _uniffi_field_impl,
+def _module_file_name(crate, kind):
+    suffix = _MODULE_FILE_SUFFIXES.get(kind)
+    if not suffix:
+        fail("%s does not support per-crate filtering" % kind)
+    return crate + suffix
+
+def _uniffi_files_impl(ctx):
+    info = ctx.attr.library[UniffiInfo]
+    files = getattr(info, ctx.attr.kind)
+    if ctx.attr.crate:
+        wanted = _module_file_name(ctx.attr.crate, ctx.attr.kind)
+        files = depset([f for f in files.to_list() if f.basename == wanted])
+    return [DefaultInfo(files = files)]
+
+uniffi_files = rule(
+    implementation = _uniffi_files_impl,
     attrs = {
-        "field": attr.string(
-            doc = "UniffiInfo field to expose.",
+        "crate": attr.string(
+            doc = "Crate name to filter to; all files are exposed when empty.",
+        ),
+        "kind": attr.string(
+            doc = "UniffiInfo field to expose, e.g. swift_srcs or ffi_header.",
             mandatory = True,
         ),
         "library": attr.label(
@@ -24,5 +46,5 @@ uniffi_field = rule(
             providers = [UniffiInfo],
         ),
     },
-    doc = "Exposes one UniffiInfo field as DefaultInfo files.",
+    doc = "Exposes one UniffiInfo field, optionally filtered to one crate.",
 )

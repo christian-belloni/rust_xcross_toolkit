@@ -1,0 +1,7 @@
+[package]
+name = "multi_crate_core"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+uniffi = { workspace = true }

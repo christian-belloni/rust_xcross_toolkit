@@ -1,0 +1,8 @@
+[package]
+name = "multi_crate_api"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+multi_crate_core = { path = "../core" }
+uniffi = { workspace = true }

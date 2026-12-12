@@ -28,10 +28,18 @@ bzl_library(
 bzl_library(
     name = "config",
     srcs = ["//rust_xcross_toolkit/private:config.bzl"],
-    deps = [
-        "@bazel_lib//lib:copy_file",
-        "@bazel_skylib//lib:paths",
-    ],
+    deps = ["@bazel_lib//lib:copy_file"],
+)
+
+bzl_library(
+    name = "rules_rust_providers",
+    srcs = ["@rules_rust//rust/private:providers.bzl"],
+)
+
+bzl_library(
+    name = "crate_names",
+    srcs = ["//rust_xcross_toolkit/private:crate_names.bzl"],
+    deps = [":rules_rust_providers"],
 )
 
 bzl_library(
@@ -39,6 +47,7 @@ bzl_library(
     srcs = ["//rust_xcross_toolkit:uniffi_library.bzl"],
     deps = [
         ":config",
+        ":crate_names",
         ":extract",
         ":generate",
         ":providers",
@@ -54,6 +63,8 @@ bzl_library(
     srcs = ["//rust_xcross_toolkit:swift.bzl"],
     deps = [
         ":extract",
+        ":providers",
+        "@bazel_lib//lib:copy_file",
         "@rules_cc//cc:defs",
         "@rules_swift//swift",
     ],

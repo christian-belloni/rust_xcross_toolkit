@@ -1,11 +1,23 @@
 """Utilities for staging UniFFI crate roots and global configuration files."""
 
 load("@bazel_lib//lib:copy_file.bzl", "copy_file_action")
-load("@bazel_skylib//lib:paths.bzl", "paths")
 
 def toml_quote(value):
     """Quotes a string for use as a TOML basic string."""
     return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+def _relative_path(path, start):
+    """Returns `path` relative to `start`, using `..` segments when needed."""
+    path_parts = path.split("/")
+    start_parts = start.split("/")
+    common = 0
+    for i in range(min(len(path_parts), len(start_parts))):
+        if path_parts[i] != start_parts[i]:
+            break
+        common += 1
+    parts = [".."] * (len(start_parts) - common)
+    parts.extend(path_parts[common:])
+    return "/".join(parts)
 
 def stage_crate_root(ctx, crate_name, uniffi_toml = None, udl = None):
     """Stages a directory that UniFFI can use as a crate root.
@@ -65,7 +77,7 @@ def write_global_config(ctx, out, crate_roots):
     # itself O(1) per target and deduplicates shared crate roots. Crate roots
     # are only staged for crates that actually have uniffi.toml or UDL files.
     for (crate, root) in sorted(crate_roots.to_list()):
-        rel = paths.relativize(root, out.dirname)
+        rel = _relative_path(root, out.dirname)
         lines.append("{} = {}".format(crate, toml_quote("./" + rel)))
 
     ctx.actions.write(out, "\n".join(lines) + "\n")
