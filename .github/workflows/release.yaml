@@ -134,10 +134,8 @@ jobs:
           repository-cache: true
       - name: Build
         run: bazel build //tools/uniffi_bindgen:uniffi_bindgen ${{ matrix.platform }}
-      - name: Package and upload
+      - name: Package
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ inputs.tag_name || github.ref_name }}"
           version="${tag#v}"
@@ -150,4 +148,8 @@ jobs:
           fi
           cp LICENSE dist/
           tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" .
-          gh release upload "$tag" "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" --clobber
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
