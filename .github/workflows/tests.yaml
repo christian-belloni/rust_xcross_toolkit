@@ -1,0 +1,95 @@
+name: Tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.2
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/Library/Caches/bazel
+            ${{ env.LOCALAPPDATA }}/bazel
+          key: bazel-test-${{ matrix.os }}-${{ hashFiles('MODULE.bazel', '**/Cargo.lock') }}
+          restore-keys: |
+            bazel-test-${{ matrix.os }}-
+      - name: Test
+        run: >-
+          bazel test
+          //tests/...
+          //examples/python_app/...
+          //examples/hello_world:hello_world_kotlin_test
+          //tools/uniffi_bindgen:uniffi_bindgen
+          --test_output=errors
+      - name: Swift test (macOS)
+        if: runner.os == 'macOS'
+        run: bazel test //examples/hello_world:hello_world_swift_test --test_output=errors
+
+  platform-tests:
+    name: Platform tests (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.2
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/Library/Caches/bazel
+          key: bazel-platform-${{ runner.os }}-${{ hashFiles('MODULE.bazel', '**/Cargo.lock') }}
+          restore-keys: |
+            bazel-platform-${{ runner.os }}-
+      - name: Android emulator test
+        run: >-
+          bazel test --config=android_arm64
+          //examples/android_app:hello_world_apk_emulator_test
+          --test_output=errors
+          --test_timeout=900
+      - name: Select iOS simulator
+        id: simulator
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9][^(]*' | sed 's/ *$//')
+          version=$(xcrun simctl list runtimes | grep -m1 -oE 'iOS [0-9.]+' | cut -d' ' -f2)
+          echo "device=$device" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: iOS simulator test
+        run: >-
+          bazel test //examples/ios_app:ui_test
+          --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64
+          --ios_simulator_device="${{ steps.simulator.outputs.device }}"
+          --ios_simulator_version="${{ steps.simulator.outputs.version }}"
+          --test_output=errors
+
+  consumer:
+    name: Downstream consumer
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.2
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/Library/Caches/bazel
+          key: bazel-consumer-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'e2e/consumer/MODULE.bazel') }}
+          restore-keys: |
+            bazel-consumer-${{ runner.os }}-
+      - name: Build the bindgen tool as a downstream module
+        working-directory: e2e/consumer
+        run: bazel build //:bindgen

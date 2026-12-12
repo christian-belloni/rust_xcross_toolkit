@@ -10,12 +10,21 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yaml
+
   release:
     name: Publish archive
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
