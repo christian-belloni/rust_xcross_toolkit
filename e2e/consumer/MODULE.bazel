@@ -1,0 +1,24 @@
+module(name = "uniffi_consumer")
+
+# Simulates a downstream project consuming the toolkit from the Bazel Central
+# Registry, using a local path override so it tracks this checkout.
+bazel_dep(name = "rust_xcross_toolkit", version = "0.0.0")
+local_path_override(
+    module_name = "rust_xcross_toolkit",
+    path = "../..",
+)
+
+bazel_dep(name = "rules_rs", version = "0.2.6")
+
+rust_toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
+rust_toolchains.toolchain(
+    edition = "2024",
+    use_rust_redist = False,
+    version = "1.100.0",
+)
+use_repo(rust_toolchains, "default_rust_toolchains")
+
+register_toolchains(
+    "@default_rust_toolchains//...",
+    "@rust_xcross_toolkit//toolchains:default_uniffi",
+)

@@ -17,7 +17,7 @@ uniffi_library(
         "kotlin",
     ],
     # Reuses the bindgen tool's crate hub so the example stays dependency-free.
-    deps = ["@uniffi_bindgen_crates//uniffi"],
+    deps = ["@rust_xcross_toolkit_uniffi_bindgen_crates//uniffi"],
 )
 
 uniffi_swift_library(

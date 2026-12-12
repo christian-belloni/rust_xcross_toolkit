@@ -9,7 +9,9 @@ bazel_dep(name = "platforms", version = "1.1.0")
 
 # Must come before rules_cc: Bazel selects toolchains in registration order.
 bazel_dep(name = "apple_support", version = "2.13.0", repo_name = "build_bazel_apple_support")
-bazel_dep(name = "rules_apple", version = "5.5.0")
+
+bazel_dep(name = "rules_apple", version = "5.5.0", dev_dependency = True)
+
 bazel_dep(name = "rules_cc", version = "0.2.29")
 
 # Rust rules (rules_rs wraps a patched rules_rust).
@@ -21,12 +23,15 @@ bazel_dep(name = "rules_swift", version = "4.4.0")
 bazel_dep(name = "rules_kotlin", version = "2.4.21")
 bazel_dep(name = "rules_jvm_external", version = "7.2")
 bazel_dep(name = "rules_python", version = "2.5.2")
-bazel_dep(name = "rules_shell", version = "0.8.0")
+
+bazel_dep(name = "rules_shell", version = "0.8.0", dev_dependency = True)
+
 bazel_dep(name = "rules_java", version = "9.9.0")
 bazel_dep(name = "rules_android", version = "0.8.2")
-bazel_dep(name = "rules_android_ndk", version = "0.1.5")
-bazel_dep(name = "hermetic_android_toolchains", version = "0.5.0")
-bazel_dep(name = "rules_go", version = "0.63.0")
+
+bazel_dep(name = "rules_android_ndk", version = "0.1.5", dev_dependency = True)
+bazel_dep(name = "hermetic_android_toolchains", version = "0.5.0", dev_dependency = True)
+bazel_dep(name = "rules_go", version = "0.63.0", dev_dependency = True)
 
 # ---------------------------------------------------------------------------
 # Rust toolchain
@@ -51,7 +56,7 @@ register_toolchains(
 # ---------------------------------------------------------------------------
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.from_cargo(
-    name = "uniffi_bindgen_crates",
+    name = "rust_xcross_toolkit_uniffi_bindgen_crates",
     cargo_lock = "//tools/uniffi_bindgen:Cargo.lock",
     cargo_toml = "//tools/uniffi_bindgen:Cargo.toml",
     incompatible_no_root_alias_targets = True,
@@ -61,13 +66,17 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "x86_64-apple-darwin",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
     ],
 )
-use_repo(crate, "uniffi_bindgen_crates")
+use_repo(crate, "rust_xcross_toolkit_uniffi_bindgen_crates")
 
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
@@ -120,7 +129,7 @@ rules_android_sdk = use_extension("@rules_android//rules/android_sdk_repository:
 override_repo(rules_android_sdk, "androidsdk")
 
 # Make rules_android_ndk's @androidndk labels resolve to the hermetic NDK.
-rules_android_ndk = use_extension("@rules_android_ndk//:extension.bzl", "android_ndk_repository_extension")
+rules_android_ndk = use_extension("@rules_android_ndk//:extension.bzl", "android_ndk_repository_extension", dev_dependency = True)
 
 override_repo(rules_android_ndk, "androidndk")
 
@@ -137,11 +146,14 @@ android_tools = use_extension("@rules_android//bzlmod_extensions:android_extensi
 use_repo(android_tools, "android_tools")
 
 # Gazelle's tool-building repo needs a newer Go than the host default.
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
 go_sdk.download(version = "1.24.12")
 use_repo(go_sdk, "go_toolchains")
 
-register_toolchains("@go_toolchains//:all")
+register_toolchains(
+    "@go_toolchains//:all",
+    dev_dependency = True,
+)
 
 # JNA for Android is distributed as an AAR.
 maven_android = use_extension("@rules_jvm_external//:extensions.bzl", "maven")

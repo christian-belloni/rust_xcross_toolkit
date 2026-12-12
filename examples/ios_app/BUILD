@@ -14,7 +14,7 @@ uniffi_library(
     compile_data = ["Cargo.toml"],
     crate_name = "math",
     languages = ["swift"],
-    deps = ["@uniffi_bindgen_crates//uniffi"],
+    deps = ["@rust_xcross_toolkit_uniffi_bindgen_crates//uniffi"],
 )
 
 uniffi_swift_library(

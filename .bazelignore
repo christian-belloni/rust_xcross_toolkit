@@ -1,0 +1,2 @@
+# Standalone module used to validate downstream consumption.
+e2e/consumer

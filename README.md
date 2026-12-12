@@ -13,28 +13,18 @@ and wires them into the corresponding native rules.
 
 ## Installation
 
-Add the module to your `MODULE.bazel`:
+Add the module to your `MODULE.bazel` and register the UniFFI toolchain:
 
 ```starlark
 bazel_dep(name = "rust_xcross_toolkit", version = "0.0.0")
-```
-
-The `uniffi-bindgen` CLI is built from source through `rules_rs`'s
-`crate.from_cargo`. Declare a crate hub for it in your root module and register
-the toolchain:
-
-```starlark
-crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
-crate.from_cargo(
-    name = "uniffi_bindgen_crates",
-    cargo_lock = "@rust_xcross_toolkit//tools/uniffi_bindgen:Cargo.lock",
-    cargo_toml = "@rust_xcross_toolkit//tools/uniffi_bindgen:Cargo.toml",
-    platform_triples = ["aarch64-apple-darwin", "x86_64-apple-darwin"],
-)
-use_repo(crate, "uniffi_bindgen_crates")
 
 register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
 ```
+
+The `uniffi-bindgen` CLI is built from source through `rules_rs`, so you also
+need a registered Rust toolchain (the usual `rules_rs` setup). No crate hub
+declaration is needed: the toolkit declares its own and the toolchain resolves
+it from the toolkit's module.
 
 ## Usage
 
@@ -131,5 +121,3 @@ bazel test //...
 - Swift targets require an Apple C++ toolchain (`apple_support`). The
   hermetic LLVM toolchain is kept as a dependency for future cross builds but
   is not registered by default.
-- The crate hub for the bindgen tool must be declared by the root module; a
-  module extension cannot call another module extension.
