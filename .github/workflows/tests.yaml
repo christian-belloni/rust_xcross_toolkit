@@ -30,10 +30,14 @@ jobs:
           //examples/python_app/...
           //examples/hello_world:hello_world_kotlin_test
           //tools/uniffi_bindgen:uniffi_bindgen
+          ${{ runner.os != 'Windows' && '--extra_toolchains=@uniffi_bindgen_toolchain//:default' || '' }}
           --test_output=errors
       - name: Swift test (macOS)
         if: runner.os == 'macOS'
-        run: bazel test //examples/hello_world:hello_world_swift_test --test_output=errors
+        run: >-
+          bazel test //examples/hello_world:hello_world_swift_test
+          --extra_toolchains=@uniffi_bindgen_toolchain//:default
+          --test_output=errors
 
   ios-simulator:
     name: iOS simulator test (macOS)
@@ -62,6 +66,7 @@ jobs:
           --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64
           --ios_simulator_device="${{ steps.simulator.outputs.device }}"
           --ios_simulator_version="${{ steps.simulator.outputs.version }}"
+          --extra_toolchains=@uniffi_bindgen_toolchain//:default
           --test_output=errors
           --test_timeout=900
 
@@ -89,6 +94,7 @@ jobs:
         run: >-
           bazel test --config=android_x86_64
           //examples/android_app:hello_world_apk_emulator_test
+          --extra_toolchains=@uniffi_bindgen_toolchain//:default
           --test_output=errors
           --test_timeout=900
 

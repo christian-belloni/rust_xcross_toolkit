@@ -11,7 +11,7 @@ def _host_triple(rctx):
     elif "linux" in os_name:
         os_part = "unknown-linux-gnu"
     elif "windows" in os_name:
-        os_part = "pc-windows-msvc"
+        os_part = "pc-windows-gnullvm"
     else:
         fail("Unsupported host OS for prebuilt uniffi-bindgen: %s" % os_name)
 
