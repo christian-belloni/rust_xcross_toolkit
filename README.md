@@ -8,8 +8,8 @@ This ruleset is part of `rust_xcross_toolkit`. It generates foreign-language
 bindings from a Rust library built with [rules_rs](https://github.com/hermeticbuild/rules_rs)
 and wires them into the corresponding native rules.
 
-> **Status:** early. Swift and Kotlin/JVM are supported binding targets. APIs
-> may change without notice.
+> **Status:** early. Swift, Kotlin/JVM, Android and Python binding targets are
+> supported. APIs may change without notice.
 
 ## Installation
 
@@ -112,6 +112,7 @@ tools/uniffi_bindgen/  the uniffi-bindgen CLI crate
 examples/hello_world/  Swift and Kotlin end-to-end example
 examples/android_app/  Android APK + emulator test
 examples/ios_app/      iOS app + UI test
+examples/python_app/   Python test
 tests/                 smoke tests
 ```
 
@@ -123,8 +124,8 @@ bazel test //...
 
 ## Known limitations
 
-- Swift and Kotlin/JVM adapters are implemented; Android, Python and Ruby
-  adapters are not yet.
+- Swift, Kotlin/JVM, Android and Python adapters are implemented; Ruby is not
+  yet.
 - UDL-based crates are accepted (`udl` attribute) but proc-macros are the
   supported path.
 - Swift targets require an Apple C++ toolchain (`apple_support`). The

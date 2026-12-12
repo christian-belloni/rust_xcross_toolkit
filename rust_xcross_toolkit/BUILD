@@ -3,6 +3,7 @@ exports_files([
     "defs.bzl",
     "kotlin.bzl",
     "providers.bzl",
+    "python.bzl",
     "swift.bzl",
     "uniffi_library.bzl",
 ])
