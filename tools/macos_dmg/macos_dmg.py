@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Builds a macOS disk image (.dmg) from an archive containing a .app."""
+
+import argparse
+import os
+import subprocess
+import tempfile
+import zipfile
+
+
+def find_app(names):
+    """Returns the top-level .app bundle name in a zip listing."""
+    apps = sorted(
+        {name.split("/")[0] for name in names if name.split("/")[0].endswith(".app")}
+    )
+    if not apps:
+        raise ValueError("no .app bundle found in the archive")
+    return apps[0]
+
+
+def prepare(archive, staging):
+    """Extracts the app into staging and adds an /Applications link."""
+    with zipfile.ZipFile(archive) as bundle:
+        app = find_app(bundle.namelist())
+        bundle.extractall(staging)
+    os.symlink("/Applications", os.path.join(staging, "Applications"))
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--archive", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--volume-name", default="Install")
+    args = parser.parse_args()
+
+    with tempfile.TemporaryDirectory() as work:
+        staging = os.path.join(work, "staging")
+        os.makedirs(staging)
+        app = prepare(args.archive, staging)
+
+        subprocess.run(
+            [
+                "hdiutil", "create",
+                "-volname", args.volume_name,
+                "-srcfolder", staging,
+                "-ov",
+                "-format", "UDZO",
+                args.output,
+            ],
+            check=True,
+        )
+
+        print("Packaged %s" % app)
+
+
+if __name__ == "__main__":
+    main()

@@ -11,6 +11,10 @@ test --test_output=errors
 # below what Swift's standard library requires.
 build:macos --minimum_os_version=12.0
 
+# hdiutil mounts a temporary volume when creating a DMG, which the sandbox
+# forbids, so run that action unsandboxed.
+build:macos --strategy=MacosDmg=local
+
 # Hermetic Android SDK/NDK license acceptance.
 common --repo_env=ACCEPTED_ANDROID_SDK_LICENSE_VERSION=37.0
 common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
