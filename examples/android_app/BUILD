@@ -127,6 +127,26 @@ py_test(
     tags = ["manual"],
 )
 
+# Publishes to the real Play Store; requires PLAY_SERVICE_ACCOUNT and network.
+sh_test(
+    name = "play_publish_test",
+    srcs = ["play_publish.sh"],
+    data = [
+        ":play_plan",
+        "//tools/store_upload",
+    ],
+    env = {
+        "PLAN": "$(rootpath :play_plan)",
+        "STORE_UPLOAD": "$(rootpath //tools/store_upload:store_upload)",
+    },
+    env_inherit = ["PLAY_SERVICE_ACCOUNT"],
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
+)
+
 # Needs --android_platforms, e.g. --config=android_x86_64.
 py_test(
     name = "aab_test",

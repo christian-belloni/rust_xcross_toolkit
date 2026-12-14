@@ -1,19 +1,29 @@
 //! Store upload planning and publishing.
 //!
-//! Phase 1 implements the hermetic `plan` subcommand: it validates the
-//! artifact, hashes it and writes a diffable JSON upload plan. Publishing
-//! subcommands are added per store.
+//! `plan` is hermetic: it validates the artifact, hashes it and writes a
+//! diffable JSON upload plan. `publish` talks to a store API and is therefore
+//! non-hermetic (network + credentials).
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const USAGE: &str = "usage: store_upload plan --store <play|appstore|windows> --artifact <file> --output <file> [--setting key=value]...";
+const USAGE: &str = "\
+usage:
+  store_upload plan --store <play|appstore|windows> --artifact <file> --output <file> [--setting key=value]...
+  store_upload publish --plan <file> --credentials <service-account.json>
+      [--track <track>] [--api-endpoint <url>] [--token-endpoint <url>]";
 
 const STORES: &[&str] = &["play", "appstore", "windows"];
+
+const PLAY_API: &str = "https://androidpublisher.googleapis.com";
+const PLAY_SCOPE: &str = "https://www.googleapis.com/auth/androidpublisher";
 
 const KINDS: &[(&str, &[&str])] = &[
     ("play", &["aab", "apk"]),
@@ -120,9 +130,7 @@ fn plan(args: &[String]) -> Result<(), String> {
     let kind = artifact_kind(&artifact);
     let kinds = allowed(&store, KINDS).unwrap_or(&[]);
     if !kinds.contains(&kind) {
-        return Err(format!(
-            "{store} accepts {kinds:?}, got {kind} ({artifact})"
-        ));
+        return Err(format!("{store} accepts {kinds:?}, got {kind} ({artifact})"));
     }
 
     let settings = parse_settings(&rest)?;
@@ -137,7 +145,7 @@ fn plan(args: &[String]) -> Result<(), String> {
         .len();
     let digest = sha256(&artifact)?;
 
-    let plan = serde_json::json!({
+    let plan = json!({
         "store": store,
         "artifact": {
             "kind": kind,
@@ -151,13 +159,200 @@ fn plan(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("cannot write {output}: {e}"))
 }
 
+/// Reads a response body as JSON (or `null` for empty bodies).
+macro_rules! call {
+    ($expr:expr) => {{
+        let mut response = $expr.map_err(|e| format!("request failed: {e}"))?;
+        let text = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| format!("cannot read response: {e}"))?;
+        if text.trim().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str::<Value>(&text)
+                .map_err(|e| format!("invalid JSON response: {e}: {text}"))?
+        }
+    }};
+}
+
+fn service_account(path: &str) -> Result<(String, String, String), String> {
+    let content = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let account: Value =
+        serde_json::from_str(&content).map_err(|e| format!("invalid service account JSON: {e}"))?;
+
+    let email = account["client_email"]
+        .as_str()
+        .ok_or("service account has no client_email")?
+        .to_string();
+    let key = account["private_key"]
+        .as_str()
+        .ok_or("service account has no private_key")?
+        .to_string();
+    let token_uri = account["token_uri"]
+        .as_str()
+        .unwrap_or("https://oauth2.googleapis.com/token")
+        .to_string();
+
+    Ok((email, key, token_uri))
+}
+
+fn access_token(email: &str, key: &str, token_uri: &str) -> Result<String, String> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    let claims = json!({
+        "iss": email,
+        "scope": PLAY_SCOPE,
+        "aud": token_uri,
+        "iat": now,
+        "exp": now + 3600,
+    });
+    let encoding_key =
+        EncodingKey::from_rsa_pem(key.as_bytes()).map_err(|e| format!("invalid private key: {e}"))?;
+    let assertion = encode(&Header::new(Algorithm::RS256), &claims, &encoding_key)
+        .map_err(|e| format!("cannot sign JWT: {e}"))?;
+
+    let form =
+        format!("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion={assertion}");
+    let body = call!(ureq::post(token_uri)
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .send(form.as_bytes()));
+
+    body["access_token"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| format!("token response has no access_token: {body}"))
+}
+
+fn play_publish(
+    plan_path: &str,
+    credentials: &str,
+    track: &str,
+    api_endpoint: &str,
+    token_endpoint: &str,
+) -> Result<(), String> {
+    let plan: Value = serde_json::from_str(
+        &fs::read_to_string(plan_path).map_err(|e| format!("cannot read {plan_path}: {e}"))?,
+    )
+    .map_err(|e| format!("invalid plan JSON: {e}"))?;
+
+    // Re-verify the artifact before uploading anything.
+    let artifact = plan["artifact"]["path"]
+        .as_str()
+        .ok_or("plan has no artifact path")?;
+    let expected = plan["artifact"]["sha256"]
+        .as_str()
+        .ok_or("plan has no artifact hash")?;
+    let actual = sha256(artifact)?;
+    if actual != expected {
+        return Err(format!("artifact hash mismatch: plan {expected}, actual {actual}"));
+    }
+
+    let package_name = plan["settings"]["package_name"]
+        .as_str()
+        .ok_or("plan has no package_name setting")?;
+
+    let (email, key, token_uri) = service_account(credentials)?;
+    let token_uri = if token_endpoint.is_empty() {
+        token_uri
+    } else {
+        token_endpoint.to_string()
+    };
+    let token = access_token(&email, &key, &token_uri)?;
+    let authorization = format!("Bearer {token}");
+
+    let base = format!("{api_endpoint}/androidpublisher/v3/applications/{package_name}");
+
+    let edit = call!(ureq::post(format!("{base}/edits"))
+        .header("Authorization", &authorization)
+        .send_empty());
+    let edit_id = edit["id"]
+        .as_str()
+        .ok_or_else(|| format!("edit response has no id: {edit}"))?;
+
+    let data = fs::read(artifact).map_err(|e| format!("cannot read {artifact}: {e}"))?;
+    let uploaded = call!(ureq::post(format!("{base}/edits/{edit_id}/bundles?uploadType=media"))
+        .header("Authorization", &authorization)
+        .header("Content-Type", "application/octet-stream")
+        .send(data.as_slice()));
+    let version_code = uploaded["versionCode"]
+        .as_i64()
+        .ok_or_else(|| format!("upload response has no versionCode: {uploaded}"))?;
+
+    let release = json!({
+        "releases": [{
+            "status": "completed",
+            "versionCodes": [version_code.to_string()],
+        }],
+    });
+    call!(ureq::put(format!("{base}/edits/{edit_id}/tracks/{track}"))
+        .header("Authorization", &authorization)
+        .header("Content-Type", "application/json")
+        .send(serde_json::to_string(&release).unwrap().as_bytes()));
+
+    call!(ureq::post(format!("{base}/edits/{edit_id}:commit"))
+        .header("Authorization", &authorization)
+        .send_empty());
+
+    Ok(())
+}
+
+fn publish(args: &[String]) -> Result<(), String> {
+    let mut plan_path = None;
+    let mut credentials = None;
+    let mut track = "internal".to_string();
+    let mut api_endpoint = PLAY_API.to_string();
+    let mut token_endpoint = String::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--plan" if i + 1 < args.len() => {
+                plan_path = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--credentials" if i + 1 < args.len() => {
+                credentials = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--track" if i + 1 < args.len() => {
+                track = args[i + 1].clone();
+                i += 2;
+            }
+            "--api-endpoint" if i + 1 < args.len() => {
+                api_endpoint = args[i + 1].clone();
+                i += 2;
+            }
+            "--token-endpoint" if i + 1 < args.len() => {
+                token_endpoint = args[i + 1].clone();
+                i += 2;
+            }
+            other => return Err(format!("unexpected argument: {other}")),
+        }
+    }
+
+    play_publish(
+        &plan_path.ok_or("--plan is required")?,
+        &credentials.ok_or("--credentials is required")?,
+        &track,
+        &api_endpoint,
+        &token_endpoint,
+    )
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) != Some("plan") {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
-    }
-    match plan(&args[1..]) {
+    let result = match args.first().map(String::as_str) {
+        Some("plan") => plan(&args[1..]),
+        Some("publish") => publish(&args[1..]),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("error: {error}");
@@ -169,6 +364,12 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::thread;
+
+    const TEST_KEY: &str = include_str!("../testdata/test_key.pem");
 
     #[test]
     fn kinds_by_extension() {
@@ -193,5 +394,129 @@ mod tests {
             parse_settings(&["--setting".to_string(), "track=internal".to_string()]).unwrap();
         assert_eq!(settings.get("track").map(String::as_str), Some("internal"));
         assert!(parse_settings(&["nope".to_string()]).is_err());
+    }
+
+    fn read_request(stream: &mut TcpStream) -> (String, String, Vec<u8>) {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut request_line = String::new();
+        reader.read_line(&mut request_line).unwrap();
+
+        let mut content_length = 0usize;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+            let lower = line.to_ascii_lowercase();
+            if let Some(value) = lower.strip_prefix("content-length:") {
+                content_length = value.trim().parse().unwrap();
+            }
+        }
+
+        let mut body = vec![0u8; content_length];
+        reader.read_exact(&mut body).unwrap();
+
+        let mut parts = request_line.split_whitespace();
+        let method = parts.next().unwrap().to_string();
+        let path = parts.next().unwrap().to_string();
+        (method, path, body)
+    }
+
+    #[test]
+    fn play_publish_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = [
+                r#"{"access_token":"token"}"#,
+                r#"{"id":"edit-1"}"#,
+                r#"{"versionCode":42}"#,
+                "{}",
+                "",
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, _) = read_request(&mut stream);
+                requests.push(format!("{method} {path}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_test_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let artifact = dir.join("app.aab");
+        fs::write(&artifact, b"bundle-bytes").unwrap();
+        let digest = sha256(artifact.to_str().unwrap()).unwrap();
+
+        let plan_file = dir.join("plan.json");
+        fs::write(
+            &plan_file,
+            serde_json::to_string(&json!({
+                "store": "play",
+                "artifact": {
+                    "kind": "aab",
+                    "path": artifact.to_str().unwrap(),
+                    "sha256": digest,
+                    "size": 12,
+                },
+                "settings": {"package_name": "com.example.app"},
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let credentials = dir.join("service_account.json");
+        fs::write(
+            &credentials,
+            serde_json::to_string(&json!({
+                "client_email": "test@example.com",
+                "private_key": TEST_KEY,
+                "token_uri": format!("http://{address}/token"),
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        play_publish(
+            plan_file.to_str().unwrap(),
+            credentials.to_str().unwrap(),
+            "internal",
+            &format!("http://{address}"),
+            "",
+        )
+        .unwrap();
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0], "POST /token");
+        assert_eq!(
+            requests[1],
+            "POST /androidpublisher/v3/applications/com.example.app/edits"
+        );
+        assert!(
+            requests[2].starts_with(
+                "POST /androidpublisher/v3/applications/com.example.app/edits/edit-1/bundles"
+            ),
+            "{}",
+            requests[2]
+        );
+        assert_eq!(
+            requests[3],
+            "PUT /androidpublisher/v3/applications/com.example.app/edits/edit-1/tracks/internal"
+        );
+        assert_eq!(
+            requests[4],
+            "POST /androidpublisher/v3/applications/com.example.app/edits/edit-1:commit"
+        );
     }
 }

@@ -6,25 +6,27 @@ exports_files([
     "Cargo.toml",
 ])
 
+_DEPS = [
+    "@store_upload_crates//jsonwebtoken",
+    "@store_upload_crates//serde_json",
+    "@store_upload_crates//sha2",
+    "@store_upload_crates//ureq",
+]
+
 rust_binary(
     name = "store_upload",
     srcs = ["src/main.rs"],
     crate_name = "store_upload",
     edition = "2024",
     visibility = ["//visibility:public"],
-    deps = [
-        "@store_upload_crates//serde_json",
-        "@store_upload_crates//sha2",
-    ],
+    deps = _DEPS,
 )
 
 rust_test(
     name = "store_upload_test",
     srcs = ["src/main.rs"],
+    compile_data = ["testdata/test_key.pem"],
     crate_name = "store_upload",
     edition = "2024",
-    deps = [
-        "@store_upload_crates//serde_json",
-        "@store_upload_crates//sha2",
-    ],
+    deps = _DEPS,
 )
