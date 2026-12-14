@@ -113,6 +113,11 @@ Related rules:
   environment-driven repository rule; never committed).
 - `msixbundle` - group architecture-specific packages into one `.msixbundle`.
 - `appinstaller` - generate an `.appinstaller` file for sideloading/updates.
+- `android_package` / `android_bundle` - expose `android_binary` APKs and
+  `android_application` AABs as `AppPackageInfo` (feature modules are not
+  supported yet).
+- `android_signing_config` + `sign_android` - sign APKs with `apksigner` and
+  AABs with the JDK JarSigner.
 
 See [deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md) for the full API.
 
