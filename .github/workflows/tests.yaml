@@ -64,6 +64,10 @@ jobs:
           version=$(grep -m1 -oE 'iOS [0-9.]+' <<< "$runtimes" | cut -d' ' -f2)
           echo "device=$device" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Package the IPA
+        run: >-
+          bazel build //examples/ios_app:app_package
+          --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64
       - name: iOS simulator test
         run: >-
           bazel test //examples/ios_app:ui_test

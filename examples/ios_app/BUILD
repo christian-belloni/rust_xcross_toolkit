@@ -1,6 +1,7 @@
 load("@rules_apple//apple:ios.bzl", "ios_application", "ios_ui_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_library", "uniffi_swift_library")
+load("//rust_xcross_toolkit/deploy/apple:packaging.bzl", "ios_package")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -37,6 +38,14 @@ ios_application(
     minimum_os_version = "15.0",
     tags = ["manual"],
     deps = [":app_lib"],
+)
+
+# Needs an iOS platform, e.g. --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64
+ios_package(
+    name = "app_package",
+    application = ":app",
+    dsyms = True,
+    tags = ["manual"],
 )
 
 swift_library(
