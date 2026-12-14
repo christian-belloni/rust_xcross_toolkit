@@ -96,6 +96,46 @@ appinstaller(
 )
 ```
 
+## Signing
+
+`sign_msix` signs a package (or bundle) with the signer from `msix_toolchain`.
+
+```starlark
+load("//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix", "signing_config")
+
+signing_config(
+    name = "signing",
+    certificate = "@signing_certificate//:certificate.pfx",
+    password_env = "MSIX_CERT_PASSWORD",
+    timestamp_url = "http://timestamp.digicert.com",
+)
+
+sign_msix(
+    name = "app_signed",
+    package = ":app_msix",
+    signing = ":signing",
+)
+```
+
+- The default toolchain uses the hermetic **jsign** signer (pure JVM).
+- `//tools/msix_sign:signtool_signer` is an optional, non-hermetic signer for
+  Windows. Register `//rust_xcross_toolkit/deploy/windows:signtool_msix`
+  (for example with `--extra_toolchains`) to use it.
+- The password is read from the environment variable named by `password_env`;
+  pass it with `--action_env=MSIX_CERT_PASSWORD`. An empty `password_env` means
+  an empty password (used by the committed test certificate).
+- The certificate subject must match the package publisher.
+- Certificates are injected by the `signing` module extension, which reads
+  `$MSIX_CERTIFICATE_PATH`:
+
+```starlark
+signing = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "signing")
+signing.certificate(name = "signing_certificate")
+use_repo(signing, "signing_certificate")
+```
+
+Sign child packages before creating a bundle: the bundle manifest embeds their sizes.
+
 ## Current limitations
 
 - Unsigned packages only (no `AppxSignature.p7x`).

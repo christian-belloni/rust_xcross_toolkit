@@ -1,21 +1,26 @@
-load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("@rules_java//java:defs.bzl", "java_binary", "java_library")
+load("@rules_python//python:defs.bzl", "py_binary")
 
-py_library(
-    name = "lib",
-    srcs = ["msix_sign_lib.py"],
+java_library(
+    name = "signer_lib",
+    srcs = ["MsixSign.java"],
+    deps = [
+        "@msix_signing_maven//:net_jsign_jsign_core",
+        "@msix_signing_maven//:net_jsign_jsign_crypto",
+    ],
 )
 
-py_binary(
+java_binary(
     name = "msix_sign",
-    srcs = ["msix_sign.py"],
-    main = "msix_sign.py",
+    main_class = "MsixSign",
     visibility = ["//visibility:public"],
-    deps = [":lib"],
+    runtime_deps = [":signer_lib"],
 )
 
-py_test(
-    name = "msix_sign_test",
-    srcs = ["msix_sign_test.py"],
-    main = "msix_sign_test.py",
-    deps = [":lib"],
+# Optional, non-hermetic signer for Windows (requires signtool on PATH).
+py_binary(
+    name = "signtool_signer",
+    srcs = ["signtool_signer.py"],
+    main = "signtool_signer.py",
+    visibility = ["//visibility:public"],
 )

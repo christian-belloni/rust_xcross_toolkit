@@ -121,8 +121,12 @@ resource = manifest_of(sys.argv[6])
 assert "<ResourcePackage>true</ResourcePackage>" in resource, resource
 assert "<Applications>" not in resource, resource
 
-# Dry-run signing copies the package unchanged.
-with open(sys.argv[1], "rb") as original, open(sys.argv[7], "rb") as signed:
-    assert signed.read() == original.read(), "dry-run signing should copy the package"
+# Signing adds AppxSignature.p7x while preserving the payload and manifest.
+with zipfile.ZipFile(sys.argv[7]) as signed, zipfile.ZipFile(sys.argv[1]) as original:
+    signed_names = set(signed.namelist())
+    assert "AppxSignature.p7x" in signed_names, signed_names
+    for entry in original.namelist():
+        assert entry in signed_names, entry
+    assert signed.read("AppxManifest.xml") == original.read("AppxManifest.xml")
 
 print("MSIX contents OK")

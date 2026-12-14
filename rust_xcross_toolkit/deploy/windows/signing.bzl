@@ -48,8 +48,6 @@ def _sign_msix_impl(ctx):
     args.add("--password-env", signing.password_env)
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
-    if ctx.attr.dry_run:
-        args.add("--dry-run")
 
     ctx.actions.run(
         inputs = [package.artifact, signing.certificate],
@@ -66,7 +64,7 @@ def _sign_msix_impl(ctx):
     )
 
     metadata = dict(package.metadata)
-    metadata["signed"] = not ctx.attr.dry_run
+    metadata["signed"] = True
 
     return [
         DefaultInfo(files = depset([out])),
@@ -76,10 +74,6 @@ def _sign_msix_impl(ctx):
 sign_msix = rule(
     implementation = _sign_msix_impl,
     attrs = {
-        "dry_run": attr.bool(
-            default = False,
-            doc = "Copy the package instead of signing it (tests without signing tools).",
-        ),
         "package": attr.label(
             doc = "Package to sign.",
             mandatory = True,

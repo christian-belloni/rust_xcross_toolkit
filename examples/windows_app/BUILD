@@ -116,15 +116,13 @@ msix_bundle(
 
 signing_config(
     name = "hello_signing",
-    certificate = "signing/dummy.pfx",
-    password_env = "MSIX_CERT_PASSWORD",
-    timestamp_url = "http://timestamp.digicert.com",
+    certificate = "signing/test.pfx",
+    # The committed test certificate has an empty password.
+    password_env = "",
 )
 
-# dry_run copies the package because no signing tool is available in tests.
 sign_msix(
     name = "hello_msix_signed",
-    dry_run = True,
     package = ":hello_msix",
     signing = ":hello_signing",
 )
