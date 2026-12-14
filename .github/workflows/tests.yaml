@@ -96,6 +96,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
+      - name: Android packaging test
+        run: >-
+          bazel test --config=android_x86_64
+          //examples/android_app:aab_test
+          --test_output=errors
       - name: Android emulator test
         run: >-
           bazel test --config=android_x86_64
