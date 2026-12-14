@@ -18,6 +18,17 @@ def find_app(names):
     return apps[0]
 
 
+def find_tool(name):
+    """Resolves an Xcode tool through xcrun, honoring DEVELOPER_DIR."""
+    result = subprocess.run(
+        ["/usr/bin/xcrun", "--find", name],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
 def extract(archive, destination):
     """Extracts the archive into destination and returns the .app name."""
     with zipfile.ZipFile(archive) as bundle:
@@ -43,7 +54,7 @@ def main():
         component = os.path.join(work, "component.pkg")
         subprocess.run(
             [
-                "pkgbuild",
+                find_tool("pkgbuild"),
                 "--root", payload,
                 "--identifier", args.identifier,
                 "--version", args.version,
@@ -53,7 +64,7 @@ def main():
             check=True,
         )
         subprocess.run(
-            ["productbuild", "--package", component, args.output],
+            [find_tool("productbuild"), "--package", component, args.output],
             check=True,
         )
 

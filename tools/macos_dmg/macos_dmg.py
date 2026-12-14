@@ -18,6 +18,17 @@ def find_app(names):
     return apps[0]
 
 
+def find_tool(name):
+    """Resolves an Xcode tool through xcrun, honoring DEVELOPER_DIR."""
+    result = subprocess.run(
+        ["/usr/bin/xcrun", "--find", name],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
 def prepare(archive, staging):
     """Extracts the app into staging and adds an /Applications link."""
     with zipfile.ZipFile(archive) as bundle:
@@ -41,7 +52,7 @@ def main():
 
         subprocess.run(
             [
-                "hdiutil", "create",
+                find_tool("hdiutil"), "create",
                 "-volname", args.volume_name,
                 "-srcfolder", staging,
                 "-ov",

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Resolve tools through xcrun (honors DEVELOPER_DIR / xcode-select).
+PKGUTIL=$(/usr/bin/xcrun --find pkgutil)
+HDIUTIL=$(/usr/bin/xcrun --find hdiutil)
+
 # The pkg payload contains the application bundle...
-/usr/sbin/pkgutil --payload-files "$PKG" | grep -q '\.app/'
+"$PKGUTIL" --payload-files "$PKG" | grep -q '\.app/'
 
 # ...and the dmg is a readable disk image.
-/usr/bin/hdiutil imageinfo "$DMG" >/dev/null
+"$HDIUTIL" imageinfo "$DMG" >/dev/null
 
 echo "macOS package OK"
