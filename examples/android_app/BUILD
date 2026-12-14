@@ -58,18 +58,21 @@ android_application(
 android_package(
     name = "hello_apk_package",
     apk = ":hello_world_apk",
+    tags = ["manual"],
 )
 
 android_bundle(
     name = "hello_aab_package",
     application = ":hello_aab",
     deploy_script = True,
+    tags = ["manual"],
 )
 
 filegroup(
     name = "hello_aab_deploy_script",
     srcs = [":hello_aab_package"],
     output_group = "deploy_script",
+    tags = ["manual"],
 )
 
 # Needs --android_platforms, e.g. --config=android_x86_64.
