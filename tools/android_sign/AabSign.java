@@ -1,0 +1,100 @@
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.cert.CertPath;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.zip.ZipFile;
+
+import jdk.security.jarsigner.JarSigner;
+
+/** Jar-signs an Android App Bundle (AAB) with the JDK JarSigner API. */
+public final class AabSign {
+    public static void main(String[] args) throws Exception {
+        File input = null;
+        File output = null;
+        File keystoreFile = null;
+        String alias = null;
+        String storePasswordEnv = "ANDROID_KEYSTORE_PASSWORD";
+        String keyPasswordEnv = "";
+
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--input":
+                    input = new File(args[++i]);
+                    break;
+                case "--output":
+                    output = new File(args[++i]);
+                    break;
+                case "--keystore":
+                    keystoreFile = new File(args[++i]);
+                    break;
+                case "--alias":
+                    alias = args[++i];
+                    break;
+                case "--storepass-env":
+                    storePasswordEnv = args[++i];
+                    break;
+                case "--keypass-env":
+                    keyPasswordEnv = args[++i];
+                    break;
+                default:
+                    throw new IllegalArgumentException("unknown argument: " + args[i]);
+            }
+        }
+        if (input == null || output == null || keystoreFile == null) {
+            throw new IllegalArgumentException("--input, --output and --keystore are required");
+        }
+
+        String storePassword = System.getenv(storePasswordEnv);
+        if (storePassword == null) {
+            throw new IllegalStateException("environment variable " + storePasswordEnv + " is not set");
+        }
+        String keyPassword = storePassword;
+        if (!keyPasswordEnv.isEmpty()) {
+            keyPassword = System.getenv(keyPasswordEnv);
+            if (keyPassword == null) {
+                throw new IllegalStateException("environment variable " + keyPasswordEnv + " is not set");
+            }
+        }
+
+        KeyStore keystore = KeyStore.getInstance(keystoreFile, storePassword.toCharArray());
+
+        if (alias == null) {
+            Enumeration<String> aliases = keystore.aliases();
+            while (aliases.hasMoreElements()) {
+                String candidate = aliases.nextElement();
+                if (keystore.isKeyEntry(candidate)) {
+                    alias = candidate;
+                    break;
+                }
+            }
+        }
+        if (alias == null) {
+            throw new IllegalStateException("no private key found in " + keystoreFile);
+        }
+
+        PrivateKey key = (PrivateKey) keystore.getKey(alias, keyPassword.toCharArray());
+        List<Certificate> certificates = new ArrayList<>();
+        for (Certificate certificate : keystore.getCertificateChain(alias)) {
+            certificates.add(certificate);
+        }
+        CertPath certPath = CertificateFactory.getInstance("X.509").generateCertPath(certificates);
+
+        JarSigner signer = new JarSigner.Builder(key, certPath)
+                .digestAlgorithm("SHA-256")
+                .signerName(alias)
+                .build();
+
+        try (ZipFile zip = new ZipFile(input); OutputStream out = new FileOutputStream(output)) {
+            signer.sign(zip, out);
+        }
+    }
+
+    private AabSign() {}
+}

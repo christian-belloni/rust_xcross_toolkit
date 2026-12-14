@@ -4,6 +4,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
 load("//rust_xcross_toolkit/deploy/android:packaging.bzl", "android_bundle", "android_package")
+load("//rust_xcross_toolkit/deploy/android:signing.bzl", "android_signing_config", "sign_android")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -75,6 +76,26 @@ filegroup(
     tags = ["manual"],
 )
 
+android_signing_config(
+    name = "android_signing",
+    key_alias = "upload",
+    keystore = "signing/test.keystore",
+)
+
+sign_android(
+    name = "hello_apk_signed",
+    package = ":hello_apk_package",
+    signing = ":android_signing",
+    tags = ["manual"],
+)
+
+sign_android(
+    name = "hello_aab_signed",
+    package = ":hello_aab_package",
+    signing = ":android_signing",
+    tags = ["manual"],
+)
+
 # Needs --android_platforms, e.g. --config=android_x86_64.
 py_test(
     name = "aab_test",
@@ -83,11 +104,15 @@ py_test(
         "$(rootpath :hello_aab_package)",
         "$(rootpath :hello_apk_package)",
         "$(rootpath :hello_aab_deploy_script)",
+        "$(rootpath :hello_apk_signed)",
+        "$(rootpath :hello_aab_signed)",
     ],
     data = [
         ":hello_aab_deploy_script",
         ":hello_aab_package",
+        ":hello_aab_signed",
         ":hello_apk_package",
+        ":hello_apk_signed",
     ],
     main = "aab_test.py",
     tags = ["manual"],

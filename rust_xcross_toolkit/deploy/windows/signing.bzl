@@ -61,6 +61,7 @@ def _sign_msix_impl(ctx):
             "no-remote": "1",
         },
         progress_message = "Signing MSIX for %{label}",
+        use_default_shell_env = True,
     )
 
     metadata = dict(package.metadata)

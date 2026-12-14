@@ -193,6 +193,8 @@ register_toolchains("//toolchains:default_uniffi")
 
 register_toolchains("//rust_xcross_toolkit/deploy/windows:default_msix")
 
+register_toolchains("//rust_xcross_toolkit/deploy/android:default_android_packaging")
+
 # Prebuilt uniffi-bindgen binaries. Dev-only: CI selects this toolchain with
 # --extra_toolchains to avoid compiling the CLI for every test.
 uniffi = use_extension("//rust_xcross_toolkit:extensions.bzl", "uniffi", dev_dependency = True)

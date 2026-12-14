@@ -28,6 +28,10 @@ build --java_runtime_version=25
 build --tool_java_language_version=25
 build --tool_java_runtime_version=25
 
+# Test-only Android keystore passwords (examples/android_app).
+build --action_env=ANDROID_KEYSTORE_PASSWORD=android
+build --action_env=ANDROID_KEY_PASSWORD=android
+
 # Android APK example / emulator test. `android_binary` transitions its native
 # deps to these platforms, so the test target itself stays in host config.
 build:android_arm64 --android_platforms=@rules_android//:arm64-v8a
