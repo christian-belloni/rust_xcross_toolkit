@@ -125,6 +125,29 @@ bzl_library(
     ],
 )
 
+bzl_library(
+    name = "android_packaging_toolchain",
+    srcs = ["//rust_xcross_toolkit/deploy/android:toolchain.bzl"],
+)
+
+bzl_library(
+    name = "android_packaging",
+    srcs = ["//rust_xcross_toolkit/deploy/android:packaging.bzl"],
+    deps = [
+        ":deploy_providers",
+        "@rules_android//providers:providers_bzl",
+    ],
+)
+
+bzl_library(
+    name = "android_signing",
+    srcs = ["//rust_xcross_toolkit/deploy/android:signing.bzl"],
+    deps = [
+        ":android_packaging_toolchain",
+        ":deploy_providers",
+    ],
+)
+
 # --- Generated docs ---------------------------------------------------------
 
 stardoc(
@@ -202,4 +225,25 @@ stardoc(
     out = "deploy_signing.md",
     input = "//rust_xcross_toolkit/deploy/windows:signing.bzl",
     deps = [":deploy_signing"],
+)
+
+stardoc(
+    name = "android_packaging_doc",
+    out = "android_packaging.md",
+    input = "//rust_xcross_toolkit/deploy/android:packaging.bzl",
+    deps = [":android_packaging"],
+)
+
+stardoc(
+    name = "android_signing_doc",
+    out = "android_signing.md",
+    input = "//rust_xcross_toolkit/deploy/android:signing.bzl",
+    deps = [":android_signing"],
+)
+
+stardoc(
+    name = "android_packaging_toolchain_doc",
+    out = "android_packaging_toolchain.md",
+    input = "//rust_xcross_toolkit/deploy/android:toolchain.bzl",
+    deps = [":android_packaging_toolchain"],
 )
