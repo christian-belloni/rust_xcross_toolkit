@@ -5,6 +5,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
 load("//rust_xcross_toolkit/deploy/android:packaging.bzl", "android_bundle", "android_package")
 load("//rust_xcross_toolkit/deploy/android:signing.bzl", "android_signing_config", "sign_android")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_credentials")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -93,6 +94,36 @@ sign_android(
     name = "hello_aab_signed",
     package = ":hello_aab_package",
     signing = ":android_signing",
+    tags = ["manual"],
+)
+
+store_credentials(
+    name = "play_credentials",
+    files = {":signing/test.keystore": "upload_key"},
+    store = "play",
+    tags = ["manual"],
+)
+
+play_upload(
+    name = "play_plan",
+    artifact = ":hello_aab_package",
+    credentials = ":play_credentials",
+    settings = {"package_name": "com.example.helloworld"},
+    tags = ["manual"],
+)
+
+py_test(
+    name = "play_plan_test",
+    srcs = ["play_plan_test.py"],
+    args = [
+        "$(rootpath :play_plan)",
+        "$(rootpath :hello_aab_package)",
+    ],
+    data = [
+        ":hello_aab_package",
+        ":play_plan",
+    ],
+    main = "play_plan_test.py",
     tags = ["manual"],
 )
 

@@ -82,6 +82,24 @@ crate.from_cargo(
 )
 use_repo(crate, "rust_xcross_toolkit_uniffi_bindgen_crates")
 
+# Store upload tool.
+crate.from_cargo(
+    name = "store_upload_crates",
+    cargo_lock = "//tools/store_upload:Cargo.lock",
+    cargo_toml = "//tools/store_upload:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "store_upload_crates")
+
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
 # ---------------------------------------------------------------------------
@@ -196,6 +214,7 @@ register_toolchains("//rust_xcross_toolkit/deploy/windows:default_msix")
 register_toolchains("//rust_xcross_toolkit/deploy/android:default_android_packaging")
 
 register_toolchains("//rust_xcross_toolkit/deploy/apple:default_macos_packaging")
+register_toolchains("//rust_xcross_toolkit/deploy/store:default_store_upload")
 
 # Prebuilt uniffi-bindgen binaries. Dev-only: CI selects this toolchain with
 # --extra_toolchains to avoid compiling the CLI for every test.
