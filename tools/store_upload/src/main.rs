@@ -29,7 +29,7 @@ const APPSTORE_API: &str = "https://api.appstoreconnect.apple.com";
 
 const KINDS: &[(&str, &[&str])] = &[
     ("play", &["aab", "apk"]),
-    ("appstore", &["ipa"]),
+    ("appstore", &["ipa", "pkg"]),
     ("windows", &["msix", "msixbundle"]),
 ];
 
@@ -50,6 +50,10 @@ fn artifact_kind(path: &str) -> &'static str {
         "msixbundle"
     } else if path.ends_with(".msix") {
         "msix"
+    } else if path.ends_with(".pkg") {
+        "pkg"
+    } else if path.ends_with(".dmg") {
+        "dmg"
     } else {
         "unknown"
     }
@@ -337,6 +341,14 @@ fn resolve_altool(override_path: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
+fn upload_type(kind: &str) -> &'static str {
+    if kind == "pkg" {
+        "macos"
+    } else {
+        "ios"
+    }
+}
+
 fn appstore_publish(
     plan: &Value,
     credentials: &str,
@@ -384,7 +396,7 @@ fn appstore_publish(
     let status = Command::new(&altool)
         .args([
             "--upload-app",
-            "--type", "ios",
+            "--type", upload_type(plan["artifact"]["kind"].as_str().unwrap_or("ipa")),
             "--file", artifact,
             "--apiKey", key_id,
             "--apiIssuer", issuer_id,
@@ -508,13 +520,15 @@ mod tests {
         assert_eq!(artifact_kind("x.ipa"), "ipa");
         assert_eq!(artifact_kind("x.msixbundle"), "msixbundle");
         assert_eq!(artifact_kind("x.msix"), "msix");
+        assert_eq!(artifact_kind("x.pkg"), "pkg");
+        assert_eq!(artifact_kind("x.dmg"), "dmg");
         assert_eq!(artifact_kind("x.txt"), "unknown");
     }
 
     #[test]
     fn store_accepts_expected_kinds() {
         assert_eq!(allowed("play", KINDS), Some(&["aab", "apk"][..]));
-        assert_eq!(allowed("appstore", KINDS), Some(&["ipa"][..]));
+        assert_eq!(allowed("appstore", KINDS), Some(&["ipa", "pkg"][..]));
         assert_eq!(allowed("nope", KINDS), None);
     }
 
@@ -648,6 +662,12 @@ mod tests {
             requests[4],
             "POST /androidpublisher/v3/applications/com.example.app/edits/edit-1:commit"
         );
+    }
+
+    #[test]
+    fn upload_types_by_kind() {
+        assert_eq!(upload_type("ipa"), "ios");
+        assert_eq!(upload_type("pkg"), "macos");
     }
 
     #[cfg(unix)]

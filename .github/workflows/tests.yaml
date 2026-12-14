@@ -40,6 +40,13 @@ jobs:
           bazel test //examples/hello_world:hello_world_swift_test
           --extra_toolchains=@uniffi_bindgen_toolchain//:default
           --test_output=errors
+      - name: macOS packaging tests (macOS)
+        if: runner.os == 'macOS'
+        run: >-
+          bazel test
+          //examples/macos_app:appstore_plan_test
+          //examples/macos_app:package_test
+          --test_output=errors
 
   ios-simulator:
     name: iOS simulator test (macOS)

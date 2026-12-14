@@ -9,7 +9,7 @@ load(":providers.bzl", "StoreCredentialsInfo", "StoreUploadInfo")
 load(":toolchain.bzl", "STORE_UPLOAD_TOOLCHAIN_TYPE")
 
 _ACCEPTED_KINDS = {
-    "appstore": ["ipa"],
+    "appstore": ["ipa", "pkg"],
     "play": ["aab", "apk"],
     "windows": ["msix", "msixbundle"],
 }

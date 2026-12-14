@@ -1,7 +1,9 @@
 load("@rules_apple//apple:macos.bzl", "macos_application")
+load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//rust_xcross_toolkit/deploy/apple:macos.bzl", "macos_dmg", "macos_pkg")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload", "store_credentials")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -47,5 +49,34 @@ sh_test(
         "DMG": "$(rootpath :app_dmg)",
         "PKG": "$(rootpath :app_pkg)",
     },
+    tags = ["manual"],
+)
+
+store_credentials(
+    name = "appstore_credentials",
+    files = {"signing/dummy.p8": "api_key"},
+    store = "appstore",
+)
+
+appstore_upload(
+    name = "appstore_plan",
+    artifact = ":app_pkg",
+    credentials = ":appstore_credentials",
+    settings = {"bundle_id": "com.example.helloworld"},
+    tags = ["manual"],
+)
+
+py_test(
+    name = "appstore_plan_test",
+    srcs = ["appstore_plan_test.py"],
+    args = [
+        "$(rootpath :appstore_plan)",
+        "$(rootpath :app_pkg)",
+    ],
+    data = [
+        ":app_pkg",
+        ":appstore_plan",
+    ],
+    main = "appstore_plan_test.py",
     tags = ["manual"],
 )
