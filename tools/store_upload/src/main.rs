@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
@@ -17,13 +17,15 @@ use sha2::{Digest, Sha256};
 const USAGE: &str = "\
 usage:
   store_upload plan --store <play|appstore|windows> --artifact <file> --output <file> [--setting key=value]...
-  store_upload publish --plan <file> --credentials <service-account.json>
-      [--track <track>] [--api-endpoint <url>] [--token-endpoint <url>]";
+  store_upload publish --plan <file> --credentials <file>
+      [--track <track>] [--issuer-id <id>] [--key-id <id>] [--altool <path>]
+      [--api-endpoint <url>] [--token-endpoint <url>]";
 
 const STORES: &[&str] = &["play", "appstore", "windows"];
 
 const PLAY_API: &str = "https://androidpublisher.googleapis.com";
 const PLAY_SCOPE: &str = "https://www.googleapis.com/auth/androidpublisher";
+const APPSTORE_API: &str = "https://api.appstoreconnect.apple.com";
 
 const KINDS: &[(&str, &[&str])] = &[
     ("play", &["aab", "apk"]),
@@ -226,18 +228,20 @@ fn access_token(email: &str, key: &str, token_uri: &str) -> Result<String, Strin
         .ok_or_else(|| format!("token response has no access_token: {body}"))
 }
 
+fn load_plan(path: &str) -> Result<Value, String> {
+    serde_json::from_str(
+        &fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?,
+    )
+    .map_err(|e| format!("invalid plan JSON: {e}"))
+}
+
 fn play_publish(
-    plan_path: &str,
+    plan: &Value,
     credentials: &str,
     track: &str,
     api_endpoint: &str,
     token_endpoint: &str,
 ) -> Result<(), String> {
-    let plan: Value = serde_json::from_str(
-        &fs::read_to_string(plan_path).map_err(|e| format!("cannot read {plan_path}: {e}"))?,
-    )
-    .map_err(|e| format!("invalid plan JSON: {e}"))?;
-
     // Re-verify the artifact before uploading anything.
     let artifact = plan["artifact"]["path"]
         .as_str()
@@ -299,12 +303,111 @@ fn play_publish(
     Ok(())
 }
 
+fn appstore_jwt(issuer_id: &str, key_id: &str, key: &str) -> Result<String, String> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    let mut header = Header::new(Algorithm::ES256);
+    header.kid = Some(key_id.to_string());
+    let claims = json!({
+        "iss": issuer_id,
+        "iat": now,
+        "exp": now + 600,
+        "aud": "appstoreconnect-v1",
+    });
+    let encoding_key =
+        EncodingKey::from_ec_pem(key.as_bytes()).map_err(|e| format!("invalid EC key: {e}"))?;
+    encode(&header, &claims, &encoding_key).map_err(|e| format!("cannot sign JWT: {e}"))
+}
+
+fn resolve_altool(override_path: &str) -> Result<String, String> {
+    if !override_path.is_empty() {
+        return Ok(override_path.to_string());
+    }
+    let output = Command::new("/usr/bin/xcrun")
+        .args(["--find", "altool"])
+        .output()
+        .map_err(|e| format!("cannot run xcrun (App Store uploads require macOS): {e}"))?;
+    if !output.status.success() {
+        return Err(
+            "xcrun could not find altool (App Store uploads require macOS with Xcode)".to_string(),
+        );
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+fn appstore_publish(
+    plan: &Value,
+    credentials: &str,
+    issuer_id: &str,
+    key_id: &str,
+    api_endpoint: &str,
+    altool: &str,
+) -> Result<(), String> {
+    let artifact = plan["artifact"]["path"]
+        .as_str()
+        .ok_or("plan has no artifact path")?;
+    let expected = plan["artifact"]["sha256"]
+        .as_str()
+        .ok_or("plan has no artifact hash")?;
+    let actual = sha256(artifact)?;
+    if actual != expected {
+        return Err(format!("artifact hash mismatch: plan {expected}, actual {actual}"));
+    }
+
+    let bundle_id = plan["settings"]["bundle_id"]
+        .as_str()
+        .ok_or("plan has no bundle_id setting")?;
+
+    let key = fs::read_to_string(credentials)
+        .map_err(|e| format!("cannot read {credentials}: {e}"))?;
+    let jwt = appstore_jwt(issuer_id, key_id, &key)?;
+
+    // Validate the credentials and resolve the app before uploading.
+    let url = format!("{api_endpoint}/v1/apps?filter[bundleId]={bundle_id}");
+    let apps = call!(ureq::get(&url)
+        .header("Authorization", format!("Bearer {jwt}"))
+        .call());
+    let app_id = apps["data"][0]["id"]
+        .as_str()
+        .ok_or_else(|| format!("no App Store Connect app found for bundle id {bundle_id}: {apps}"))?;
+
+    // altool expects the API key at $HOME/.appstoreconnect/private_keys.
+    let altool = resolve_altool(altool)?;
+    let home = std::env::temp_dir().join(format!("altool_home_{}", std::process::id()));
+    let keys = home.join(".appstoreconnect/private_keys");
+    fs::create_dir_all(&keys).map_err(|e| format!("cannot create {}: {e}", keys.display()))?;
+    fs::copy(credentials, keys.join(format!("AuthKey_{key_id}.p8")))
+        .map_err(|e| format!("cannot stage the API key: {e}"))?;
+
+    let status = Command::new(&altool)
+        .args([
+            "--upload-app",
+            "--type", "ios",
+            "--file", artifact,
+            "--apiKey", key_id,
+            "--apiIssuer", issuer_id,
+        ])
+        .env("HOME", &home)
+        .status()
+        .map_err(|e| format!("cannot run {altool}: {e}"))?;
+    if !status.success() {
+        return Err(format!("altool exited with {status} (app {app_id})"));
+    }
+
+    Ok(())
+}
+
 fn publish(args: &[String]) -> Result<(), String> {
     let mut plan_path = None;
     let mut credentials = None;
     let mut track = "internal".to_string();
-    let mut api_endpoint = PLAY_API.to_string();
+    let mut api_endpoint = String::new();
     let mut token_endpoint = String::new();
+    let mut issuer_id = String::new();
+    let mut key_id = String::new();
+    let mut altool = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -329,17 +432,44 @@ fn publish(args: &[String]) -> Result<(), String> {
                 token_endpoint = args[i + 1].clone();
                 i += 2;
             }
+            "--issuer-id" if i + 1 < args.len() => {
+                issuer_id = args[i + 1].clone();
+                i += 2;
+            }
+            "--key-id" if i + 1 < args.len() => {
+                key_id = args[i + 1].clone();
+                i += 2;
+            }
+            "--altool" if i + 1 < args.len() => {
+                altool = args[i + 1].clone();
+                i += 2;
+            }
             other => return Err(format!("unexpected argument: {other}")),
         }
     }
 
-    play_publish(
-        &plan_path.ok_or("--plan is required")?,
-        &credentials.ok_or("--credentials is required")?,
-        &track,
-        &api_endpoint,
-        &token_endpoint,
-    )
+    let plan = load_plan(&plan_path.ok_or("--plan is required")?)?;
+    let credentials = credentials.ok_or("--credentials is required")?;
+    let store = plan["store"].as_str().ok_or("plan has no store")?;
+
+    match store {
+        "play" => play_publish(
+            &plan,
+            &credentials,
+            &track,
+            if api_endpoint.is_empty() { PLAY_API } else { &api_endpoint },
+            &token_endpoint,
+        ),
+        "appstore" => appstore_publish(
+            &plan,
+            &credentials,
+            &issuer_id,
+            &key_id,
+            if api_endpoint.is_empty() { APPSTORE_API } else { &api_endpoint },
+            &altool,
+        ),
+        other => Err(format!("{other} publishing is not implemented yet")),
+    }
 }
 
 fn main() -> ExitCode {
@@ -489,7 +619,7 @@ mod tests {
         .unwrap();
 
         play_publish(
-            plan_file.to_str().unwrap(),
+            &load_plan(plan_file.to_str().unwrap()).unwrap(),
             credentials.to_str().unwrap(),
             "internal",
             &format!("http://{address}"),
@@ -518,5 +648,88 @@ mod tests {
             requests[4],
             "POST /androidpublisher/v3/applications/com.example.app/edits/edit-1:commit"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn appstore_publish_flow() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (method, path, _) = read_request(&mut stream);
+            let response = r#"{"data":[{"id":"app-1","attributes":{"bundleId":"com.example.app"}}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response.len(),
+                response,
+            )
+            .unwrap();
+            (method, path)
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_appstore_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let ipa = dir.join("app.ipa");
+        fs::write(&ipa, b"ipa-bytes").unwrap();
+        let digest = sha256(ipa.to_str().unwrap()).unwrap();
+
+        let plan_file = dir.join("plan.json");
+        fs::write(
+            &plan_file,
+            serde_json::to_string(&json!({
+                "store": "appstore",
+                "artifact": {
+                    "kind": "ipa",
+                    "path": ipa.to_str().unwrap(),
+                    "sha256": digest,
+                    "size": 9,
+                },
+                "settings": {"bundle_id": "com.example.app"},
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let key = dir.join("key.p8");
+        fs::write(&key, include_str!("../testdata/test_key_ec.pem")).unwrap();
+
+        // Fake altool: checks the staged key and records its arguments.
+        let altool = dir.join("fake_altool.sh");
+        fs::write(
+            &altool,
+            "#!/bin/sh\nset -e\ntest -f \"$HOME/.appstoreconnect/private_keys/AuthKey_keyid.p8\"\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args.txt\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&altool, fs::Permissions::from_mode(0o755)).unwrap();
+
+        appstore_publish(
+            &load_plan(plan_file.to_str().unwrap()).unwrap(),
+            key.to_str().unwrap(),
+            "issuer-id",
+            "keyid",
+            &format!("http://{address}"),
+            altool.to_str().unwrap(),
+        )
+        .unwrap();
+
+        let (method, path) = server.join().unwrap();
+        assert_eq!(method, "GET");
+        assert!(
+            path.starts_with("/v1/apps?filter[bundleId]=com.example.app"),
+            "{path}"
+        );
+
+        let args = fs::read_to_string(dir.join("args.txt")).unwrap();
+        assert!(args.contains("--upload-app"), "{args}");
+        assert!(args.contains("--apiKey"), "{args}");
+        assert!(args.contains("keyid"), "{args}");
+        assert!(args.contains("issuer-id"), "{args}");
+        assert!(args.contains(ipa.to_str().unwrap()), "{args}");
     }
 }

@@ -2,6 +2,7 @@ load("@rules_apple//apple:ios.bzl", "ios_application", "ios_ui_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_library", "uniffi_swift_library")
 load("//rust_xcross_toolkit/deploy/apple:packaging.bzl", "ios_package")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload", "store_credentials")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -45,6 +46,21 @@ ios_package(
     name = "app_package",
     application = ":app",
     dsyms = True,
+    tags = ["manual"],
+)
+
+store_credentials(
+    name = "appstore_credentials",
+    files = {"signing/dummy.p8": "api_key"},
+    store = "appstore",
+    tags = ["manual"],
+)
+
+appstore_upload(
+    name = "appstore_plan",
+    artifact = ":app_package",
+    credentials = ":appstore_credentials",
+    settings = {"bundle_id": "com.example.helloworld"},
     tags = ["manual"],
 )
 

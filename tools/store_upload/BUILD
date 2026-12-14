@@ -25,7 +25,10 @@ rust_binary(
 rust_test(
     name = "store_upload_test",
     srcs = ["src/main.rs"],
-    compile_data = ["testdata/test_key.pem"],
+    compile_data = [
+        "testdata/test_key.pem",
+        "testdata/test_key_ec.pem",
+    ],
     crate_name = "store_upload",
     edition = "2024",
     deps = _DEPS,
