@@ -1,7 +1,9 @@
-load("@rules_android//rules:rules.bzl", "android_binary")
+load("@rules_android//rules:rules.bzl", "android_application", "android_binary")
 load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
+load("//rust_xcross_toolkit/deploy/android:packaging.bzl", "android_bundle", "android_package")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -37,6 +39,55 @@ android_binary(
     # Requires Android platform flags; not part of `bazel test //...`.
     tags = ["manual"],
     deps = [":app_lib"],
+)
+
+android_application(
+    name = "hello_aab",
+    bundle_config_file = "bundle_config.pb.json",
+    manifest = "AndroidManifest.xml",
+    manifest_values = {
+        "applicationId": "com.example.helloworld",
+        "versionCode": "1",
+        "versionName": "1.0",
+    },
+    # Requires Android platform flags; not part of `bazel test //...`.
+    tags = ["manual"],
+    deps = [":app_lib"],
+)
+
+android_package(
+    name = "hello_apk_package",
+    apk = ":hello_world_apk",
+)
+
+android_bundle(
+    name = "hello_aab_package",
+    application = ":hello_aab",
+    deploy_script = True,
+)
+
+filegroup(
+    name = "hello_aab_deploy_script",
+    srcs = [":hello_aab_package"],
+    output_group = "deploy_script",
+)
+
+# Needs --android_platforms, e.g. --config=android_x86_64.
+py_test(
+    name = "aab_test",
+    srcs = ["aab_test.py"],
+    args = [
+        "$(rootpath :hello_aab_package)",
+        "$(rootpath :hello_apk_package)",
+        "$(rootpath :hello_aab_deploy_script)",
+    ],
+    data = [
+        ":hello_aab_deploy_script",
+        ":hello_aab_package",
+        ":hello_apk_package",
+    ],
+    main = "aab_test.py",
+    tags = ["manual"],
 )
 
 # Installs the APK on an emulator, verifies the activity text, then shuts the
