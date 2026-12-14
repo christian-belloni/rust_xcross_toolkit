@@ -148,6 +148,26 @@ bzl_library(
     ],
 )
 
+bzl_library(
+    name = "apple_packaging_toolchain",
+    srcs = ["//rust_xcross_toolkit/deploy/apple:toolchain.bzl"],
+)
+
+bzl_library(
+    name = "apple_packaging",
+    srcs = ["//rust_xcross_toolkit/deploy/apple:packaging.bzl"],
+    deps = [":deploy_providers"],
+)
+
+bzl_library(
+    name = "apple_macos",
+    srcs = ["//rust_xcross_toolkit/deploy/apple:macos.bzl"],
+    deps = [
+        ":apple_packaging_toolchain",
+        ":deploy_providers",
+    ],
+)
+
 # --- Generated docs ---------------------------------------------------------
 
 stardoc(
@@ -246,4 +266,25 @@ stardoc(
     out = "android_packaging_toolchain.md",
     input = "//rust_xcross_toolkit/deploy/android:toolchain.bzl",
     deps = [":android_packaging_toolchain"],
+)
+
+stardoc(
+    name = "apple_packaging_doc",
+    out = "apple_packaging.md",
+    input = "//rust_xcross_toolkit/deploy/apple:packaging.bzl",
+    deps = [":apple_packaging"],
+)
+
+stardoc(
+    name = "apple_macos_doc",
+    out = "apple_macos.md",
+    input = "//rust_xcross_toolkit/deploy/apple:macos.bzl",
+    deps = [":apple_macos"],
+)
+
+stardoc(
+    name = "apple_packaging_toolchain_doc",
+    out = "apple_packaging_toolchain.md",
+    input = "//rust_xcross_toolkit/deploy/apple:toolchain.bzl",
+    deps = [":apple_packaging_toolchain"],
 )
