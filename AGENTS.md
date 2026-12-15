@@ -3,6 +3,9 @@
 Instructions for an AI agent **using** `rust_xcross_toolkit` from a downstream Bazel
 project. (For how this repository is built, see `README.md`.)
 
+> Contributing to this repository? See `rust_xcross_toolkit/AGENTS.md` for the
+> rules and `tools/AGENTS.md` for the helper tools.
+
 ## What this ruleset does
 
 Bazel rules for:
