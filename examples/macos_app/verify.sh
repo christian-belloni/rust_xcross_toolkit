@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Resolve tools through xcrun (honors DEVELOPER_DIR / xcode-select).
-PKGUTIL=$(/usr/bin/xcrun --find pkgutil)
-HDIUTIL=$(/usr/bin/xcrun --find hdiutil)
+# Prefer xcrun (honors DEVELOPER_DIR / xcode-select), but pkgutil and hdiutil
+# are OS tools that some Xcode toolchains don't expose through xcrun.
+PKGUTIL=$(/usr/bin/xcrun --find pkgutil 2>/dev/null || echo /usr/sbin/pkgutil)
+HDIUTIL=$(/usr/bin/xcrun --find hdiutil 2>/dev/null || echo /usr/bin/hdiutil)
 
 # The pkg payload contains the application bundle...
 "$PKGUTIL" --payload-files "$PKG" | grep -q '\.app/'
