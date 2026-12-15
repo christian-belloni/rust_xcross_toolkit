@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-15)
+
+- `macos_pkg` can sign the installer with an optional Developer ID Installer identity
+- macOS notarization rules (`notarize`, `notary_credentials`) using App Store Connect API keys, stapling by default, for both `.pkg` and `.dmg`
+- App Store and Microsoft Store publisher tests
+- MSIX packages and bundles now report their `artifact_kind`
+
 ## 0.3.0 (2026-12-15)
 
 - Application packaging rules: Windows MSIX (bundles, App Installer, hermetic jsign signing, optional signtool), Android APK/AAB packaging and signing, the iOS IPA adapter, and macOS pkg/dmg
