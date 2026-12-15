@@ -1,10 +1,8 @@
 """macOS packaging rules: `.pkg` installers and `.dmg` disk images.
 
 They consume a `macos_application` directly; its archive is a `.zip` of the
-signed `.app`. The underlying pkgbuild/productbuild/hdiutil tools are
-macOS-only, so the toolchain is exec-constrained for now. Cross-platform
-alternatives (for example a xar-based package writer) can replace the tools in
-the toolchain later.
+signed `.app`. pkgbuild, productbuild and hdiutil are macOS only, so the
+toolchain is exec-constrained to macOS.
 """
 
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "SigningInfo")

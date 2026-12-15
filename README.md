@@ -2,14 +2,12 @@
 
 Cross-platform Rust tooling for [Bazel](https://bazel.build).
 
-The toolkit currently provides rules for
+The toolkit provides rules for
 [UniFFI](https://mozilla.github.io/uniffi-rs/), the code generation library
 that exposes a Rust library to Swift, Kotlin, Python and Ruby, and application
-packaging and store upload rules for Windows, Android, iOS and macOS. UniFFI is
-the first piece implemented here, not the scope of the repository; further
-cross-compilation and deployment support will be added over time.
+packaging and store upload rules for Windows, Android, iOS and macOS.
 
-> **Status:** early. Swift, Kotlin/JVM, Android and Python binding targets are
+> **Status:** Swift, Kotlin/JVM, Android and Python binding targets are
 > supported. APIs may change without notice.
 
 Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christian-belloni.github.io/rust_xcross_toolkit/)
@@ -19,13 +17,13 @@ Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christi
 Add the module to your `MODULE.bazel` and register the UniFFI toolchain:
 
 ```starlark
-bazel_dep(name = "rust_xcross_toolkit", version = "0.5.0")
+bazel_dep(name = "rust_xcross_toolkit", version = "0.5.1")
 
 # Not on the Bazel Central Registry yet: fetch the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-0.5.0",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.5.0/rust_xcross_toolkit-0.5.0.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-0.5.1",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.5.1/rust_xcross_toolkit-0.5.1.tar.gz"],
 )
 
 register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
@@ -177,8 +175,7 @@ bazel test //...
 - Multi-crate discovery assumes each crate depends on `uniffi` directly;
   crates that re-export it must be listed in `crate_names`.
 - Swift targets require an Apple C++ toolchain (`apple_support`). The hermetic
-  LLVM toolchain is kept as a dependency for future cross builds but is not
-  registered by default.
+  LLVM toolchain is a declared dependency but is not registered by default.
 
 ## License
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (2026-12-15)
+
+- Documentation now describes the current state without development-phase wording or stale limitations
+
 ## 0.5.0 (2026-12-15)
 
 - Consumer-facing and contributor `AGENTS.md` guides

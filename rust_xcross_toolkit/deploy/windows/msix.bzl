@@ -1,12 +1,10 @@
 """MSIX packaging.
 
-Assembles an unsigned MSIX archive from a payload and generated metadata. The
-archive is structurally valid but not installable until it is signed (which also
-adds the signature part).
+Assembles an unsigned MSIX archive (manifest, content types, block map) from a
+payload. `sign_msix` adds the signature part.
 
 The manifest element order follows the AppxManifest schema sequence as
-documented; `Framework`, `ResourcePackage` and `Extensions` placement is worth
-re-checking against a Windows validator when signing is added.
+documented; validate with a Windows validator if a package is rejected.
 """
 
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
@@ -382,7 +380,7 @@ msix_bundle = rule(
         ),
         "publisher": attr.string(
             default = "CN=Example",
-            doc = "Publisher identity (must match the signing certificate later).",
+            doc = "Publisher identity (must match the signing certificate).",
         ),
         "publisher_display_name": attr.string(
             default = "Example",

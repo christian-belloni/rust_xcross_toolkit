@@ -2,8 +2,8 @@
 
 Store upload planning.
 
-Phase 1 produces a hermetic, diffable JSON plan for an artifact. Publishing
-is a separate, non-hermetic step.
+The `store_upload` rule produces a hermetic, diffable JSON plan for an
+artifact. Publishing is a separate, non-hermetic step.
 
 <a id="store_credentials"></a>
 

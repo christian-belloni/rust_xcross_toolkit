@@ -138,10 +138,8 @@ Sign child packages before creating a bundle: the bundle manifest embeds their s
 
 ## Current limitations
 
-- Unsigned packages only (no `AppxSignature.p7x`).
 - No resource index (`PRI`) generation; assets are packaged as-is.
-- The manifest element order for `Framework`, `ResourcePackage` and
-  `Extensions` should be re-checked against a Windows validator when signing is
-  added.
+- The manifest element order follows the documented schema sequence; validate
+  with a Windows validator if a package is rejected.
 - `AppxBlockMap.xml` covers every part except itself; the bundle block map
   covers the bundle manifest only.

@@ -1,7 +1,7 @@
 """Store upload planning.
 
-Phase 1 produces a hermetic, diffable JSON plan for an artifact. Publishing
-is a separate, non-hermetic step.
+The `store_upload` rule produces a hermetic, diffable JSON plan for an
+artifact. Publishing is a separate, non-hermetic step.
 """
 
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")

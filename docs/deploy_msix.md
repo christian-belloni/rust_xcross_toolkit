@@ -2,13 +2,11 @@
 
 MSIX packaging.
 
-Assembles an unsigned MSIX archive from a payload and generated metadata. The
-archive is structurally valid but not installable until it is signed (which also
-adds the signature part).
+Assembles an unsigned MSIX archive (manifest, content types, block map) from a
+payload. `sign_msix` adds the signature part.
 
 The manifest element order follows the AppxManifest schema sequence as
-documented; `Framework`, `ResourcePackage` and `Extensions` placement is worth
-re-checking against a Windows validator when signing is added.
+documented; validate with a Windows validator if a package is rejected.
 
 <a id="msix_bundle"></a>
 
@@ -48,7 +46,7 @@ Packages an application into an unsigned MSIX archive.
 | <a id="msix_bundle-package_dependencies"></a>package_dependencies |  Framework packages this package depends on.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="msix_bundle-package_extensions"></a>package_extensions |  Raw XML inserted in the package <Extensions> element.   | String | optional |  `""`  |
 | <a id="msix_bundle-payload"></a>payload |  Files to package, mapped to their path inside the MSIX.   | <a href="https://bazel.build/rules/lib/core/dict">Dictionary: Label -> String</a> | required |  |
-| <a id="msix_bundle-publisher"></a>publisher |  Publisher identity (must match the signing certificate later).   | String | optional |  `"CN=Example"`  |
+| <a id="msix_bundle-publisher"></a>publisher |  Publisher identity (must match the signing certificate).   | String | optional |  `"CN=Example"`  |
 | <a id="msix_bundle-publisher_display_name"></a>publisher_display_name |  Publisher display name.   | String | optional |  `"Example"`  |
 | <a id="msix_bundle-resource_package"></a>resource_package |  Whether this is a resource package.   | Boolean | optional |  `False`  |
 | <a id="msix_bundle-resources_languages"></a>resources_languages |  Languages declared in the <Resources> element.   | List of strings | optional |  `[]`  |
