@@ -7,7 +7,7 @@ alternatives (for example a xar-based package writer) can replace the tools in
 the toolchain later.
 """
 
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "SigningInfo")
 load(":toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
 def _archive_from_target(target):
@@ -27,13 +27,26 @@ def _macos_pkg_impl(ctx):
     args.add("--version", ctx.attr.version)
     args.add("--install-location", ctx.attr.install_location)
 
+    inputs = [archive]
+    execution_requirements = {}
+    if ctx.attr.signing:
+        signing = ctx.attr.signing[SigningInfo]
+        if not signing.identity:
+            fail("macos_pkg '%s': signing identity is required" % ctx.label.name)
+        args.add("--sign-identity", signing.identity)
+        args.add("--certificate", signing.certificate)
+        args.add("--password-env", signing.password_env)
+        inputs.append(signing.certificate)
+        execution_requirements = {"no-cache": "1", "no-remote": "1"}
+
     ctx.actions.run(
-        inputs = [archive],
+        inputs = inputs,
         executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].pkg_pack,
         arguments = [args],
         outputs = [out],
         mnemonic = "MacosPkg",
         use_default_shell_env = True,
+        execution_requirements = execution_requirements,
         progress_message = "Building macOS installer for %{label}",
     )
 
@@ -64,6 +77,10 @@ macos_pkg = rule(
         "install_location": attr.string(
             default = "/Applications",
             doc = "Installation directory.",
+        ),
+        "signing": attr.label(
+            doc = "Optional installer signing credentials (Developer ID Installer).",
+            providers = [SigningInfo],
         ),
         "version": attr.string(
             doc = "Installer package version.",

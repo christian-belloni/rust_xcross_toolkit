@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Builds a macOS installer package (.pkg) from an archive containing a .app."""
+"""Builds a macOS installer package (.pkg) from an archive containing a .app.
+
+Optionally signs the component package with a Developer ID Installer identity,
+importing the certificate into a temporary keychain.
+"""
 
 import argparse
 import os
@@ -37,6 +41,36 @@ def extract(archive, destination):
     return app
 
 
+def import_commands(security, keychain, keychain_password, certificate, certificate_password):
+    """Returns the commands that import a certificate into a temporary keychain."""
+    return [
+        [security, "create-keychain", "-p", keychain_password, keychain],
+        [security, "set-keychain-settings", "-lut", "21600", keychain],
+        [security, "unlock-keychain", "-p", keychain_password, keychain],
+        [
+            security, "import", certificate,
+            "-k", keychain,
+            "-P", certificate_password,
+            "-T", "/usr/bin/codesign",
+            "-T", "/usr/bin/productsign",
+        ],
+        [
+            security, "set-key-partition-list",
+            "-S", "apple-tool:,apple:",
+            "-k", keychain_password,
+            keychain,
+        ],
+    ]
+
+
+def productsign_argv(productsign, identity, keychain, input_path, output_path):
+    return [
+        productsign, "--sign", identity,
+        "--keychain", keychain,
+        input_path, output_path,
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", required=True)
@@ -44,6 +78,9 @@ def main():
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--install-location", default="/Applications")
+    parser.add_argument("--sign-identity", default="")
+    parser.add_argument("--certificate", default="")
+    parser.add_argument("--password-env", default="")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory() as work:
@@ -63,8 +100,42 @@ def main():
             ],
             check=True,
         )
+
+        signed = component
+        if args.sign_identity:
+            if not args.certificate:
+                raise SystemExit("--certificate is required with --sign-identity")
+            certificate_password = (
+                os.environ.get(args.password_env, "") if args.password_env else ""
+            )
+            keychain = os.path.join(work, "signing.keychain-db")
+            keychain_password = "uniffi-signing"
+            security = "/usr/bin/security"
+
+            for command in import_commands(
+                security,
+                keychain,
+                keychain_password,
+                args.certificate,
+                certificate_password,
+            ):
+                subprocess.run(command, check=True)
+
+            signed = os.path.join(work, "component-signed.pkg")
+            subprocess.run(
+                productsign_argv(
+                    find_tool("productsign"),
+                    args.sign_identity,
+                    keychain,
+                    component,
+                    signed,
+                ),
+                check=True,
+            )
+            subprocess.run([security, "delete-keychain", keychain], check=False)
+
         subprocess.run(
-            [find_tool("productbuild"), "--package", component, args.output],
+            [find_tool("productbuild"), "--package", signed, args.output],
             check=True,
         )
 
