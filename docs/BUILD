@@ -168,6 +168,26 @@ bzl_library(
     ],
 )
 
+bzl_library(
+    name = "store_providers",
+    srcs = ["//rust_xcross_toolkit/deploy/store:providers.bzl"],
+)
+
+bzl_library(
+    name = "store_toolchain",
+    srcs = ["//rust_xcross_toolkit/deploy/store:toolchain.bzl"],
+)
+
+bzl_library(
+    name = "store_upload",
+    srcs = ["//rust_xcross_toolkit/deploy/store:upload.bzl"],
+    deps = [
+        ":deploy_providers",
+        ":store_providers",
+        ":store_toolchain",
+    ],
+)
+
 # --- Generated docs ---------------------------------------------------------
 
 stardoc(
@@ -287,4 +307,25 @@ stardoc(
     out = "apple_packaging_toolchain.md",
     input = "//rust_xcross_toolkit/deploy/apple:toolchain.bzl",
     deps = [":apple_packaging_toolchain"],
+)
+
+stardoc(
+    name = "store_providers_doc",
+    out = "store_providers.md",
+    input = "//rust_xcross_toolkit/deploy/store:providers.bzl",
+    deps = [":store_providers"],
+)
+
+stardoc(
+    name = "store_toolchain_doc",
+    out = "store_toolchain.md",
+    input = "//rust_xcross_toolkit/deploy/store:toolchain.bzl",
+    deps = [":store_toolchain"],
+)
+
+stardoc(
+    name = "store_upload_doc",
+    out = "store_upload.md",
+    input = "//rust_xcross_toolkit/deploy/store:upload.bzl",
+    deps = [":store_upload"],
 )

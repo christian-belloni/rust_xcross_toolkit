@@ -26,6 +26,8 @@ const STORES: &[&str] = &["play", "appstore", "windows"];
 const PLAY_API: &str = "https://androidpublisher.googleapis.com";
 const PLAY_SCOPE: &str = "https://www.googleapis.com/auth/androidpublisher";
 const APPSTORE_API: &str = "https://api.appstoreconnect.apple.com";
+const WINDOWS_API: &str = "https://manage.devcenter.microsoft.com";
+const WINDOWS_RESOURCE: &str = "https://manage.devcenter.microsoft.com";
 
 const KINDS: &[(&str, &[&str])] = &[
     ("play", &["aab", "apk"]),
@@ -411,6 +413,125 @@ fn appstore_publish(
     Ok(())
 }
 
+fn azure_token(credentials: &Value, token_endpoint: &str) -> Result<String, String> {
+    let tenant = credentials["tenant_id"]
+        .as_str()
+        .ok_or("credentials have no tenant_id")?;
+    let client_id = credentials["client_id"]
+        .as_str()
+        .ok_or("credentials have no client_id")?;
+    let client_secret = credentials["client_secret"]
+        .as_str()
+        .ok_or("credentials have no client_secret")?;
+
+    let endpoint = if token_endpoint.is_empty() {
+        format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token")
+    } else {
+        token_endpoint.to_string()
+    };
+    let form = format!(
+        "grant_type=client_credentials&client_id={client_id}&client_secret={client_secret}&scope={WINDOWS_RESOURCE}/.default"
+    );
+    let body = call!(ureq::post(&endpoint)
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .send(form.as_bytes()));
+
+    body["access_token"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| format!("token response has no access_token: {body}"))
+}
+
+fn windows_publish(
+    plan: &Value,
+    credentials: &str,
+    api_endpoint: &str,
+    token_endpoint: &str,
+) -> Result<(), String> {
+    let artifact = plan["artifact"]["path"]
+        .as_str()
+        .ok_or("plan has no artifact path")?;
+    let expected = plan["artifact"]["sha256"]
+        .as_str()
+        .ok_or("plan has no artifact hash")?;
+    let actual = sha256(artifact)?;
+    if actual != expected {
+        return Err(format!("artifact hash mismatch: plan {expected}, actual {actual}"));
+    }
+
+    let application_id = plan["settings"]["application_id"]
+        .as_str()
+        .ok_or("plan has no application_id setting")?;
+
+    let credentials_json: Value = serde_json::from_str(
+        &fs::read_to_string(credentials)
+            .map_err(|e| format!("cannot read {credentials}: {e}"))?,
+    )
+    .map_err(|e| format!("invalid credentials JSON: {e}"))?;
+    let token = azure_token(&credentials_json, token_endpoint)?;
+    let authorization = format!("Bearer {token}");
+
+    let base = format!("{api_endpoint}/v1.0/my/applications/{application_id}");
+
+    // 1. Check the application.
+    let app = call!(ureq::get(&base)
+        .header("Authorization", &authorization)
+        .call());
+    if app["id"].as_str().is_none() {
+        return Err(format!("application not found: {app}"));
+    }
+
+    // 2. Create a submission.
+    let mut submission = call!(ureq::post(format!("{base}/submissions"))
+        .header("Authorization", &authorization)
+        .send_empty());
+    let submission_id = submission["id"]
+        .as_str()
+        .ok_or_else(|| format!("submission has no id: {submission}"))?
+        .to_string();
+    let upload_url = submission["fileUploadUrl"]
+        .as_str()
+        .ok_or_else(|| format!("submission has no fileUploadUrl: {submission}"))?
+        .to_string();
+
+    // 3. Register the package in the submission.
+    let name = artifact.replace('\\', "/").rsplit('/').next().unwrap().to_string();
+    let mut packages = submission["applicationPackages"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    packages.push(json!({"fileName": name, "fileStatus": "PendingUpload"}));
+    submission["applicationPackages"] = json!(packages);
+
+    let submission_url = format!("{base}/submissions/{submission_id}");
+    call!(ureq::put(&submission_url)
+        .header("Authorization", &authorization)
+        .header("Content-Type", "application/json")
+        .send(serde_json::to_string(&submission).unwrap().as_bytes()));
+
+    // 4. Upload the package to the submission's SAS URL.
+    let data = fs::read(artifact).map_err(|e| format!("cannot read {artifact}: {e}"))?;
+    let mut upload = ureq::put(&upload_url)
+        .header("x-ms-blob-type", "BlockBlob")
+        .header("Content-Type", "application/octet-stream")
+        .send(data.as_slice())
+        .map_err(|e| format!("upload failed: {e}"))?;
+    upload
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("cannot read upload response: {e}"))?;
+
+    // 5. Commit.
+    let commit = call!(ureq::post(format!("{submission_url}/commit"))
+        .header("Authorization", &authorization)
+        .send_empty());
+    if commit["status"].as_str() == Some("CommitFailed") {
+        return Err(format!("commit failed: {commit}"));
+    }
+
+    Ok(())
+}
+
 fn publish(args: &[String]) -> Result<(), String> {
     let mut plan_path = None;
     let mut credentials = None;
@@ -479,6 +600,12 @@ fn publish(args: &[String]) -> Result<(), String> {
             &key_id,
             if api_endpoint.is_empty() { APPSTORE_API } else { &api_endpoint },
             &altool,
+        ),
+        "windows" => windows_publish(
+            &plan,
+            &credentials,
+            if api_endpoint.is_empty() { WINDOWS_API } else { &api_endpoint },
+            &token_endpoint,
         ),
         other => Err(format!("{other} publishing is not implemented yet")),
     }
@@ -751,5 +878,103 @@ mod tests {
         assert!(args.contains("keyid"), "{args}");
         assert!(args.contains("issuer-id"), "{args}");
         assert!(args.contains(ipa.to_str().unwrap()), "{args}");
+    }
+
+    #[test]
+    fn windows_publish_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = vec![
+                r#"{"access_token":"token"}"#.to_string(),
+                r#"{"id":"app-1"}"#.to_string(),
+                format!(
+                    r#"{{"id":"sub-1","fileUploadUrl":"http://{address}/upload","applicationPackages":[]}}"#
+                ),
+                "{}".to_string(),
+                "".to_string(),
+                r#"{"status":"CommitStarted"}"#.to_string(),
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, body) = read_request(&mut stream);
+                requests.push((
+                    format!("{method} {path}"),
+                    String::from_utf8_lossy(&body).to_string(),
+                ));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_windows_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let artifact = dir.join("app.msix");
+        fs::write(&artifact, b"msix-bytes").unwrap();
+        let digest = sha256(artifact.to_str().unwrap()).unwrap();
+
+        let plan_file = dir.join("plan.json");
+        fs::write(
+            &plan_file,
+            serde_json::to_string(&json!({
+                "store": "windows",
+                "artifact": {
+                    "kind": "msix",
+                    "path": artifact.to_str().unwrap(),
+                    "sha256": digest,
+                    "size": 10,
+                },
+                "settings": {
+                    "application_id": "app-1",
+                    "identity": "com.example.app",
+                },
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let credentials = dir.join("azure.json");
+        fs::write(
+            &credentials,
+            serde_json::to_string(&json!({
+                "tenant_id": "tenant",
+                "client_id": "client",
+                "client_secret": "secret",
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        windows_publish(
+            &load_plan(plan_file.to_str().unwrap()).unwrap(),
+            credentials.to_str().unwrap(),
+            &format!("http://{address}"),
+            &format!("http://{address}/token"),
+        )
+        .unwrap();
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0].0, "POST /token");
+        assert_eq!(requests[1].0, "GET /v1.0/my/applications/app-1");
+        assert_eq!(requests[2].0, "POST /v1.0/my/applications/app-1/submissions");
+        assert_eq!(
+            requests[3].0,
+            "PUT /v1.0/my/applications/app-1/submissions/sub-1"
+        );
+        assert!(requests[3].1.contains("app.msix"), "{}", requests[3].1);
+        assert_eq!(requests[4].0, "PUT /upload");
+        assert_eq!(
+            requests[5].0,
+            "POST /v1.0/my/applications/app-1/submissions/sub-1/commit"
+        );
     }
 }
