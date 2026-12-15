@@ -52,6 +52,7 @@ def _msixbundle_impl(ctx):
             artifact = out,
             metadata = {
                 "architecture": "neutral",
+                "artifact_kind": "msixbundle",
                 "identity": first["identity"],
                 "publisher": first["publisher"],
                 "version": first["version"],

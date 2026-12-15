@@ -1,5 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "microsoft_store_upload", "store_credentials")
 load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
 load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
 load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
@@ -149,4 +151,40 @@ py_test(
         ":hello_resource_msix",
     ],
     main = "msix_test.py",
+)
+
+store_credentials(
+    name = "windows_credentials",
+    files = {"store_credentials/azure.json": "azure"},
+    store = "windows",
+)
+
+microsoft_store_upload(
+    name = "windows_plan",
+    artifact = ":hello_msix",
+    credentials = ":windows_credentials",
+    settings = {
+        "application_id": "app-1",
+        "identity": "com.example.hello",
+    },
+)
+
+# Publishes to the real Microsoft Store; requires WINDOWS_STORE_CREDENTIALS and network.
+sh_test(
+    name = "windows_publish_test",
+    srcs = ["windows_publish.sh"],
+    data = [
+        ":windows_plan",
+        "//tools/store_upload",
+    ],
+    env = {
+        "PLAN": "$(rootpath :windows_plan)",
+        "STORE_UPLOAD": "$(rootpath //tools/store_upload:store_upload)",
+    },
+    env_inherit = ["WINDOWS_STORE_CREDENTIALS"],
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
 )

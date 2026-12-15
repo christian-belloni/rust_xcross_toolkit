@@ -80,3 +80,27 @@ py_test(
     main = "appstore_plan_test.py",
     tags = ["manual"],
 )
+
+# Publishes to the real App Store; requires the .p8 key, issuer/key ids and network.
+sh_test(
+    name = "appstore_publish_test",
+    srcs = ["appstore_publish.sh"],
+    data = [
+        ":appstore_plan",
+        "//tools/store_upload",
+    ],
+    env = {
+        "PLAN": "$(rootpath :appstore_plan)",
+        "STORE_UPLOAD": "$(rootpath //tools/store_upload:store_upload)",
+    },
+    env_inherit = [
+        "APPSTORE_ISSUER_ID",
+        "APPSTORE_KEY_ID",
+        "APPSTORE_KEY_PATH",
+    ],
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
+)

@@ -309,6 +309,7 @@ def _msix_bundle_impl(ctx):
             artifact = out,
             metadata = {
                 "architecture": ctx.attr.architecture,
+                "artifact_kind": "msix",
                 "identity": ctx.attr.identity_name,
                 "publisher": ctx.attr.publisher,
                 "version": ctx.attr.version,
