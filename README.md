@@ -119,6 +119,9 @@ Related rules:
 - `android_signing_config` + `sign_android` - sign APKs with `apksigner` and
   AABs with the JDK JarSigner.
 
+Credential acquisition (certificates, keystores, store API keys) is documented
+in [docs/credentials.md](docs/credentials.md).
+
 See [deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md) for the full API.
 
 ## How it works
