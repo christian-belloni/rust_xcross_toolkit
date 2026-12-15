@@ -1,0 +1,111 @@
+"""macOS notarization.
+
+Notarization is non-hermetic (network + Apple credentials), so the action is
+marked no-cache/no-remote and targets are expected to be manual.
+"""
+
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
+load(":toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
+
+NotaryCredentialsInfo = provider(
+    doc = "App Store Connect API key used for notarization.",
+    fields = {
+        "api_key": "File: the .p8 private key",
+        "issuer_id": "str: API issuer id",
+        "key_id": "str: API key id",
+    },
+)
+
+def _notary_credentials_impl(ctx):
+    return [NotaryCredentialsInfo(
+        api_key = ctx.file.api_key,
+        issuer_id = ctx.attr.issuer_id,
+        key_id = ctx.attr.key_id,
+    )]
+
+notary_credentials = rule(
+    implementation = _notary_credentials_impl,
+    attrs = {
+        "api_key": attr.label(
+            allow_single_file = True,
+            doc = "App Store Connect API key (.p8).",
+            mandatory = True,
+        ),
+        "issuer_id": attr.string(
+            doc = "API issuer id.",
+            mandatory = True,
+        ),
+        "key_id": attr.string(
+            doc = "API key id.",
+            mandatory = True,
+        ),
+    },
+    doc = "Declares App Store Connect API key credentials for notarization.",
+)
+
+def _notarize_impl(ctx):
+    package = ctx.attr.package[AppPackageInfo]
+    credentials = ctx.attr.credentials[NotaryCredentialsInfo]
+
+    artifact = package.artifact
+    extension = ".dmg" if artifact.basename.endswith(".dmg") else ".pkg"
+    out = ctx.actions.declare_file(ctx.label.name + extension)
+
+    args = ctx.actions.args()
+    args.add("--input", artifact)
+    args.add("--output", out)
+    args.add("--key", credentials.api_key)
+    args.add("--key-id", credentials.key_id)
+    args.add("--issuer", credentials.issuer_id)
+    if ctx.attr.staple:
+        args.add("--staple")
+    if ctx.attr.dry_run:
+        args.add("--dry-run")
+
+    ctx.actions.run(
+        inputs = [artifact, credentials.api_key],
+        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].notarize,
+        arguments = [args],
+        outputs = [out],
+        mnemonic = "MacosNotarize",
+        execution_requirements = {
+            "no-cache": "1",
+            "no-remote": "1",
+        },
+        use_default_shell_env = True,
+        progress_message = "Notarizing %{label}",
+    )
+
+    metadata = dict(package.metadata)
+    metadata["notarized"] = not ctx.attr.dry_run
+
+    return [
+        DefaultInfo(files = depset([out])),
+        AppPackageInfo(artifact = out, metadata = metadata, platform = "macos"),
+    ]
+
+notarize = rule(
+    implementation = _notarize_impl,
+    attrs = {
+        "credentials": attr.label(
+            doc = "Notarization credentials.",
+            mandatory = True,
+            providers = [NotaryCredentialsInfo],
+        ),
+        "dry_run": attr.bool(
+            default = False,
+            doc = "Copy the artifact without notarizing (tests without credentials).",
+        ),
+        "package": attr.label(
+            doc = ".pkg or .dmg to notarize.",
+            mandatory = True,
+            providers = [AppPackageInfo],
+        ),
+        "staple": attr.bool(
+            default = True,
+            doc = "Staple and validate the notarization ticket.",
+        ),
+    },
+    doc = "Notarizes and (by default) staples a macOS package.",
+    toolchains = [MACOS_PACKAGING_TOOLCHAIN_TYPE],
+)

@@ -169,6 +169,15 @@ bzl_library(
 )
 
 bzl_library(
+    name = "apple_notarization",
+    srcs = ["//rust_xcross_toolkit/deploy/apple:notarization.bzl"],
+    deps = [
+        ":apple_packaging_toolchain",
+        ":deploy_providers",
+    ],
+)
+
+bzl_library(
     name = "store_providers",
     srcs = ["//rust_xcross_toolkit/deploy/store:providers.bzl"],
 )
@@ -307,6 +316,13 @@ stardoc(
     out = "apple_packaging_toolchain.md",
     input = "//rust_xcross_toolkit/deploy/apple:toolchain.bzl",
     deps = [":apple_packaging_toolchain"],
+)
+
+stardoc(
+    name = "apple_notarization_doc",
+    out = "apple_notarization.md",
+    input = "//rust_xcross_toolkit/deploy/apple:notarization.bzl",
+    deps = [":apple_notarization"],
 )
 
 stardoc(

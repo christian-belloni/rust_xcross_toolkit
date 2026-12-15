@@ -2,6 +2,7 @@ load(":toolchain.bzl", "declare_macos_packaging_toolchain")
 
 exports_files([
     "macos.bzl",
+    "notarization.bzl",
     "packaging.bzl",
     "toolchain.bzl",
 ])

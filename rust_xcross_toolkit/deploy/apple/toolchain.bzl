@@ -5,6 +5,7 @@ MACOS_PACKAGING_TOOLCHAIN_TYPE = Label("//rust_xcross_toolkit/deploy/apple:macos
 def _macos_packaging_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         dmg_pack = ctx.attr.dmg_pack[DefaultInfo].files_to_run,
+        notarize = ctx.attr.notarize[DefaultInfo].files_to_run,
         pkg_pack = ctx.attr.pkg_pack[DefaultInfo].files_to_run,
     )]
 
@@ -21,6 +22,12 @@ macos_packaging_toolchain = rule(
             cfg = "exec",
             default = Label("//tools/macos_pkg:macos_pkg"),
             doc = "Tool that builds .pkg installers.",
+            executable = True,
+        ),
+        "notarize": attr.label(
+            cfg = "exec",
+            default = Label("//tools/notarytool:notarize"),
+            doc = "Tool that notarizes and staples .pkg/.dmg files.",
             executable = True,
         ),
     },

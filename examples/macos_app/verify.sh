@@ -12,4 +12,8 @@ HDIUTIL=$(/usr/bin/xcrun --find hdiutil 2>/dev/null || echo /usr/bin/hdiutil)
 # ...and the dmg is a readable disk image.
 "$HDIUTIL" imageinfo "$DMG" >/dev/null
 
+# Dry-run notarization copies the artifacts unchanged.
+cmp "$PKG" "$PKG_NOTARIZED"
+cmp "$DMG" "$DMG_NOTARIZED"
+
 echo "macOS package OK"
