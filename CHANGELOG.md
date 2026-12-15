@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-15)
+
+- Application packaging rules: Windows MSIX (bundles, App Installer, hermetic jsign signing, optional signtool), Android APK/AAB packaging and signing, the iOS IPA adapter, and macOS pkg/dmg
+- Store upload planning and publishers for the Play Store, App Store (iOS and macOS) and Microsoft Store
+- Prebuilt `uniffi-bindgen` binaries for macOS, Linux and Windows
+
 ## 0.2.0 (2026-12-12)
 
 - Hardened the `uniffi_library` API: `shared_kwargs`/`static_kwargs`, argument

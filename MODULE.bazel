@@ -1,6 +1,6 @@
 module(
     name = "rust_xcross_toolkit",
-    version = "0.2.0",
+    version = "0.3.0",
     bazel_compatibility = [">=8.7.0"],
 )
 
@@ -214,6 +214,7 @@ register_toolchains("//rust_xcross_toolkit/deploy/windows:default_msix")
 register_toolchains("//rust_xcross_toolkit/deploy/android:default_android_packaging")
 
 register_toolchains("//rust_xcross_toolkit/deploy/apple:default_macos_packaging")
+
 register_toolchains("//rust_xcross_toolkit/deploy/store:default_store_upload")
 
 # Prebuilt uniffi-bindgen binaries. Dev-only: CI selects this toolchain with
