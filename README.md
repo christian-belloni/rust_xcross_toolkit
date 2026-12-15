@@ -12,7 +12,7 @@ cross-compilation and deployment support will be added over time.
 > **Status:** early. Swift, Kotlin/JVM, Android and Python binding targets are
 > supported. APIs may change without notice.
 
-Documentation: <https://christian-belloni.github.io/rust_xcross_toolkit/>
+Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christian-belloni.github.io/rust_xcross_toolkit/)
 
 ## Installation
 
