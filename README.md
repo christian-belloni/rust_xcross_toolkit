@@ -5,12 +5,14 @@ Cross-platform Rust tooling for [Bazel](https://bazel.build).
 The toolkit currently provides rules for
 [UniFFI](https://mozilla.github.io/uniffi-rs/), the code generation library
 that exposes a Rust library to Swift, Kotlin, Python and Ruby, and application
-packaging rules (currently Windows MSIX). UniFFI is the first piece implemented
-here, not the scope of the repository; further cross-compilation and deployment
-support will be added over time.
+packaging and store upload rules for Windows, Android, iOS and macOS. UniFFI is
+the first piece implemented here, not the scope of the repository; further
+cross-compilation and deployment support will be added over time.
 
 > **Status:** early. Swift, Kotlin/JVM, Android and Python binding targets are
 > supported. APIs may change without notice.
+
+Documentation: <https://christian-belloni.github.io/rust_xcross_toolkit/>
 
 ## Installation
 

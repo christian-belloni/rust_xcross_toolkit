@@ -1,0 +1,50 @@
+site_name: rust_xcross_toolkit
+site_description: Bazel rules for UniFFI bindings and application packaging
+site_url: https://christian-belloni.github.io/rust_xcross_toolkit/
+docs_dir: site_src
+site_dir: site
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - UniFFI rules: uniffi_library.md
+      - Toolchains: toolchains.md
+      - Credentials: credentials.md
+  - API reference:
+      - Shared providers: providers.md
+      - Deployment providers: deploy_providers.md
+      - Swift adapter: swift.md
+      - Python adapter: python.md
+      - UniFFI toolchain: toolchain.md
+  - Windows packaging:
+      - Guide: windows-packaging.md
+      - msix_bundle: deploy_msix.md
+      - msixbundle: deploy_msixbundle.md
+      - appinstaller: deploy_appinstaller.md
+      - Signing: deploy_signing.md
+      - Toolchain: deploy_msix_toolchain.md
+  - Android packaging:
+      - android_package / android_bundle: android_packaging.md
+      - Signing: android_signing.md
+      - Toolchain: android_packaging_toolchain.md
+  - Apple packaging:
+      - ios_package: apple_packaging.md
+      - macos_pkg / macos_dmg: apple_macos.md
+      - Notarization: apple_notarization.md
+      - Toolchain: apple_packaging_toolchain.md
+  - Store uploads:
+      - store_upload: store_upload.md
+      - Providers: store_providers.md
+      - Toolchain: store_toolchain.md

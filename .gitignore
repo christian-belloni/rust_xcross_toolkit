@@ -1,3 +1,6 @@
 bazel-*
 MODULE.bazel.lock
 target/
+
+site/
+site_src/
