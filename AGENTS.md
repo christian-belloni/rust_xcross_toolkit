@@ -1,0 +1,139 @@
+# AGENTS.md
+
+Instructions for an AI agent **using** `rust_xcross_toolkit` from a downstream Bazel
+project. (For how this repository is built, see `README.md`.)
+
+## What this ruleset does
+
+Bazel rules for:
+
+1. **UniFFI bindings** - generate Swift/Kotlin/Python/Ruby from a Rust library and
+   adapt them to native rules (Swift, Kotlin/JVM, Android, Python).
+2. **Packaging & deployment** - Windows MSIX, Android APK/AAB, iOS IPA,
+   macOS pkg/dmg, signing, and store uploads (Play, App Store, Microsoft Store).
+
+Use **edition 2024** for Rust crates you build with it.
+
+## Setup in the consumer module
+
+```starlark
+# MODULE.bazel
+bazel_dep(name = "rust_xcross_toolkit", version = "0.4.0")
+
+# Not on the Bazel Central Registry yet: use the GitHub release archive.
+archive_override(
+    module_name = "rust_xcross_toolkit",
+    strip_prefix = "rust_xcross_toolkit-0.4.0",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.4.0/rust_xcross_toolkit-0.4.0.tar.gz"],
+)
+
+register_toolchains(
+    "@rust_xcross_toolkit//toolchains:default_uniffi",
+    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:default_msix",
+    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:default_android_packaging",
+    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:default_macos_packaging",
+    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:default_store_upload",
+)
+```
+
+- A `rules_rs` Rust toolchain must also be registered.
+- Toolchain registration only works from the **root** module.
+- To use prebuilt `uniffi-bindgen` binaries instead of compiling the CLI:
+
+```starlark
+uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")
+uniffi.toolchain(version = "0.4.0")
+use_repo(uniffi, "uniffi_bindgen_toolchain")
+register_toolchains("@uniffi_bindgen_toolchain//:default")
+```
+
+## UniFFI bindings
+
+```starlark
+load("@rust_xcross_toolkit//rust_xcross_toolkit:defs.bzl",
+     "uniffi_android_library", "uniffi_kotlin_library", "uniffi_library",
+     "uniffi_python_library", "uniffi_swift_library")
+
+uniffi_library(
+    name = "math",
+    srcs = ["src/lib.rs"],
+    crate_name = "math",
+    compile_data = ["Cargo.toml"],   # the uniffi proc-macros read it
+    languages = ["swift", "kotlin"],
+    deps = ["@crates//uniffi"],
+)
+
+uniffi_swift_library(name = "math_swift", library = ":math")
+uniffi_kotlin_library(name = "math_kotlin", library = ":math")
+```
+
+- Each crate in the compiled library gets its own generated module; the rule collects them automatically with an aspect.
+- Swift consumes the static library; other languages consume the shared library.
+- `languages` controls which bindings are generated (only generate what you use).
+
+## Packaging
+
+```starlark
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
+
+msix_bundle(
+    name = "app_msix",
+    assets = ["assets/StoreLogo.png", "assets/Square44x44Logo.png", "assets/Square150x150Logo.png"],
+    executable = "app.exe",
+    identity_name = "com.example.app",
+    payload = {":app": "app.exe"},
+)
+```
+
+- Windows: `msix_bundle`, `msixbundle`, `appinstaller`, `signing_config` + `sign_msix`
+  (hermetic jsign signer by default; optional `signtool_signer`).
+- Android: `android_package` (APK), `android_bundle` (AAB), `android_signing_config` + `sign_android`.
+- Apple: `ios_package`, `macos_pkg`, `macos_dmg`, `notary_credentials` + `notarize`.
+- All packaging rules return `AppPackageInfo` (from
+  `@rust_xcross_toolkit//rust_xcross_toolkit/deploy:providers.bzl`), so downstream
+  rules can consume `artifact` and `metadata` uniformly.
+
+Platform notes:
+
+- Android packaging needs `--config=android_arm64` (Apple Silicon) or
+  `--config=android_x86_64` (Linux/Intel) plus the Android SDK toolchains.
+- iOS needs `--platforms=@build_bazel_apple_support//platforms:ios_sim_arm64`.
+- macOS packaging runs on a macOS host; DMG creation needs unsandboxed
+  execution (`--strategy=MacosDmg=local`).
+- MSIX packaging is cross-platform (it is just an OPC zip).
+
+## Signing and secrets
+
+- Certificates/keystores are injected by module extensions from environment
+  variables (`signing` reads `$MSIX_CERTIFICATE_PATH`), never committed.
+- Passwords are read from environment variables named by `password_env` (for
+  example `--action_env=MSIX_CERT_PASSWORD`). They never appear in argv or
+  files.
+- Signing and uploading actions are `no-cache`/`no-remote`.
+
+## Store uploads
+
+```starlark
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
+
+play_upload(
+    name = "play_plan",
+    artifact = ":app_aab",
+    credentials = ":play_credentials",
+    settings = {"package_name": "com.example.app"},
+)
+```
+
+- `store_upload` (and the `play_upload`/`appstore_upload`/`microsoft_store_upload`
+  macros) produce a hermetic JSON upload **plan**.
+- The `store_upload` Rust tool has a `publish` subcommand for the actual,
+  non-hermetic upload; use it from a manual, network-enabled test target.
+
+## Gotchas
+
+- Platform examples in this ruleset are tagged `manual`; downstream targets that
+  need platform flags should be too, or `bazel test //...` breaks on other hosts.
+- Every toolchain you use must be registered by the root module.
+- `AppPackageInfo.metadata["artifact_kind"]` identifies the artifact (`msix`,
+  `aab`, `ipa`, `pkg`, ...); store rules rely on it.
+- Read the generated API docs under `docs/` in the ruleset for exact attributes.
