@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-12-15)
+
+- Consumer-facing and contributor `AGENTS.md` guides
+- Credential acquisition documentation for signing and store uploads
+- Documentation site published with MkDocs Material on GitHub Pages
+
 ## 0.4.0 (2026-12-15)
 
 - `macos_pkg` can sign the installer with an optional Developer ID Installer identity
