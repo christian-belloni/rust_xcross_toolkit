@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.11 (2026-12-16)
+
+- Notarization supports individual API keys (the issuer id is optional)
+
 ## 0.5.10 (2026-12-16)
 
 - Notarization resolves symlinked inputs, which notarytool rejects
