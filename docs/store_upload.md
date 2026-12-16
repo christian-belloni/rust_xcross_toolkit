@@ -72,7 +72,7 @@ Uploads an IPA or PKG to the App Store.
 | <a id="appstore_upload-name"></a>name |  Target name.   |  none |
 | <a id="appstore_upload-artifact"></a>artifact |  Package to upload.   |  none |
 | <a id="appstore_upload-credentials"></a>credentials |  Store credentials.   |  none |
-| <a id="appstore_upload-bundle_id"></a>bundle_id |  Application bundle id.   |  none |
+| <a id="appstore_upload-bundle_id"></a>bundle_id |  Application bundle id; derived from the artifact when omitted.   |  `None` |
 | <a id="appstore_upload-kwargs"></a>kwargs |  Allowed common attributes (tags, visibility, ...).   |  none |
 
 

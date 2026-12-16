@@ -156,7 +156,10 @@ bzl_library(
 bzl_library(
     name = "apple_packaging",
     srcs = ["//rust_xcross_toolkit/deploy/apple:packaging.bzl"],
-    deps = [":deploy_providers"],
+    deps = [
+        ":deploy_providers",
+        "@rules_apple//apple:providers",
+    ],
 )
 
 bzl_library(
@@ -165,6 +168,7 @@ bzl_library(
     deps = [
         ":apple_packaging_toolchain",
         ":deploy_providers",
+        "@rules_apple//apple:providers",
     ],
 )
 

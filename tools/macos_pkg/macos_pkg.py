@@ -7,6 +7,7 @@ importing the certificate into a temporary keychain.
 
 import argparse
 import os
+import plistlib
 import subprocess
 import tempfile
 import zipfile
@@ -39,6 +40,15 @@ def extract(archive, destination):
         app = find_app(bundle.namelist())
         bundle.extractall(destination)
     return app
+
+
+def bundle_metadata(app_path):
+    """Returns (identifier, version) from an app's Info.plist."""
+    with open(os.path.join(app_path, "Contents", "Info.plist"), "rb") as f:
+        plist = plistlib.load(f)
+    identifier = plist.get("CFBundleIdentifier", "")
+    version = plist.get("CFBundleShortVersionString") or plist.get("CFBundleVersion") or ""
+    return identifier, version
 
 
 def import_commands(security, keychain, keychain_password, certificate, certificate_password):
@@ -75,8 +85,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", required=True)
     parser.add_argument("--output", required=True)
-    parser.add_argument("--identifier", required=True)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--identifier", default="")
+    parser.add_argument("--version", default="")
     parser.add_argument("--install-location", default="/Applications")
     parser.add_argument("--sign-identity", default="")
     parser.add_argument("--certificate", default="")
@@ -88,13 +98,24 @@ def main():
         os.makedirs(payload)
         app = extract(args.archive, payload)
 
+        identifier = args.identifier
+        version = args.version
+        if not identifier or not version:
+            found_identifier, found_version = bundle_metadata(os.path.join(payload, app))
+            identifier = identifier or found_identifier
+            version = version or found_version
+        if not identifier:
+            raise SystemExit("cannot determine the bundle identifier; pass --identifier")
+        if not version:
+            raise SystemExit("cannot determine the version; pass --version")
+
         component = os.path.join(work, "component.pkg")
         subprocess.run(
             [
                 find_tool("pkgbuild"),
                 "--root", payload,
-                "--identifier", args.identifier,
-                "--version", args.version,
+                "--identifier", identifier,
+                "--version", version,
                 "--install-location", args.install_location,
                 component,
             ],

@@ -4,16 +4,12 @@
 normalize the outputs into `AppPackageInfo`.
 """
 
+load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
 
 def _ios_package_impl(ctx):
-    ipa = None
-    for file in ctx.attr.application[DefaultInfo].files.to_list():
-        if file.basename.endswith(".ipa"):
-            ipa = file
-            break
-    if not ipa:
-        fail("No .ipa found in %s" % ctx.attr.application.label)
+    bundle = ctx.attr.application[AppleBundleInfo]
+    ipa = bundle.archive
 
     groups = {"ipa": depset([ipa])}
     outputs = [ipa]
@@ -43,7 +39,12 @@ def _ios_package_impl(ctx):
         OutputGroupInfo(**groups),
         AppPackageInfo(
             artifact = ipa,
-            metadata = {"artifact_kind": "ipa"},
+            metadata = {
+                "artifact_kind": "ipa",
+                "identity": bundle.bundle_id,
+                "minimum_os_version": bundle.minimum_os_version,
+                "platform_type": bundle.platform_type,
+            },
             platform = "ios",
         ),
     ]
@@ -54,6 +55,7 @@ ios_package = rule(
         "application": attr.label(
             doc = "ios_application target.",
             mandatory = True,
+            providers = [AppleBundleInfo],
         ),
         "dsyms": attr.bool(
             default = False,

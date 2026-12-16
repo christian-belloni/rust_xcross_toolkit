@@ -27,9 +27,7 @@ macos_application(
 macos_pkg(
     name = "app_pkg",
     application = ":app",
-    identifier = "com.example.helloworld",
     tags = ["manual"],
-    version = "1.0",
 )
 
 macos_dmg(
@@ -88,7 +86,6 @@ store_credentials(
 appstore_upload(
     name = "appstore_plan",
     artifact = ":app_pkg",
-    bundle_id = "com.example.helloworld",
     credentials = ":appstore_credentials",
     tags = ["manual"],
 )

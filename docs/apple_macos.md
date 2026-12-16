@@ -47,9 +47,9 @@ Builds a macOS installer package (.pkg) from a macos_application.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="macos_pkg-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="macos_pkg-application"></a>application |  macos_application target.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
-| <a id="macos_pkg-identifier"></a>identifier |  Installer package identifier, e.g. com.example.app.   | String | required |  |
+| <a id="macos_pkg-identifier"></a>identifier |  Installer package identifier; defaults to the app's bundle id.   | String | optional |  `""`  |
 | <a id="macos_pkg-install_location"></a>install_location |  Installation directory.   | String | optional |  `"/Applications"`  |
 | <a id="macos_pkg-signing"></a>signing |  Optional installer signing credentials (Developer ID Installer).   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
-| <a id="macos_pkg-version"></a>version |  Installer package version.   | String | required |  |
+| <a id="macos_pkg-version"></a>version |  Installer package version; defaults to the app's version.   | String | optional |  `""`  |
 
 

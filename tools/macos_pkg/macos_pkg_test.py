@@ -1,8 +1,11 @@
 import os
+import plistlib
 import sys
+import tempfile
 import unittest
 
 from tools.macos_pkg.macos_pkg import (
+    bundle_metadata,
     find_app,
     find_tool,
     import_commands,
@@ -23,6 +26,26 @@ class FindToolTest(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "xcrun is macOS-only")
     def test_resolves_pkgbuild(self):
         self.assertTrue(os.path.isabs(find_tool("pkgbuild")))
+
+
+class BundleMetadataTest(unittest.TestCase):
+    def test_reads_identifier_and_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            contents = os.path.join(directory, "Hello.app", "Contents")
+            os.makedirs(contents)
+            with open(os.path.join(contents, "Info.plist"), "wb") as f:
+                plistlib.dump(
+                    {
+                        "CFBundleIdentifier": "com.example.hello",
+                        "CFBundleShortVersionString": "1.2.3",
+                        "CFBundleVersion": "42",
+                    },
+                    f,
+                )
+            self.assertEqual(
+                bundle_metadata(os.path.join(directory, "Hello.app")),
+                ("com.example.hello", "1.2.3"),
+            )
 
 
 class SigningCommandsTest(unittest.TestCase):

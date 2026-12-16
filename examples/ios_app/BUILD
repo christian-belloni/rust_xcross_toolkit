@@ -59,7 +59,6 @@ store_credentials(
 appstore_upload(
     name = "appstore_plan",
     artifact = ":app_package",
-    bundle_id = "com.example.helloworld",
     credentials = ":appstore_credentials",
     tags = ["manual"],
 )

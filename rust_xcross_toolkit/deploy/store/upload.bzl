@@ -23,7 +23,7 @@ _ALLOWED_UPLOAD_KWARGS = [
 ]
 
 _STORE_SETTINGS = {
-    "appstore": {"optional": [], "required": ["bundle_id"]},
+    "appstore": {"optional": ["bundle_id"], "required": []},
     "play": {"optional": ["package_name", "track"], "required": []},
     "windows": {"optional": [], "required": ["application_id", "identity"]},
 }
@@ -80,7 +80,12 @@ def _store_upload_impl(ctx):
     package = ctx.attr.artifact[AppPackageInfo]
     credentials = ctx.attr.credentials[StoreCredentialsInfo]
 
-    _validate_settings(ctx.attr.store, ctx.attr.settings)
+    settings = dict(ctx.attr.settings)
+    if ctx.attr.store == "appstore" and "bundle_id" not in settings:
+        identity = package.metadata.get("identity")
+        if identity:
+            settings["bundle_id"] = identity
+    _validate_settings(ctx.attr.store, settings)
 
     if credentials.store != ctx.attr.store:
         fail("store_upload '%s': credentials are for %s, not %s" % (
@@ -106,8 +111,8 @@ def _store_upload_impl(ctx):
     args.add("--store", ctx.attr.store)
     args.add("--artifact", package.artifact)
     args.add("--output", plan)
-    for key in sorted(ctx.attr.settings):
-        args.add("--setting", "%s=%s" % (key, ctx.attr.settings[key]))
+    for key in sorted(settings):
+        args.add("--setting", "%s=%s" % (key, settings[key]))
 
     ctx.actions.run(
         inputs = [package.artifact],
@@ -177,22 +182,25 @@ def play_upload(name, artifact, credentials, package_name = None, track = "inter
         **kwargs
     )
 
-def appstore_upload(name, artifact, credentials, bundle_id, **kwargs):
+def appstore_upload(name, artifact, credentials, bundle_id = None, **kwargs):
     """Uploads an IPA or PKG to the App Store.
 
     Args:
         name: Target name.
         artifact: Package to upload.
         credentials: Store credentials.
-        bundle_id: Application bundle id.
+        bundle_id: Application bundle id; derived from the artifact when omitted.
         **kwargs: Allowed common attributes (tags, visibility, ...).
     """
     _validate_upload_kwargs(kwargs)
+    settings = {}
+    if bundle_id:
+        settings["bundle_id"] = bundle_id
     store_upload(
         name = name,
         artifact = artifact,
         credentials = credentials,
-        settings = {"bundle_id": bundle_id},
+        settings = settings,
         store = "appstore",
         **kwargs
     )

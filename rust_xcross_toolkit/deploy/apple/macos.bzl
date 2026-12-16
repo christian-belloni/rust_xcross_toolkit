@@ -5,24 +5,22 @@ signed `.app`. pkgbuild, productbuild and hdiutil are macOS only, so the
 toolchain is exec-constrained to macOS.
 """
 
+load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "SigningInfo")
 load(":toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
-def _archive_from_target(target):
-    for file in target[DefaultInfo].files.to_list():
-        if file.basename.endswith(".zip"):
-            return file
-    fail("No macOS archive (.zip) found in %s" % target.label)
-
 def _macos_pkg_impl(ctx):
-    archive = _archive_from_target(ctx.attr.application)
+    bundle = ctx.attr.application[AppleBundleInfo]
+    archive = bundle.archive
     out = ctx.actions.declare_file(ctx.label.name + ".pkg")
 
     args = ctx.actions.args()
     args.add("--archive", archive)
     args.add("--output", out)
-    args.add("--identifier", ctx.attr.identifier)
-    args.add("--version", ctx.attr.version)
+    if ctx.attr.identifier:
+        args.add("--identifier", ctx.attr.identifier)
+    if ctx.attr.version:
+        args.add("--version", ctx.attr.version)
     args.add("--install-location", ctx.attr.install_location)
 
     inputs = [archive]
@@ -54,7 +52,7 @@ def _macos_pkg_impl(ctx):
             artifact = out,
             metadata = {
                 "artifact_kind": "pkg",
-                "identity": ctx.attr.identifier,
+                "identity": ctx.attr.identifier or bundle.bundle_id,
                 "version": ctx.attr.version,
             },
             platform = "macos",
@@ -67,10 +65,10 @@ macos_pkg = rule(
         "application": attr.label(
             doc = "macos_application target.",
             mandatory = True,
+            providers = [AppleBundleInfo],
         ),
         "identifier": attr.string(
-            doc = "Installer package identifier, e.g. com.example.app.",
-            mandatory = True,
+            doc = "Installer package identifier; defaults to the app's bundle id.",
         ),
         "install_location": attr.string(
             default = "/Applications",
@@ -81,8 +79,7 @@ macos_pkg = rule(
             providers = [SigningInfo],
         ),
         "version": attr.string(
-            doc = "Installer package version.",
-            mandatory = True,
+            doc = "Installer package version; defaults to the app's version.",
         ),
     },
     doc = "Builds a macOS installer package (.pkg) from a macos_application.",
@@ -90,7 +87,7 @@ macos_pkg = rule(
 )
 
 def _macos_dmg_impl(ctx):
-    archive = _archive_from_target(ctx.attr.application)
+    archive = ctx.attr.application[AppleBundleInfo].archive
     out = ctx.actions.declare_file(ctx.label.name + ".dmg")
 
     args = ctx.actions.args()
@@ -112,7 +109,10 @@ def _macos_dmg_impl(ctx):
         DefaultInfo(files = depset([out])),
         AppPackageInfo(
             artifact = out,
-            metadata = {"artifact_kind": "dmg"},
+            metadata = {
+                "artifact_kind": "dmg",
+                "identity": ctx.attr.application[AppleBundleInfo].bundle_id,
+            },
             platform = "macos",
         ),
     ]
@@ -123,6 +123,7 @@ macos_dmg = rule(
         "application": attr.label(
             doc = "macos_application target.",
             mandatory = True,
+            providers = [AppleBundleInfo],
         ),
         "volume_name": attr.string(
             default = "Install",
