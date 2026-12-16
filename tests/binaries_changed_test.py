@@ -48,12 +48,31 @@ class BinariesChangedTest(unittest.TestCase):
 
         self.assertTrue(changed("v1", "v2", self.dir))
 
-    def test_rebuild_when_module_changes(self):
+    def test_no_rebuild_for_unrelated_module_change(self):
         self.overwrite("MODULE.bazel", "module(\n    name = \"test\",\n)\n")
         self.commit("one")
         self.git("tag", "v1")
 
         self.write("MODULE.bazel", "bazel_dep(name = \"rules_rs\")\n")
+        self.commit("two")
+        self.git("tag", "v2")
+
+        self.assertFalse(changed("v1", "v2", self.dir))
+
+    def test_rebuild_for_crate_hub_change(self):
+        self.overwrite(
+            "MODULE.bazel",
+            "crate.from_cargo(\n    name = \"rust_xcross_toolkit_uniffi_bindgen_crates\",\n"
+            "    cargo_toml = \"//tools/uniffi_bindgen:Cargo.toml\",\n)\n",
+        )
+        self.commit("one")
+        self.git("tag", "v1")
+
+        self.overwrite(
+            "MODULE.bazel",
+            "crate.from_cargo(\n    name = \"rust_xcross_toolkit_uniffi_bindgen_crates\",\n"
+            "    cargo_toml = \"//tools/uniffi_bindgen:Cargo.toml\",\n    platform_triples = [],\n)\n",
+        )
         self.commit("two")
         self.git("tag", "v2")
 

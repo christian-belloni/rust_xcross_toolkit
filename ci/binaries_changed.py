@@ -22,22 +22,37 @@ def _git(args, directory):
 
 
 def _module_inputs(directory, revision):
-    """Returns MODULE.bazel without the module version (a release bump)."""
+    """Returns the MODULE.bazel parts that affect the uniffi-bindgen binary.
+
+    Only the Rust toolchain declaration and the bindgen crate hub are kept, so
+    unrelated module changes (and the release version bump) don't trigger a
+    rebuild.
+    """
     result = _git(["show", f"{revision}:MODULE.bazel"], directory)
     if result.returncode != 0:
         return None
 
-    kept = []
-    in_module = False
+    blocks = []
+    current = None
+    depth = 0
     for line in result.stdout.decode().splitlines():
-        if line.startswith("module("):
-            in_module = True
-        elif in_module and line.startswith(")"):
-            in_module = False
-        elif in_module and line.strip().startswith("version ="):
-            continue
-        kept.append(line)
-    return "\n".join(kept)
+        stripped = line.strip()
+        if current is None:
+            if not stripped.startswith(("rust_toolchains.toolchain(", "crate.from_cargo(")):
+                continue
+            current = []
+            depth = 0
+        current.append(line)
+        depth += stripped.count("(") - stripped.count(")")
+        if depth <= 0:
+            text = "\n".join(current)
+            if (
+                "rust_toolchains.toolchain(" in text
+                or "rust_xcross_toolkit_uniffi_bindgen_crates" in text
+            ):
+                blocks.append(text)
+            current = None
+    return "\n".join(blocks)
 
 
 def changed(previous, tag, directory=None):
