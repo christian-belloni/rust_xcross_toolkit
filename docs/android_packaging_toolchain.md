@@ -21,8 +21,8 @@ Provides the Android packaging executables.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="android_packaging_toolchain-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="android_packaging_toolchain-aab_sign"></a>aab_sign |  Jar signer for AAB files.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/android_sign:aab_sign"`  |
-| <a id="android_packaging_toolchain-apksigner"></a>apksigner |  Android APK signer from the SDK.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@androidsdk//:apksigner"`  |
-| <a id="android_packaging_toolchain-zipalign"></a>zipalign |  Android zip aligner from the SDK.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@androidsdk//:zipalign"`  |
+| <a id="android_packaging_toolchain-apksigner"></a>apksigner |  apksigner for APK signing (from the consumer's Android SDK).   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="android_packaging_toolchain-zipalign"></a>zipalign |  zipalign for APK signing (from the consumer's Android SDK).   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 
 
 <a id="declare_android_packaging_toolchain"></a>
