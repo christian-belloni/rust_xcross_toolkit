@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.6 (2026-12-16)
+
+- Store upload macros use typed parameters and validate settings at analysis time
+- The Play package name is derived from the APK/AAB manifest
+
 ## 0.5.5 (2026-12-16)
 
 - Android signing accepts password files (`password_file` / `key_password_file`)
