@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (2026-12-16)
+## 0.5.5 (2026-12-16)
 
 - Android signing accepts password files (`password_file` / `key_password_file`)
 - Binary reuse detection only considers the Rust toolchain and bindgen crate hub in `MODULE.bazel`
