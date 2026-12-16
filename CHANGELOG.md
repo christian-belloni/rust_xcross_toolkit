@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.10 (2026-12-16)
+
+- Notarization resolves symlinked inputs, which notarytool rejects
+
 ## 0.5.9 (2026-12-16)
 
 - The macOS notarization tool reports notarytool and stapler errors
