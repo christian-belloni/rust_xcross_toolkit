@@ -59,20 +59,21 @@ Validates an artifact and produces a hermetic JSON upload plan.
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload")
 
-appstore_upload(<a href="#appstore_upload-name">name</a>, <a href="#appstore_upload-artifact">artifact</a>, <a href="#appstore_upload-credentials">credentials</a>, <a href="#appstore_upload-kwargs">**kwargs</a>)
+appstore_upload(<a href="#appstore_upload-name">name</a>, <a href="#appstore_upload-artifact">artifact</a>, <a href="#appstore_upload-credentials">credentials</a>, <a href="#appstore_upload-bundle_id">bundle_id</a>, <a href="#appstore_upload-kwargs">**kwargs</a>)
 </pre>
 
-Uploads an IPA to the App Store.
+Uploads an IPA or PKG to the App Store.
 
 **PARAMETERS**
 
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="appstore_upload-name"></a>name |  <p align="center"> - </p>   |  none |
-| <a id="appstore_upload-artifact"></a>artifact |  <p align="center"> - </p>   |  none |
-| <a id="appstore_upload-credentials"></a>credentials |  <p align="center"> - </p>   |  none |
-| <a id="appstore_upload-kwargs"></a>kwargs |  <p align="center"> - </p>   |  none |
+| <a id="appstore_upload-name"></a>name |  Target name.   |  none |
+| <a id="appstore_upload-artifact"></a>artifact |  Package to upload.   |  none |
+| <a id="appstore_upload-credentials"></a>credentials |  Store credentials.   |  none |
+| <a id="appstore_upload-bundle_id"></a>bundle_id |  Application bundle id.   |  none |
+| <a id="appstore_upload-kwargs"></a>kwargs |  Allowed common attributes (tags, visibility, ...).   |  none |
 
 
 <a id="microsoft_store_upload"></a>
@@ -82,7 +83,7 @@ Uploads an IPA to the App Store.
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "microsoft_store_upload")
 
-microsoft_store_upload(<a href="#microsoft_store_upload-name">name</a>, <a href="#microsoft_store_upload-artifact">artifact</a>, <a href="#microsoft_store_upload-credentials">credentials</a>, <a href="#microsoft_store_upload-kwargs">**kwargs</a>)
+microsoft_store_upload(<a href="#microsoft_store_upload-name">name</a>, <a href="#microsoft_store_upload-artifact">artifact</a>, <a href="#microsoft_store_upload-credentials">credentials</a>, <a href="#microsoft_store_upload-identity">identity</a>, <a href="#microsoft_store_upload-application_id">application_id</a>, <a href="#microsoft_store_upload-kwargs">**kwargs</a>)
 </pre>
 
 Uploads an MSIX to the Microsoft Store.
@@ -92,10 +93,12 @@ Uploads an MSIX to the Microsoft Store.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="microsoft_store_upload-name"></a>name |  <p align="center"> - </p>   |  none |
-| <a id="microsoft_store_upload-artifact"></a>artifact |  <p align="center"> - </p>   |  none |
-| <a id="microsoft_store_upload-credentials"></a>credentials |  <p align="center"> - </p>   |  none |
-| <a id="microsoft_store_upload-kwargs"></a>kwargs |  <p align="center"> - </p>   |  none |
+| <a id="microsoft_store_upload-name"></a>name |  Target name.   |  none |
+| <a id="microsoft_store_upload-artifact"></a>artifact |  Package to upload.   |  none |
+| <a id="microsoft_store_upload-credentials"></a>credentials |  Store credentials.   |  none |
+| <a id="microsoft_store_upload-identity"></a>identity |  Package identity name.   |  none |
+| <a id="microsoft_store_upload-application_id"></a>application_id |  Microsoft Store application id.   |  none |
+| <a id="microsoft_store_upload-kwargs"></a>kwargs |  Allowed common attributes (tags, visibility, ...).   |  none |
 
 
 <a id="play_upload"></a>
@@ -105,7 +108,7 @@ Uploads an MSIX to the Microsoft Store.
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
 
-play_upload(<a href="#play_upload-name">name</a>, <a href="#play_upload-artifact">artifact</a>, <a href="#play_upload-credentials">credentials</a>, <a href="#play_upload-kwargs">**kwargs</a>)
+play_upload(<a href="#play_upload-name">name</a>, <a href="#play_upload-artifact">artifact</a>, <a href="#play_upload-credentials">credentials</a>, <a href="#play_upload-package_name">package_name</a>, <a href="#play_upload-track">track</a>, <a href="#play_upload-kwargs">**kwargs</a>)
 </pre>
 
 Uploads an APK/AAB to the Play Store.
@@ -115,9 +118,11 @@ Uploads an APK/AAB to the Play Store.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="play_upload-name"></a>name |  <p align="center"> - </p>   |  none |
-| <a id="play_upload-artifact"></a>artifact |  <p align="center"> - </p>   |  none |
-| <a id="play_upload-credentials"></a>credentials |  <p align="center"> - </p>   |  none |
-| <a id="play_upload-kwargs"></a>kwargs |  <p align="center"> - </p>   |  none |
+| <a id="play_upload-name"></a>name |  Target name.   |  none |
+| <a id="play_upload-artifact"></a>artifact |  Package to upload.   |  none |
+| <a id="play_upload-credentials"></a>credentials |  Store credentials.   |  none |
+| <a id="play_upload-package_name"></a>package_name |  Play application id, e.g. com.example.app.   |  none |
+| <a id="play_upload-track"></a>track |  Release track.   |  `"internal"` |
+| <a id="play_upload-kwargs"></a>kwargs |  Allowed common attributes (tags, visibility, ...).   |  none |
 
 
