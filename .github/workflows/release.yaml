@@ -13,6 +13,10 @@ on:
         description: Publish without running the test workflow
         default: false
         type: boolean
+      force_binaries:
+        description: Rebuild the uniffi-bindgen binaries even if unchanged
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,6 +26,33 @@ permissions:
   contents: write
 
 jobs:
+  detect_changes:
+    name: Detect bindgen changes
+    runs-on: ubuntu-latest
+    outputs:
+      previous_tag: ${{ steps.detect.outputs.previous_tag }}
+      rebuild: ${{ steps.detect.outputs.rebuild }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect changes
+        id: detect
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          previous=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || echo "")
+          if [ -n "$previous" ]; then
+            rebuild=$(python3 ci/binaries_changed.py "$previous" "$tag")
+          else
+            rebuild=true
+          fi
+          if [ "${{ inputs.force_binaries }}" = "true" ]; then
+            rebuild=true
+          fi
+          echo "previous_tag=$previous" >> "$GITHUB_OUTPUT"
+          echo "rebuild=$rebuild" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous rebuild=$rebuild"
+
   tests:
     name: Tests
     if: ${{ !inputs.skip_tests }}
@@ -104,9 +135,11 @@ jobs:
   # matrix is still being stabilized.
   binaries:
     name: Binary (${{ matrix.triple }})
-    needs: release
+    needs:
+      - detect_changes
+      - release
     # `needs` is skipped when an ancestor (tests) was skipped, so opt back in.
-    if: ${{ always() && needs.release.result == 'success' }}
+    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.rebuild == 'true' }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -169,14 +202,38 @@ jobs:
 
   attach:
     name: Attach binaries
-    needs: binaries
-    if: ${{ always() && needs.binaries.result != 'skipped' }}
+    needs:
+      - binaries
+      - detect_changes
+    if: ${{ always() && needs.detect_changes.result == 'success' && (needs.binaries.result == 'success' || needs.binaries.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
+        if: ${{ needs.detect_changes.outputs.rebuild == 'true' }}
         with:
           merge-multiple: true
           path: dist
+      - name: Reuse the previous release's binaries
+        if: ${{ needs.detect_changes.outputs.rebuild != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          previous="${{ needs.detect_changes.outputs.previous_tag }}"
+          if [ -z "$previous" ]; then
+            echo "No previous release, nothing to reuse"
+            exit 0
+          fi
+          previous_version="${previous#v}"
+          mkdir -p dist previous
+          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
+            --pattern 'uniffi-bindgen-*.tar.gz' --dir previous || true
+          for file in previous/*.tar.gz; do
+            [ -e "$file" ] || continue
+            name=$(basename "$file")
+            cp "$file" "dist/${name/${previous_version}/${version}}"
+          done
       - name: Attach to release
         if: ${{ hashFiles('dist/*.tar.gz') != '' }}
         uses: softprops/action-gh-release@v2
