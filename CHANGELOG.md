@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.13 (2026-12-16)
+
+- `macos_pkg` accepts `application_signing` to re-sign the payload inside-out (hardened runtime, timestamp, preserved entitlements)
+
 ## 0.5.12 (2026-12-16)
 
 - `macos_pkg` signs the final product archive (not just the component)
