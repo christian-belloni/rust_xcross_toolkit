@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.5.2 (2026-12-16)
+## 0.5.3 (2026-12-16)
 
 - The release pipeline reuses the previous release's `uniffi-bindgen` binaries when the tool's inputs are unchanged
+- Android APK signing tools are supplied by the consumer; the default packaging toolchain stays hermetic for AAB signing
 
 ## 0.5.1 (2026-12-15)
 
