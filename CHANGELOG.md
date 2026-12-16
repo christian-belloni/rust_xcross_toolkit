@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.9 (2026-12-16)
+
+- The macOS notarization tool reports notarytool and stapler errors
+
 ## 0.5.8 (2026-12-16)
 
 - `rules_apple` is a regular dependency rather than a dev dependency
