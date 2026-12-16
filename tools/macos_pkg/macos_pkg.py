@@ -42,6 +42,16 @@ def extract(archive, destination):
     return app
 
 
+def password_from_env(name, environ):
+    """Returns the password from the named variable, failing if it is unset."""
+    if not name:
+        return ""
+    value = environ.get(name)
+    if value is None:
+        raise SystemExit("environment variable {} is not set".format(name))
+    return value
+
+
 def bundle_metadata(app_path):
     """Returns (identifier, version) from an app's Info.plist."""
     with open(os.path.join(app_path, "Contents", "Info.plist"), "rb") as f:
@@ -71,6 +81,13 @@ def import_commands(security, keychain, keychain_password, certificate, certific
             keychain,
         ],
     ]
+
+
+def signing_env(home):
+    """Returns an environment with HOME redirected for keychain operations."""
+    env = dict(os.environ)
+    env["HOME"] = home
+    return env
 
 
 def productsign_argv(productsign, identity, keychain, input_path, output_path):
@@ -126,9 +143,7 @@ def main():
         if args.sign_identity:
             if not args.certificate:
                 raise SystemExit("--certificate is required with --sign-identity")
-            certificate_password = (
-                os.environ.get(args.password_env, "") if args.password_env else ""
-            )
+            certificate_password = password_from_env(args.password_env, os.environ)
             keychain = os.path.join(work, "signing.keychain-db")
             keychain_password = "uniffi-signing"
             security = "/usr/bin/security"
@@ -140,7 +155,8 @@ def main():
                 args.certificate,
                 certificate_password,
             ):
-                subprocess.run(command, check=True)
+                # security writes keychain state under $HOME; keep it in the sandbox.
+                subprocess.run(command, check=True, env=signing_env(work))
 
             signed = os.path.join(work, "component-signed.pkg")
             subprocess.run(
@@ -152,6 +168,7 @@ def main():
                     signed,
                 ),
                 check=True,
+                env=signing_env(work),
             )
             subprocess.run([security, "delete-keychain", keychain], check=False)
 

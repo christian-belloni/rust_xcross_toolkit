@@ -9,6 +9,7 @@ from tools.macos_pkg.macos_pkg import (
     find_app,
     find_tool,
     import_commands,
+    password_from_env,
     productsign_argv,
 )
 
@@ -49,6 +50,12 @@ class BundleMetadataTest(unittest.TestCase):
 
 
 class SigningCommandsTest(unittest.TestCase):
+    def test_password_from_env(self):
+        self.assertEqual(password_from_env("", {}), "")
+        self.assertEqual(password_from_env("PW", {"PW": "secret"}), "secret")
+        with self.assertRaises(SystemExit):
+            password_from_env("MISSING", {})
+
     def test_import_commands(self):
         commands = import_commands(
             "/usr/bin/security",
