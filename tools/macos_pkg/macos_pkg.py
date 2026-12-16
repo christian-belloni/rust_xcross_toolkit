@@ -72,7 +72,7 @@ def import_commands(security, keychain, keychain_password, certificate, certific
             "-k", keychain,
             "-P", certificate_password,
             "-T", "/usr/bin/codesign",
-            "-T", "/usr/bin/productsign",
+            "-T", "/usr/bin/productbuild",
         ],
         [
             security, "set-key-partition-list",
@@ -90,12 +90,14 @@ def signing_env(home):
     return env
 
 
-def productsign_argv(productsign, identity, keychain, input_path, output_path):
-    return [
-        productsign, "--sign", identity,
-        "--keychain", keychain,
-        input_path, output_path,
-    ]
+def productbuild_argv(productbuild, component, output, identity, keychain):
+    """Builds the product archive, signing the final .pkg when an identity is given."""
+    argv = [productbuild, "--package", component]
+    if identity:
+        argv += ["--sign", identity]
+        if keychain:
+            argv += ["--keychain", keychain]
+    return argv + [output]
 
 
 def main():
@@ -158,24 +160,24 @@ def main():
                 # security writes keychain state under $HOME; keep it in the sandbox.
                 subprocess.run(command, check=True, env=signing_env(work))
 
-            signed = os.path.join(work, "component-signed.pkg")
+            # Sign the final product: productbuild re-wraps the component.
             subprocess.run(
-                productsign_argv(
-                    find_tool("productsign"),
+                productbuild_argv(
+                    find_tool("productbuild"),
+                    component,
+                    args.output,
                     args.sign_identity,
                     keychain,
-                    component,
-                    signed,
                 ),
                 check=True,
                 env=signing_env(work),
             )
             subprocess.run([security, "delete-keychain", keychain], check=False)
-
-        subprocess.run(
-            [find_tool("productbuild"), "--package", signed, args.output],
-            check=True,
-        )
+        else:
+            subprocess.run(
+                productbuild_argv(find_tool("productbuild"), component, args.output, "", ""),
+                check=True,
+            )
 
         print("Packaged %s" % app)
 

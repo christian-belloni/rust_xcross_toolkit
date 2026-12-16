@@ -10,7 +10,7 @@ from tools.macos_pkg.macos_pkg import (
     find_tool,
     import_commands,
     password_from_env,
-    productsign_argv,
+    productbuild_argv,
 )
 
 
@@ -74,12 +74,18 @@ class SigningCommandsTest(unittest.TestCase):
         self.assertIn("-T", commands[3])
         self.assertEqual(commands[4][:4], ["/usr/bin/security", "set-key-partition-list", "-S", "apple-tool:,apple:"])
 
-    def test_productsign(self):
+    def test_productbuild(self):
         self.assertEqual(
-            productsign_argv("/usr/bin/productsign", "Developer ID Installer", "k", "in.pkg", "out.pkg"),
+            productbuild_argv("/usr/bin/productbuild", "in.pkg", "out.pkg", "", ""),
+            ["/usr/bin/productbuild", "--package", "in.pkg", "out.pkg"],
+        )
+        self.assertEqual(
+            productbuild_argv("/usr/bin/productbuild", "in.pkg", "out.pkg", "Developer ID Installer", "k"),
             [
-                "/usr/bin/productsign", "--sign", "Developer ID Installer",
-                "--keychain", "k", "in.pkg", "out.pkg",
+                "/usr/bin/productbuild", "--package", "in.pkg",
+                "--sign", "Developer ID Installer",
+                "--keychain", "k",
+                "out.pkg",
             ],
         )
 
