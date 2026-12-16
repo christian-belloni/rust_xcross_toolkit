@@ -59,10 +59,15 @@ def main():
     notarytool = args.notarytool or find_tool("notarytool")
     result = subprocess.run(
         notarytool_argv(notarytool, args.input, args.key, args.key_id, args.issuer),
-        check=True,
         capture_output=True,
         text=True,
     )
+    if result.returncode != 0:
+        raise SystemExit(
+            "notarytool exited with {}\n{}\n{}".format(
+                result.returncode, result.stdout, result.stderr
+            )
+        )
     status, submission = notarization_result(result.stdout)
     if status != "Accepted":
         raise SystemExit("notarization {} finished with {}".format(submission, status))
@@ -70,8 +75,18 @@ def main():
     shutil.copyfile(args.input, args.output)
     if args.staple:
         stapler = args.stapler or find_tool("stapler")
-        subprocess.run(stapler_argv(stapler, "staple", args.output), check=True)
-        subprocess.run(stapler_argv(stapler, "validate", args.output), check=True)
+        for action in ["staple", "validate"]:
+            result = subprocess.run(
+                stapler_argv(stapler, action, args.output),
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                raise SystemExit(
+                    "stapler {} exited with {}\n{}\n{}".format(
+                        action, result.returncode, result.stdout, result.stderr
+                    )
+                )
 
 
 if __name__ == "__main__":
