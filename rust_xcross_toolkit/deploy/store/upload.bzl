@@ -14,6 +14,35 @@ _ACCEPTED_KINDS = {
     "windows": ["msix", "msixbundle"],
 }
 
+_ALLOWED_UPLOAD_KWARGS = [
+    "features",
+    "tags",
+    "target_compatible_with",
+    "testonly",
+    "visibility",
+]
+
+_STORE_SETTINGS = {
+    "appstore": {"optional": [], "required": ["bundle_id"]},
+    "play": {"optional": ["track"], "required": ["package_name"]},
+    "windows": {"optional": [], "required": ["application_id", "identity"]},
+}
+
+def _validate_upload_kwargs(kwargs):
+    for key in kwargs:
+        if key not in _ALLOWED_UPLOAD_KWARGS:
+            fail("unknown attribute '{}'; allowed: {}".format(key, _ALLOWED_UPLOAD_KWARGS))
+
+def _validate_settings(store, settings):
+    spec = _STORE_SETTINGS[store]
+    allowed = spec["required"] + spec["optional"]
+    for key in settings:
+        if key not in allowed:
+            fail("{} does not accept the '{}' setting; allowed: {}".format(store, key, allowed))
+    for key in spec["required"]:
+        if key not in settings:
+            fail("{} requires the '{}' setting".format(store, key))
+
 def _store_credentials_impl(ctx):
     files = {}
     for target, role in ctx.attr.files.items():
@@ -50,6 +79,8 @@ store_credentials = rule(
 def _store_upload_impl(ctx):
     package = ctx.attr.artifact[AppPackageInfo]
     credentials = ctx.attr.credentials[StoreCredentialsInfo]
+
+    _validate_settings(ctx.attr.store, ctx.attr.settings)
 
     if credentials.store != ctx.attr.store:
         fail("store_upload '%s': credentials are for %s, not %s" % (
@@ -124,12 +155,15 @@ store_upload = rule(
 
 def play_upload(name, artifact, credentials, **kwargs):
     """Uploads an APK/AAB to the Play Store."""
+    _validate_upload_kwargs(kwargs)
     store_upload(name = name, artifact = artifact, credentials = credentials, store = "play", **kwargs)
 
 def appstore_upload(name, artifact, credentials, **kwargs):
     """Uploads an IPA to the App Store."""
+    _validate_upload_kwargs(kwargs)
     store_upload(name = name, artifact = artifact, credentials = credentials, store = "appstore", **kwargs)
 
 def microsoft_store_upload(name, artifact, credentials, **kwargs):
     """Uploads an MSIX to the Microsoft Store."""
+    _validate_upload_kwargs(kwargs)
     store_upload(name = name, artifact = artifact, credentials = credentials, store = "windows", **kwargs)
