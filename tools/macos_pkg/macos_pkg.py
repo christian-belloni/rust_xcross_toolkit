@@ -104,25 +104,31 @@ def bundle_metadata(app_path):
     return identifier, version
 
 
-def import_commands(security, keychain, keychain_password, certificate, certificate_password):
-    """Returns the commands that import a certificate into a temporary keychain."""
+def keychain_setup_commands(security, keychain, keychain_password):
+    """Returns the commands that create and unlock the temporary keychain."""
     return [
         [security, "create-keychain", "-p", keychain_password, keychain],
         [security, "set-keychain-settings", "-lut", "21600", keychain],
         [security, "unlock-keychain", "-p", keychain_password, keychain],
-        [
-            security, "import", certificate,
-            "-k", keychain,
-            "-P", certificate_password,
-            "-T", "/usr/bin/codesign",
-            "-T", "/usr/bin/productbuild",
-        ],
-        [
-            security, "set-key-partition-list",
-            "-S", "apple-tool:,apple:",
-            "-k", keychain_password,
-            keychain,
-        ],
+    ]
+
+
+def import_command(security, keychain, certificate, certificate_password):
+    return [
+        security, "import", certificate,
+        "-k", keychain,
+        "-P", certificate_password,
+        "-T", "/usr/bin/codesign",
+        "-T", "/usr/bin/productbuild",
+    ]
+
+
+def keychain_partition_command(security, keychain, keychain_password):
+    return [
+        security, "set-key-partition-list",
+        "-S", "apple-tool:,apple:",
+        "-k", keychain_password,
+        keychain,
     ]
 
 
@@ -238,6 +244,9 @@ def main():
 
         if installer_signing or app_signing:
             keychain = os.path.join(work, "signing.keychain-db")
+            for command in keychain_setup_commands(security, keychain, "uniffi-signing"):
+                subprocess.run(command, check=True, env=signing_env(work))
+
             imported = []
             for certificate, password_env in [
                 (args.certificate if installer_signing else "", args.password_env),
@@ -247,16 +256,24 @@ def main():
                     raise SystemExit("--certificate is required with a signing identity")
                 if certificate in imported:
                     continue
-                for command in import_commands(
-                    security,
-                    keychain,
-                    "uniffi-signing",
-                    certificate,
-                    password_from_env(password_env, os.environ),
-                ):
-                    # security writes keychain state under $HOME; keep it in the sandbox.
-                    subprocess.run(command, check=True, env=signing_env(work))
+                # security writes keychain state under $HOME; keep it in the sandbox.
+                subprocess.run(
+                    import_command(
+                        security,
+                        keychain,
+                        certificate,
+                        password_from_env(password_env, os.environ),
+                    ),
+                    check=True,
+                    env=signing_env(work),
+                )
                 imported.append(certificate)
+
+            subprocess.run(
+                keychain_partition_command(security, keychain, "uniffi-signing"),
+                check=True,
+                env=signing_env(work),
+            )
 
         if app_signing:
             codesign = find_tool("codesign")

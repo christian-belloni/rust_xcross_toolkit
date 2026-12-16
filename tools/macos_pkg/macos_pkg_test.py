@@ -8,8 +8,10 @@ from tools.macos_pkg.macos_pkg import (
     bundle_metadata,
     find_app,
     find_tool,
-    import_commands,
+    import_command,
     is_macho,
+    keychain_partition_command,
+    keychain_setup_commands,
     notarization_problems,
     password_from_env,
     productbuild_argv,
@@ -61,23 +63,28 @@ class SigningCommandsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             password_from_env("MISSING", {})
 
-    def test_import_commands(self):
-        commands = import_commands(
-            "/usr/bin/security",
-            "signing.keychain-db",
-            "keychain-password",
-            "cert.pfx",
-            "cert-password",
-        )
+    def test_keychain_commands(self):
+        setup = keychain_setup_commands("/usr/bin/security", "k.keychain-db", "kp")
         self.assertEqual(
-            commands[0],
-            ["/usr/bin/security", "create-keychain", "-p", "keychain-password", "signing.keychain-db"],
+            setup[0],
+            ["/usr/bin/security", "create-keychain", "-p", "kp", "k.keychain-db"],
         )
-        self.assertEqual(commands[3][:2], ["/usr/bin/security", "import"])
-        self.assertIn("cert.pfx", commands[3])
-        self.assertIn("cert-password", commands[3])
-        self.assertIn("-T", commands[3])
-        self.assertEqual(commands[4][:4], ["/usr/bin/security", "set-key-partition-list", "-S", "apple-tool:,apple:"])
+        self.assertEqual(setup[2][:3], ["/usr/bin/security", "unlock-keychain", "-p"])
+
+        command = import_command("/usr/bin/security", "k.keychain-db", "cert.pfx", "cert-password")
+        self.assertEqual(command[:2], ["/usr/bin/security", "import"])
+        self.assertIn("cert.pfx", command)
+        self.assertIn("cert-password", command)
+        self.assertIn("-T", command)
+
+        self.assertEqual(
+            keychain_partition_command("/usr/bin/security", "k.keychain-db", "kp"),
+            [
+                "/usr/bin/security", "set-key-partition-list",
+                "-S", "apple-tool:,apple:",
+                "-k", "kp", "k.keychain-db",
+            ],
+        )
 
     def test_productbuild(self):
         self.assertEqual(
