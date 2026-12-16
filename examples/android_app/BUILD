@@ -83,6 +83,20 @@ android_signing_config(
     keystore = "signing/test.keystore",
 )
 
+# Long aliases used to fail in the JDK JarSigner ("Name too long").
+android_signing_config(
+    name = "android_signing_long_alias",
+    key_alias = "my-very-long-upload-alias",
+    keystore = "signing/test.keystore",
+)
+
+sign_android(
+    name = "hello_aab_signed_long_alias",
+    package = ":hello_aab_package",
+    signing = ":android_signing_long_alias",
+    tags = ["manual"],
+)
+
 sign_android(
     name = "hello_apk_signed",
     package = ":hello_apk_package",
@@ -157,11 +171,13 @@ py_test(
         "$(rootpath :hello_aab_deploy_script)",
         "$(rootpath :hello_apk_signed)",
         "$(rootpath :hello_aab_signed)",
+        "$(rootpath :hello_aab_signed_long_alias)",
     ],
     data = [
         ":hello_aab_deploy_script",
         ":hello_aab_package",
         ":hello_aab_signed",
+        ":hello_aab_signed_long_alias",
         ":hello_apk_package",
         ":hello_apk_signed",
     ],

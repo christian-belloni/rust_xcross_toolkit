@@ -28,8 +28,12 @@ with zipfile.ZipFile(signed_apk) as apk:
         for name in apk.namelist()
     ), apk.namelist()
 
-# The AAB is jar-signed.
-with zipfile.ZipFile(sys.argv[5]) as aab:
-    assert any(name.startswith("META-INF/") and name.endswith(".SF") for name in aab.namelist()), aab.namelist()
+# The AAB is jar-signed (both the short and long key aliases).
+for signed in sys.argv[5:]:
+    with zipfile.ZipFile(signed) as aab:
+        assert any(
+            name.startswith("META-INF/") and name.endswith(".SF")
+            for name in aab.namelist()
+        ), aab.namelist()
 
 print("Android package contents OK")

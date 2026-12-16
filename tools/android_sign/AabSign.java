@@ -88,12 +88,26 @@ public final class AabSign {
 
         JarSigner signer = new JarSigner.Builder(key, certPath)
                 .digestAlgorithm("SHA-256")
-                .signerName(alias)
+                // The JDK derives the .SF/.RSA entry names from this, and
+                // rejects names longer than 8 characters.
+                .signerName(signerName(alias))
                 .build();
 
         try (ZipFile zip = new ZipFile(input); OutputStream out = new FileOutputStream(output)) {
             signer.sign(zip, out);
         }
+    }
+
+    /** Derives the 8-character signature block base name from an alias. */
+    static String signerName(String alias) {
+        StringBuilder name = new StringBuilder();
+        for (int i = 0; i < alias.length() && name.length() < 8; i++) {
+            char c = alias.charAt(i);
+            if (Character.isLetterOrDigit(c)) {
+                name.append(Character.toUpperCase(c));
+            }
+        }
+        return name.length() == 0 ? "SIGNER" : name.toString();
     }
 
     private AabSign() {}

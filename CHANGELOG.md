@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.4 (2026-12-16)
+
+- AAB signing works with key aliases longer than 8 characters
+- Binary reuse detection ignores the module version bump
+
 ## 0.5.3 (2026-12-16)
 
 - The release pipeline reuses the previous release's `uniffi-bindgen` binaries when the tool's inputs are unchanged
