@@ -88,8 +88,8 @@ umbrella modulemap.
 
 ## Packaging
 
-The `deploy/` rules package applications for distribution. Windows MSIX is
-implemented:
+The `deploy/` rules package applications for distribution on Windows, Android,
+iOS and macOS:
 
 ```starlark
 load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
@@ -107,22 +107,25 @@ msix_bundle(
 )
 ```
 
-Related rules:
+Rules by platform:
 
-- `signing_config` + `sign_msix` - sign packages (certificate from an
-  environment-driven repository rule; never committed).
-- `msixbundle` - group architecture-specific packages into one `.msixbundle`.
-- `appinstaller` - generate an `.appinstaller` file for sideloading/updates.
-- `android_package` / `android_bundle` - expose `android_binary` APKs and
-  `android_application` AABs as `AppPackageInfo` (feature modules are not
-  supported yet).
-- `android_signing_config` + `sign_android` - sign APKs with `apksigner` and
-  AABs with the JDK JarSigner.
+- **Windows**: `msix_bundle`, `msixbundle`, `appinstaller`, and `signing_config`
+  + `sign_msix` (hermetic jsign signer; optional `signtool_signer`).
+- **Android**: `android_package` (APK), `android_bundle` (AAB), and
+  `android_signing_config` + `sign_android` (feature modules are not supported
+  yet).
+- **Apple**: `ios_package`, `macos_pkg`, `macos_dmg`, and `notary_credentials` +
+  `notarize`.
+- **Store uploads**: `store_upload` (with `play_upload`, `appstore_upload` and
+  `microsoft_store_upload`) produces a hermetic upload plan; the `store_upload`
+  tool publishes it.
+
+Every packaging rule returns `AppPackageInfo`, so downstream rules can consume
+`artifact` and `metadata` uniformly.
 
 Credential acquisition (certificates, keystores, store API keys) is documented
-in [docs/credentials.md](docs/credentials.md).
-
-See [deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md) for the full API.
+in [docs/credentials.md](docs/credentials.md). The Windows packaging guide is
+[deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md).
 
 ## How it works
 
