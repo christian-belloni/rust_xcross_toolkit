@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.12 (2026-12-16)
+
+- `macos_pkg` signs the final product archive (not just the component)
+- `macos_pkg` can verify bundle signatures (`verify = "signature" | "notarization"`)
+- `macos_pkg` fails fast on a missing signing password and keeps keychain state in the sandbox
+
 ## 0.5.11 (2026-12-16)
 
 - Notarization supports individual API keys (the issuer id is optional)
