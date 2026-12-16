@@ -220,36 +220,6 @@ def main():
         os.makedirs(payload)
         app = extract(args.archive, payload)
 
-        if args.verify != "none":
-            app_path = os.path.join(payload, app)
-            codesign = find_tool("codesign")
-            problems = []
-
-            result = subprocess.run(
-                [codesign, "--verify", "--deep", "--strict", app_path],
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                problems.append("codesign verification failed:\n" + result.stderr)
-
-            if args.verify == "notarization":
-                for root, _, names in os.walk(app_path):
-                    for name in names:
-                        path = os.path.join(root, name)
-                        if not is_macho(path):
-                            continue
-                        details = subprocess.run(
-                            [codesign, "-dv", "--verbose=4", path],
-                            capture_output=True,
-                            text=True,
-                        )
-                        for problem in notarization_problems(signature_details(details.stderr)):
-                            problems.append("{}: {}".format(path, problem))
-
-            if problems:
-                raise SystemExit("\n".join(problems))
-
         identifier = args.identifier
         version = args.version
         if not identifier or not version:
@@ -260,19 +230,6 @@ def main():
             raise SystemExit("cannot determine the bundle identifier; pass --identifier")
         if not version:
             raise SystemExit("cannot determine the version; pass --version")
-
-        component = os.path.join(work, "component.pkg")
-        subprocess.run(
-            [
-                find_tool("pkgbuild"),
-                "--root", payload,
-                "--identifier", identifier,
-                "--version", version,
-                "--install-location", args.install_location,
-                component,
-            ],
-            check=True,
-        )
 
         installer_signing = bool(args.sign_identity)
         app_signing = bool(args.app_sign_identity)
@@ -314,6 +271,49 @@ def main():
                     check=True,
                     env=signing_env(work),
                 )
+
+        if args.verify != "none":
+            app_path = os.path.join(payload, app)
+            codesign = find_tool("codesign")
+            problems = []
+
+            result = subprocess.run(
+                [codesign, "--verify", "--deep", "--strict", app_path],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                problems.append("codesign verification failed:\n" + result.stderr)
+
+            if args.verify == "notarization":
+                for root, _, names in os.walk(app_path):
+                    for name in names:
+                        path = os.path.join(root, name)
+                        if not is_macho(path):
+                            continue
+                        details = subprocess.run(
+                            [codesign, "-dv", "--verbose=4", path],
+                            capture_output=True,
+                            text=True,
+                        )
+                        for problem in notarization_problems(signature_details(details.stderr)):
+                            problems.append("{}: {}".format(path, problem))
+
+            if problems:
+                raise SystemExit("\n".join(problems))
+
+        component = os.path.join(work, "component.pkg")
+        subprocess.run(
+            [
+                find_tool("pkgbuild"),
+                "--root", payload,
+                "--identifier", identifier,
+                "--version", version,
+                "--install-location", args.install_location,
+                component,
+            ],
+            check=True,
+        )
 
         # Sign the final product: productbuild re-wraps the component.
         subprocess.run(
