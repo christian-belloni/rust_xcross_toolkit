@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 (2026-12-16)
+
+- Android signing accepts password files (`password_file` / `key_password_file`)
+- Binary reuse detection only considers the Rust toolchain and bindgen crate hub in `MODULE.bazel`
+
 ## 0.5.4 (2026-12-16)
 
 - AAB signing works with key aliases longer than 8 characters
