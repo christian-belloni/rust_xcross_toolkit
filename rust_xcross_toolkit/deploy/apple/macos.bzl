@@ -36,6 +36,16 @@ def _macos_pkg_impl(ctx):
         inputs.append(signing.certificate)
         execution_requirements = {"no-cache": "1", "no-remote": "1"}
 
+    if ctx.attr.application_signing:
+        app_signing = ctx.attr.application_signing[SigningInfo]
+        if not app_signing.identity:
+            fail("macos_pkg '%s': application signing identity is required" % ctx.label.name)
+        args.add("--app-sign-identity", app_signing.identity)
+        args.add("--app-certificate", app_signing.certificate)
+        args.add("--app-password-env", app_signing.password_env)
+        inputs.append(app_signing.certificate)
+        execution_requirements = {"no-cache": "1", "no-remote": "1"}
+
     ctx.actions.run(
         inputs = inputs,
         executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].pkg_pack,
@@ -67,6 +77,10 @@ macos_pkg = rule(
             doc = "macos_application target.",
             mandatory = True,
             providers = [AppleBundleInfo],
+        ),
+        "application_signing": attr.label(
+            doc = "Optional Developer ID Application credentials to re-sign the payload.",
+            providers = [SigningInfo],
         ),
         "identifier": attr.string(
             doc = "Installer package identifier; defaults to the app's bundle id.",

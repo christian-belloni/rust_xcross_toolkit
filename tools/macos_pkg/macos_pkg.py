@@ -143,6 +143,58 @@ def productbuild_argv(productbuild, component, output, identity, keychain):
     return argv + [output]
 
 
+def sign_order(app_path):
+    """Returns paths to sign inside-out: Mach-O files, nested bundles, then the app."""
+    files = []
+    bundles = []
+    for root, directories, names in os.walk(app_path):
+        for directory in directories:
+            if directory.endswith((".app", ".appex", ".bundle", ".framework", ".xpc")):
+                bundles.append(os.path.join(root, directory))
+        for name in names:
+            path = os.path.join(root, name)
+            if is_macho(path):
+                files.append(path)
+
+    def depth(path):
+        return path.count(os.sep)
+
+    return (
+        sorted(files, key=depth, reverse=True)
+        + sorted(bundles, key=depth, reverse=True)
+        + [app_path]
+    )
+
+
+def resign_argv(codesign, identity, keychain, path, entitlements):
+    argv = [
+        codesign, "--force",
+        "--options", "runtime",
+        "--timestamp",
+        "--sign", identity,
+    ]
+    if keychain:
+        argv += ["--keychain", keychain]
+    if entitlements:
+        argv += ["--entitlements", entitlements]
+    return argv + [path]
+
+
+def extract_entitlements(codesign, path, output):
+    """Writes the item's existing entitlements and returns the file (or "")."""
+    result = subprocess.run(
+        [codesign, "-d", "--entitlements", ":-", path],
+        capture_output=True,
+        text=True,
+    )
+    content = result.stdout.strip()
+    if not content:
+        return ""
+    with open(output, "w") as f:
+        f.write(content)
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", required=True)
@@ -153,6 +205,9 @@ def main():
     parser.add_argument("--sign-identity", default="")
     parser.add_argument("--certificate", default="")
     parser.add_argument("--password-env", default="")
+    parser.add_argument("--app-sign-identity", default="")
+    parser.add_argument("--app-certificate", default="")
+    parser.add_argument("--app-password-env", default="")
     parser.add_argument(
         "--verify",
         default="signature",
@@ -219,43 +274,62 @@ def main():
             check=True,
         )
 
-        signed = component
-        if args.sign_identity:
-            if not args.certificate:
-                raise SystemExit("--certificate is required with --sign-identity")
-            certificate_password = password_from_env(args.password_env, os.environ)
+        installer_signing = bool(args.sign_identity)
+        app_signing = bool(args.app_sign_identity)
+        keychain = ""
+        security = "/usr/bin/security"
+
+        if installer_signing or app_signing:
             keychain = os.path.join(work, "signing.keychain-db")
-            keychain_password = "uniffi-signing"
-            security = "/usr/bin/security"
-
-            for command in import_commands(
-                security,
-                keychain,
-                keychain_password,
-                args.certificate,
-                certificate_password,
-            ):
-                # security writes keychain state under $HOME; keep it in the sandbox.
-                subprocess.run(command, check=True, env=signing_env(work))
-
-            # Sign the final product: productbuild re-wraps the component.
-            subprocess.run(
-                productbuild_argv(
-                    find_tool("productbuild"),
-                    component,
-                    args.output,
-                    args.sign_identity,
+            imported = []
+            for certificate, password_env in [
+                (args.certificate if installer_signing else "", args.password_env),
+                (args.app_certificate if app_signing else "", args.app_password_env),
+            ]:
+                if not certificate:
+                    raise SystemExit("--certificate is required with a signing identity")
+                if certificate in imported:
+                    continue
+                for command in import_commands(
+                    security,
                     keychain,
-                ),
-                check=True,
-                env=signing_env(work),
-            )
+                    "uniffi-signing",
+                    certificate,
+                    password_from_env(password_env, os.environ),
+                ):
+                    # security writes keychain state under $HOME; keep it in the sandbox.
+                    subprocess.run(command, check=True, env=signing_env(work))
+                imported.append(certificate)
+
+        if app_signing:
+            codesign = find_tool("codesign")
+            for index, path in enumerate(sign_order(os.path.join(payload, app))):
+                entitlements = extract_entitlements(
+                    codesign,
+                    path,
+                    os.path.join(work, "entitlements-{}.plist".format(index)),
+                )
+                subprocess.run(
+                    resign_argv(codesign, args.app_sign_identity, keychain, path, entitlements),
+                    check=True,
+                    env=signing_env(work),
+                )
+
+        # Sign the final product: productbuild re-wraps the component.
+        subprocess.run(
+            productbuild_argv(
+                find_tool("productbuild"),
+                component,
+                args.output,
+                args.sign_identity,
+                keychain,
+            ),
+            check=True,
+            env=signing_env(work) if keychain else None,
+        )
+
+        if keychain:
             subprocess.run([security, "delete-keychain", keychain], check=False)
-        else:
-            subprocess.run(
-                productbuild_argv(find_tool("productbuild"), component, args.output, "", ""),
-                check=True,
-            )
 
         print("Packaged %s" % app)
 

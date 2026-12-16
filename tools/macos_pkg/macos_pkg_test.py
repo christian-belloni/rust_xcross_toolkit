@@ -13,6 +13,8 @@ from tools.macos_pkg.macos_pkg import (
     notarization_problems,
     password_from_env,
     productbuild_argv,
+    resign_argv,
+    sign_order,
     signature_details,
 )
 
@@ -118,6 +120,44 @@ class SignatureDetailsTest(unittest.TestCase):
             with open(path, "wb") as f:
                 f.write(b"#!/bin/sh\n")
             self.assertFalse(is_macho(path))
+
+
+class ResignTest(unittest.TestCase):
+    def test_resign_argv(self):
+        self.assertEqual(
+            resign_argv("/usr/bin/codesign", "Developer ID Application", "k", "App.app", ""),
+            [
+                "/usr/bin/codesign", "--force",
+                "--options", "runtime",
+                "--timestamp",
+                "--sign", "Developer ID Application",
+                "--keychain", "k",
+                "App.app",
+            ],
+        )
+        self.assertIn(
+            "--entitlements",
+            resign_argv("/usr/bin/codesign", "id", "", "App.app", "e.plist"),
+        )
+
+    def test_sign_order_is_inside_out(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = os.path.join(directory, "App.app")
+            framework = os.path.join(app, "Contents", "Frameworks", "F.framework")
+            extension = os.path.join(app, "Contents", "PlugIns", "Ext.appex")
+            for path in [
+                os.path.join(framework, "F"),
+                os.path.join(extension, "Ext"),
+                os.path.join(app, "Contents", "MacOS", "App"),
+            ]:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(b"\xcf\xfa\xed\xfe")
+
+            order = sign_order(app)
+            self.assertEqual(order[-1], app)
+            self.assertLess(order.index(os.path.join(framework, "F")), order.index(framework))
+            self.assertLess(order.index(extension), order.index(app))
 
 
 if __name__ == "__main__":
