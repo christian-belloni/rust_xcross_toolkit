@@ -1,39 +1,7 @@
-"""MSIX signing configuration and rules."""
+"""MSIX signing rules."""
 
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "SigningInfo")
 load(":toolchain.bzl", "MSIX_TOOLCHAIN_TYPE")
-
-def _signing_config_impl(ctx):
-    return [SigningInfo(
-        certificate = ctx.file.certificate,
-        extra = {},
-        identity = ctx.attr.identity,
-        password_env = ctx.attr.password_env,
-        platform = "windows",
-        timestamp_url = ctx.attr.timestamp_url,
-    )]
-
-signing_config = rule(
-    implementation = _signing_config_impl,
-    attrs = {
-        "certificate": attr.label(
-            allow_single_file = True,
-            doc = "PKCS#12 certificate used to sign the package.",
-            mandatory = True,
-        ),
-        "identity": attr.string(
-            doc = "Certificate subject/identity for tooling that needs it.",
-        ),
-        "password_env": attr.string(
-            default = "MSIX_CERT_PASSWORD",
-            doc = "Environment variable holding the certificate password. Pass it to the action with --action_env.",
-        ),
-        "timestamp_url": attr.string(
-            doc = "RFC3161 timestamp server. No default; leave empty to skip timestamping.",
-        ),
-    },
-    doc = "Declares MSIX signing credentials.",
-)
 
 def _sign_msix_impl(ctx):
     package = ctx.attr.package[AppPackageInfo]

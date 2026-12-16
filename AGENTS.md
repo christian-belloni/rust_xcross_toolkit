@@ -108,9 +108,9 @@ Platform notes:
 ## Signing and secrets
 
 - Certificates/keystores are injected by module extensions from environment
-  variables (`signing` reads `$MSIX_CERTIFICATE_PATH`), never committed.
+  variables (`signing` reads `$SIGNING_CERTIFICATE_PATH`), never committed.
 - Passwords are read from environment variables named by `password_env` (for
-  example `--action_env=MSIX_CERT_PASSWORD`). They never appear in argv or
+  example `--action_env=SIGNING_CERT_PASSWORD`). They never appear in argv or
   files.
 - Signing and uploading actions are `no-cache`/`no-remote`.
 

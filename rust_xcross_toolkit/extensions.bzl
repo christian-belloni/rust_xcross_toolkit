@@ -73,7 +73,7 @@ _certificate_tag = tag_class(
             doc = "Repository name to generate.",
         ),
     },
-    doc = "Exposes a signing certificate from $MSIX_CERTIFICATE_PATH.",
+    doc = "Exposes a signing certificate from $SIGNING_CERTIFICATE_PATH.",
 )
 
 def _signing_extension_impl(mctx):

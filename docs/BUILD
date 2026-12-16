@@ -88,6 +88,12 @@ bzl_library(
 )
 
 bzl_library(
+    name = "deploy_signing_config",
+    srcs = ["//rust_xcross_toolkit/deploy:signing.bzl"],
+    deps = [":deploy_providers"],
+)
+
+bzl_library(
     name = "deploy_msix_toolchain",
     srcs = ["//rust_xcross_toolkit/deploy/windows:toolchain.bzl"],
 )
@@ -243,6 +249,13 @@ stardoc(
     out = "deploy_providers.md",
     input = "//rust_xcross_toolkit/deploy:providers.bzl",
     deps = [":deploy_providers"],
+)
+
+stardoc(
+    name = "deploy_signing_config_doc",
+    out = "deploy_signing_config.md",
+    input = "//rust_xcross_toolkit/deploy:signing.bzl",
+    deps = [":deploy_signing_config"],
 )
 
 stardoc(

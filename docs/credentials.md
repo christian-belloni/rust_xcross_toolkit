@@ -6,7 +6,7 @@ consume it, and how to obtain the credential.
 
 | Credential | Provider | Consumed by | Secret source |
 | :-- | :-- | :-- | :-- |
-| MSIX / macOS installer certificate | `SigningInfo` (`signing_config`) | `sign_msix`, `macos_pkg` | file from `$MSIX_CERTIFICATE_PATH` |
+| MSIX / macOS installer certificate | `SigningInfo` (`signing_config`) | `sign_msix`, `macos_pkg` | file from `$SIGNING_CERTIFICATE_PATH` |
 | Certificate password | `SigningInfo.password_env` | `sign_msix`, `macos_pkg` | `--action_env` |
 | Android keystore | `SigningInfo` (`android_signing_config`) | `sign_android` | file label |
 | Android passwords | `SigningInfo.password_env` / `key_password_env` | `sign_android` | `--action_env` |
@@ -62,22 +62,25 @@ signing = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bz
 signing.certificate(name = "signing_certificate")
 use_repo(signing, "signing_certificate")
 
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:signing.bzl", "signing_config", "sign_msix")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix")
 
 signing_config(
     name = "signing",
     certificate = "@signing_certificate//:certificate.pfx",
-    password_env = "MSIX_CERT_PASSWORD",
+    password_env = "SIGNING_CERT_PASSWORD",
     timestamp_url = "http://timestamp.digicert.com",  # optional
 )
 
 sign_msix(name = "app_signed", package = ":app_msix", signing = ":signing")
 ```
 ```sh
-export MSIX_CERTIFICATE_PATH=/secure/cert.pfx
-export MSIX_CERT_PASSWORD=change-me
-bazel build //:app_signed --action_env=MSIX_CERT_PASSWORD
+export SIGNING_CERTIFICATE_PATH=/secure/cert.pfx
+export SIGNING_CERT_PASSWORD=change-me
+bazel build //:app_signed --action_env=SIGNING_CERT_PASSWORD
 ```
+
+> The legacy variable name `MSIX_CERTIFICATE_PATH` is still honored.
 
 > The `signing` extension is generic: despite the variable name, it can expose
 > any certificate file (for example an Android keystore).
@@ -210,17 +213,17 @@ microsoft_store_upload(
 
 ```yaml
 env:
-  MSIX_CERTIFICATE_PATH: ${{ runner.temp }}/cert.pfx
+  SIGNING_CERTIFICATE_PATH: ${{ runner.temp }}/cert.pfx
 steps:
-  - run: printf '%s' "$MSIX_CERT_BASE64" | base64 --decode > "$MSIX_CERTIFICATE_PATH"
+  - run: printf '%s' "$SIGNING_CERT_BASE64" | base64 --decode > "$SIGNING_CERTIFICATE_PATH"
     env:
-      MSIX_CERT_BASE64: ${{ secrets.MSIX_CERT_BASE64 }}
-  - run: bazel build //:installer --action_env=MSIX_CERT_PASSWORD
+      SIGNING_CERT_BASE64: ${{ secrets.SIGNING_CERT_BASE64 }}
+  - run: bazel build //:installer --action_env=SIGNING_CERT_PASSWORD
     env:
-      MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+      SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
 ```
 
-Repo rules read the client environment, so `MSIX_CERTIFICATE_PATH` must be
+Repo rules read the client environment, so `SIGNING_CERTIFICATE_PATH` must be
 exported (or passed with `--repo_env`).
 
 ## Test credentials committed in this repo

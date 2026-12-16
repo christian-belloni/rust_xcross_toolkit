@@ -1,9 +1,10 @@
 """Repository rule for injecting a signing certificate from the environment."""
 
-_ENV = "MSIX_CERTIFICATE_PATH"
+_ENV = "SIGNING_CERTIFICATE_PATH"
+_LEGACY_ENV = "MSIX_CERTIFICATE_PATH"
 
 def _certificate_repository_impl(rctx):
-    path = rctx.getenv(_ENV)
+    path = rctx.getenv(_ENV) or rctx.getenv(_LEGACY_ENV)
     if not path:
         fail("Set %s to the path of the signing certificate." % _ENV)
 
@@ -23,6 +24,9 @@ certificate_repository = repository_rule(
             doc = "Name of the certificate file in the generated repository.",
         ),
     },
-    environ = [_ENV],
-    doc = "Exposes the signing certificate from $" + _ENV + " without committing it.",
+    environ = [
+        _ENV,
+        _LEGACY_ENV,
+    ],
+    doc = "Exposes the signing certificate from $" + _ENV + " (or the legacy $" + _LEGACY_ENV + ") without committing it.",
 )
