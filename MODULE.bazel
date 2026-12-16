@@ -211,7 +211,7 @@ register_toolchains("//toolchains:default_uniffi")
 
 register_toolchains("//rust_xcross_toolkit/deploy/windows:default_msix")
 
-register_toolchains("//rust_xcross_toolkit/deploy/android:default_android_packaging")
+register_toolchains("//rust_xcross_toolkit/deploy/android:sdk_android_packaging")
 
 register_toolchains("//rust_xcross_toolkit/deploy/apple:default_macos_packaging")
 

@@ -54,6 +54,8 @@ def _sign_android_impl(ctx):
     key_alias = signing.extra.get("key_alias")
 
     if kind == "apk":
+        if not toolchain.apksigner or not toolchain.zipalign:
+            fail("Signing an APK requires apksigner and zipalign in the android packaging toolchain")
         aligned = ctx.actions.declare_file(ctx.label.name + ".aligned.apk")
         out = ctx.actions.declare_file(ctx.label.name + ".apk")
 
