@@ -26,20 +26,23 @@ def resolved(path):
     return os.path.realpath(path)
 
 
-def notarytool_argv(tool, path, key, key_id, issuer):
+def _auth_args(key, key_id, issuer):
     argv = [
-        tool, "submit", path,
         "--key", key,
         "--key-id", key_id,
     ]
     # Individual API keys have no issuer id.
     if issuer:
         argv += ["--issuer", issuer]
-    return argv + ["--output-format", "json"]
+    return argv
 
 
-def notarytool_info_argv(tool, submission):
-    return [tool, "info", submission, "--output-format", "json"]
+def notarytool_argv(tool, path, key, key_id, issuer):
+    return [tool, "submit", path] + _auth_args(key, key_id, issuer) + ["--output-format", "json"]
+
+
+def notarytool_info_argv(tool, submission, key, key_id, issuer):
+    return [tool, "info", submission] + _auth_args(key, key_id, issuer) + ["--output-format", "json"]
 
 
 def stapler_argv(tool, action, path):
@@ -105,7 +108,16 @@ def main():
         )
         time.sleep(args.poll_interval)
         status, _ = notarization_result(
-            _run(notarytool_info_argv(notarytool, submission), "notarytool info")
+            _run(
+                notarytool_info_argv(
+                    notarytool,
+                    submission,
+                    resolved(args.key),
+                    args.key_id,
+                    args.issuer,
+                ),
+                "notarytool info",
+            )
         )
 
     print("notarization {}: {}".format(submission, status), file=sys.stderr)

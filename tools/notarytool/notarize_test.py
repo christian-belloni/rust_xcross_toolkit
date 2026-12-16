@@ -37,8 +37,18 @@ class NotarizeTest(unittest.TestCase):
 
     def test_notarytool_info_argv(self):
         self.assertEqual(
-            notarytool_info_argv("/usr/bin/notarytool", "submission-id"),
-            ["/usr/bin/notarytool", "info", "submission-id", "--output-format", "json"],
+            notarytool_info_argv("/usr/bin/notarytool", "submission-id", "key.p8", "key-id", "issuer-id"),
+            [
+                "/usr/bin/notarytool", "info", "submission-id",
+                "--key", "key.p8",
+                "--key-id", "key-id",
+                "--issuer", "issuer-id",
+                "--output-format", "json",
+            ],
+        )
+        self.assertNotIn(
+            "--issuer",
+            notarytool_info_argv("/usr/bin/notarytool", "submission-id", "key.p8", "key-id", ""),
         )
 
     def test_stapler_argv(self):
