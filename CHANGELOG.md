@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.7 (2026-12-16)
+
+- Apple packaging derives bundle ids and versions from rules_apple providers
+
 ## 0.5.6 (2026-12-16)
 
 - Store upload macros use typed parameters and validate settings at analysis time
