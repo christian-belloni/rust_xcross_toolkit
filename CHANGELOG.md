@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.16 (2026-12-16)
+
+- Notarization authenticates the `notarytool info` status poll
+
 ## 0.5.15 (2026-12-16)
 
 - `macos_pkg` creates its temporary signing keychain once, so installer and application signing can be combined
