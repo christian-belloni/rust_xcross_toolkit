@@ -2,14 +2,11 @@
 
 ANDROID_PACKAGING_TOOLCHAIN_TYPE = Label("//rust_xcross_toolkit/deploy/android:android_packaging_toolchain_type")
 
-def _files_to_run(target):
-    return target[DefaultInfo].files_to_run if target else None
-
 def _android_packaging_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         aab_sign = ctx.attr.aab_sign[DefaultInfo].files_to_run,
-        apksigner = _files_to_run(ctx.attr.apksigner),
-        zipalign = _files_to_run(ctx.attr.zipalign),
+        apksigner = ctx.attr.apksigner[DefaultInfo].files_to_run,
+        zipalign = ctx.attr.zipalign[DefaultInfo].files_to_run,
     )]
 
 android_packaging_toolchain = rule(
@@ -23,12 +20,14 @@ android_packaging_toolchain = rule(
         ),
         "apksigner": attr.label(
             cfg = "exec",
-            doc = "apksigner for APK signing (from the consumer's Android SDK).",
+            default = Label("@androidsdk//:apksigner"),
+            doc = "Android APK signer from the SDK.",
             executable = True,
         ),
         "zipalign": attr.label(
             cfg = "exec",
-            doc = "zipalign for APK signing (from the consumer's Android SDK).",
+            default = Label("@androidsdk//:zipalign"),
+            doc = "Android zip aligner from the SDK.",
             executable = True,
         ),
     },
