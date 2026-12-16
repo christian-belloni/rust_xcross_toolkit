@@ -1,6 +1,8 @@
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.CertPath;
@@ -19,6 +21,8 @@ public final class AabSign {
         File input = null;
         File output = null;
         File keystoreFile = null;
+        File storePasswordFile = null;
+        File keyPasswordFile = null;
         String alias = null;
         String storePasswordEnv = "ANDROID_KEYSTORE_PASSWORD";
         String keyPasswordEnv = "";
@@ -40,8 +44,14 @@ public final class AabSign {
                 case "--storepass-env":
                     storePasswordEnv = args[++i];
                     break;
+                case "--storepass-file":
+                    storePasswordFile = new File(args[++i]);
+                    break;
                 case "--keypass-env":
                     keyPasswordEnv = args[++i];
+                    break;
+                case "--keypass-file":
+                    keyPasswordFile = new File(args[++i]);
                     break;
                 default:
                     throw new IllegalArgumentException("unknown argument: " + args[i]);
@@ -51,12 +61,16 @@ public final class AabSign {
             throw new IllegalArgumentException("--input, --output and --keystore are required");
         }
 
-        String storePassword = System.getenv(storePasswordEnv);
+        String storePassword = storePasswordFile != null
+                ? readPassword(storePasswordFile)
+                : System.getenv(storePasswordEnv);
         if (storePassword == null) {
             throw new IllegalStateException("environment variable " + storePasswordEnv + " is not set");
         }
         String keyPassword = storePassword;
-        if (!keyPasswordEnv.isEmpty()) {
+        if (keyPasswordFile != null) {
+            keyPassword = readPassword(keyPasswordFile);
+        } else if (!keyPasswordEnv.isEmpty()) {
             keyPassword = System.getenv(keyPasswordEnv);
             if (keyPassword == null) {
                 throw new IllegalStateException("environment variable " + keyPasswordEnv + " is not set");
@@ -108,6 +122,10 @@ public final class AabSign {
             }
         }
         return name.length() == 0 ? "SIGNER" : name.toString();
+    }
+
+    private static String readPassword(File file) throws IOException {
+        return Files.readString(file.toPath()).strip();
     }
 
     private AabSign() {}

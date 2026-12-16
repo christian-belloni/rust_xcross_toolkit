@@ -9,6 +9,8 @@ def _android_signing_config_impl(ctx):
         extra = {
             "key_alias": ctx.attr.key_alias,
             "key_password_env": ctx.attr.key_password_env,
+            "key_password_file": ctx.file.key_password_file,
+            "password_file": ctx.file.password_file,
         },
         identity = ctx.attr.key_alias,
         password_env = ctx.attr.password_env,
@@ -25,6 +27,10 @@ android_signing_config = rule(
         "key_password_env": attr.string(
             doc = "Environment variable for the key password; defaults to the store password.",
         ),
+        "key_password_file": attr.label(
+            allow_single_file = True,
+            doc = "File containing the key password; overrides key_password_env.",
+        ),
         "keystore": attr.label(
             allow_single_file = True,
             doc = "Keystore (PKCS#12 or JKS).",
@@ -33,6 +39,10 @@ android_signing_config = rule(
         "password_env": attr.string(
             default = "ANDROID_KEYSTORE_PASSWORD",
             doc = "Environment variable holding the keystore password. Pass it with --action_env.",
+        ),
+        "password_file": attr.label(
+            allow_single_file = True,
+            doc = "File containing the keystore password; overrides password_env.",
         ),
     },
     doc = "Declares Android signing credentials.",
@@ -52,6 +62,14 @@ def _sign_android_impl(ctx):
 
     key_password_env = signing.extra.get("key_password_env") or signing.password_env
     key_alias = signing.extra.get("key_alias")
+
+    password_file = signing.extra.get("password_file")
+    key_password_file = signing.extra.get("key_password_file") or password_file
+    password_files = []
+    if password_file:
+        password_files.append(password_file)
+    if key_password_file and key_password_file != password_file:
+        password_files.append(key_password_file)
 
     if kind == "apk":
         if not toolchain.apksigner or not toolchain.zipalign:
@@ -77,14 +95,23 @@ def _sign_android_impl(ctx):
         sign_args = ctx.actions.args()
         sign_args.add("sign")
         sign_args.add("--ks", signing.certificate)
-        sign_args.add("--ks-pass", "env:" + signing.password_env)
-        sign_args.add("--key-pass", "env:" + key_password_env)
+        if password_file:
+            sign_args.add("--ks-pass", "file:" + password_file.path)
+        else:
+            sign_args.add("--ks-pass", "env:" + signing.password_env)
+        if key_password_file:
+            # apksigner reads the file once per option, so only pass a distinct
+            # key password file; otherwise it defaults to the store password.
+            if key_password_file != password_file:
+                sign_args.add("--key-pass", "file:" + key_password_file.path)
+        else:
+            sign_args.add("--key-pass", "env:" + key_password_env)
         if key_alias:
             sign_args.add("--ks-key-alias", key_alias)
         sign_args.add("--out", out)
         sign_args.add(aligned)
         ctx.actions.run(
-            inputs = [aligned, signing.certificate],
+            inputs = [aligned, signing.certificate] + password_files,
             executable = toolchain.apksigner,
             arguments = [sign_args],
             outputs = [out],
@@ -100,13 +127,18 @@ def _sign_android_impl(ctx):
         sign_args.add("--input", package.artifact)
         sign_args.add("--output", out)
         sign_args.add("--keystore", signing.certificate)
-        sign_args.add("--storepass-env", signing.password_env)
-        if signing.extra.get("key_password_env"):
+        if password_file:
+            sign_args.add("--storepass-file", password_file)
+        else:
+            sign_args.add("--storepass-env", signing.password_env)
+        if key_password_file:
+            sign_args.add("--keypass-file", key_password_file)
+        elif signing.extra.get("key_password_env"):
             sign_args.add("--keypass-env", signing.extra["key_password_env"])
         if key_alias:
             sign_args.add("--alias", key_alias)
         ctx.actions.run(
-            inputs = [package.artifact, signing.certificate],
+            inputs = [package.artifact, signing.certificate] + password_files,
             executable = toolchain.aab_sign,
             arguments = [sign_args],
             outputs = [out],

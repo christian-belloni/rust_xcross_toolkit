@@ -18,22 +18,22 @@ assert os.access(deploy_script, os.X_OK), deploy_script
 with open(deploy_script) as f:
     assert "bundletool" in f.read(), deploy_script
 
-# apksigner produces a v1 signature plus the v2 APK Signing Block.
-signed_apk = sys.argv[4]
-data = open(signed_apk, "rb").read()
-assert b"APK Sig Block 42" in data, signed_apk
-with zipfile.ZipFile(signed_apk) as apk:
-    assert any(
-        name.startswith("META-INF/") and name.endswith((".RSA", ".DSA", ".EC"))
-        for name in apk.namelist()
-    ), apk.namelist()
-
-# The AAB is jar-signed (both the short and long key aliases).
-for signed in sys.argv[5:]:
-    with zipfile.ZipFile(signed) as aab:
-        assert any(
-            name.startswith("META-INF/") and name.endswith(".SF")
-            for name in aab.namelist()
-        ), aab.namelist()
+# apksigner produces a v1 signature plus the v2 APK Signing Block;
+# AABs are jar-signed.
+for signed in sys.argv[4:]:
+    if signed.endswith(".apk"):
+        data = open(signed, "rb").read()
+        assert b"APK Sig Block 42" in data, signed
+        with zipfile.ZipFile(signed) as apk:
+            assert any(
+                name.startswith("META-INF/") and name.endswith((".RSA", ".DSA", ".EC"))
+                for name in apk.namelist()
+            ), apk.namelist()
+    else:
+        with zipfile.ZipFile(signed) as aab:
+            assert any(
+                name.startswith("META-INF/") and name.endswith(".SF")
+                for name in aab.namelist()
+            ), aab.namelist()
 
 print("Android package contents OK")

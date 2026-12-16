@@ -90,6 +90,27 @@ android_signing_config(
     keystore = "signing/test.keystore",
 )
 
+android_signing_config(
+    name = "android_signing_file_password",
+    key_alias = "upload",
+    keystore = "signing/test.keystore",
+    password_file = "signing/password.txt",
+)
+
+sign_android(
+    name = "hello_apk_signed_file_password",
+    package = ":hello_apk_package",
+    signing = ":android_signing_file_password",
+    tags = ["manual"],
+)
+
+sign_android(
+    name = "hello_aab_signed_file_password",
+    package = ":hello_aab_package",
+    signing = ":android_signing_file_password",
+    tags = ["manual"],
+)
+
 sign_android(
     name = "hello_aab_signed_long_alias",
     package = ":hello_aab_package",
@@ -172,14 +193,18 @@ py_test(
         "$(rootpath :hello_apk_signed)",
         "$(rootpath :hello_aab_signed)",
         "$(rootpath :hello_aab_signed_long_alias)",
+        "$(rootpath :hello_apk_signed_file_password)",
+        "$(rootpath :hello_aab_signed_file_password)",
     ],
     data = [
         ":hello_aab_deploy_script",
         ":hello_aab_package",
         ":hello_aab_signed",
+        ":hello_aab_signed_file_password",
         ":hello_aab_signed_long_alias",
         ":hello_apk_package",
         ":hello_apk_signed",
+        ":hello_apk_signed_file_password",
     ],
     main = "aab_test.py",
     tags = ["manual"],
