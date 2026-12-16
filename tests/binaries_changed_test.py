@@ -29,6 +29,10 @@ class BinariesChangedTest(unittest.TestCase):
         with open(full, "a") as f:
             f.write(content)
 
+    def overwrite(self, path, content):
+        with open(os.path.join(self.dir, path), "w") as f:
+            f.write(content)
+
     def commit(self, message):
         self.git("add", "-A")
         self.git("commit", "-qm", message)
@@ -45,11 +49,41 @@ class BinariesChangedTest(unittest.TestCase):
         self.assertTrue(changed("v1", "v2", self.dir))
 
     def test_rebuild_when_module_changes(self):
-        self.write("MODULE.bazel", "one\n")
+        self.overwrite("MODULE.bazel", "module(\n    name = \"test\",\n)\n")
         self.commit("one")
         self.git("tag", "v1")
 
-        self.write("MODULE.bazel", "two\n")
+        self.write("MODULE.bazel", "bazel_dep(name = \"rules_rs\")\n")
+        self.commit("two")
+        self.git("tag", "v2")
+
+        self.assertTrue(changed("v1", "v2", self.dir))
+
+    def test_no_rebuild_for_module_version_bump(self):
+        self.overwrite("MODULE.bazel", "module(\n    name = \"test\",\n    version = \"0.1.0\",\n)\n")
+        self.commit("one")
+        self.git("tag", "v1")
+
+        self.overwrite("MODULE.bazel", "module(\n    name = \"test\",\n    version = \"0.2.0\",\n)\n")
+        self.commit("two")
+        self.git("tag", "v2")
+
+        self.assertFalse(changed("v1", "v2", self.dir))
+
+    def test_rebuild_for_toolchain_version(self):
+        self.overwrite(
+            "MODULE.bazel",
+            "module(\n    name = \"test\",\n    version = \"0.1.0\",\n)\n\n"
+            "rust_toolchains.toolchain(version = \"1.100.0\")\n",
+        )
+        self.commit("one")
+        self.git("tag", "v1")
+
+        self.overwrite(
+            "MODULE.bazel",
+            "module(\n    name = \"test\",\n    version = \"0.2.0\",\n)\n\n"
+            "rust_toolchains.toolchain(version = \"1.101.0\")\n",
+        )
         self.commit("two")
         self.git("tag", "v2")
 
