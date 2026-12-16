@@ -3,7 +3,7 @@
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
 load("//rust_xcross_toolkit/deploy/store:providers.bzl", "StoreCredentialsInfo", "StoreUploadInfo")
-load("//rust_xcross_toolkit/deploy/store:upload.bzl", "store_upload")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_upload")
 
 def _fake_package_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".aab")
@@ -33,12 +33,11 @@ def upload_tests(name):
     _fake_package(name = name + "_artifact")
     _fake_credentials(name = name + "_credentials", store = "play")
 
-    store_upload(
+    play_upload(
         name = name + "_valid",
         artifact = ":" + name + "_artifact",
         credentials = ":" + name + "_credentials",
-        settings = {"package_name": "com.example.app"},
-        store = "play",
+        package_name = "com.example.app",
         tags = ["manual"],
     )
     analysis_test(

@@ -88,8 +88,8 @@ store_credentials(
 appstore_upload(
     name = "appstore_plan",
     artifact = ":app_pkg",
+    bundle_id = "com.example.helloworld",
     credentials = ":appstore_credentials",
-    settings = {"bundle_id": "com.example.helloworld"},
     tags = ["manual"],
 )
 

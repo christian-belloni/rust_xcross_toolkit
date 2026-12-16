@@ -153,17 +153,70 @@ store_upload = rule(
     toolchains = [STORE_UPLOAD_TOOLCHAIN_TYPE],
 )
 
-def play_upload(name, artifact, credentials, **kwargs):
-    """Uploads an APK/AAB to the Play Store."""
-    _validate_upload_kwargs(kwargs)
-    store_upload(name = name, artifact = artifact, credentials = credentials, store = "play", **kwargs)
+def play_upload(name, artifact, credentials, package_name, track = "internal", **kwargs):
+    """Uploads an APK/AAB to the Play Store.
 
-def appstore_upload(name, artifact, credentials, **kwargs):
-    """Uploads an IPA to the App Store."""
+    Args:
+        name: Target name.
+        artifact: Package to upload.
+        credentials: Store credentials.
+        package_name: Play application id, e.g. com.example.app.
+        track: Release track.
+        **kwargs: Allowed common attributes (tags, visibility, ...).
+    """
     _validate_upload_kwargs(kwargs)
-    store_upload(name = name, artifact = artifact, credentials = credentials, store = "appstore", **kwargs)
+    store_upload(
+        name = name,
+        artifact = artifact,
+        credentials = credentials,
+        settings = {
+            "package_name": package_name,
+            "track": track,
+        },
+        store = "play",
+        **kwargs
+    )
 
-def microsoft_store_upload(name, artifact, credentials, **kwargs):
-    """Uploads an MSIX to the Microsoft Store."""
+def appstore_upload(name, artifact, credentials, bundle_id, **kwargs):
+    """Uploads an IPA or PKG to the App Store.
+
+    Args:
+        name: Target name.
+        artifact: Package to upload.
+        credentials: Store credentials.
+        bundle_id: Application bundle id.
+        **kwargs: Allowed common attributes (tags, visibility, ...).
+    """
     _validate_upload_kwargs(kwargs)
-    store_upload(name = name, artifact = artifact, credentials = credentials, store = "windows", **kwargs)
+    store_upload(
+        name = name,
+        artifact = artifact,
+        credentials = credentials,
+        settings = {"bundle_id": bundle_id},
+        store = "appstore",
+        **kwargs
+    )
+
+def microsoft_store_upload(name, artifact, credentials, identity, application_id, **kwargs):
+    """Uploads an MSIX to the Microsoft Store.
+
+    Args:
+        name: Target name.
+        artifact: Package to upload.
+        credentials: Store credentials.
+        identity: Package identity name.
+        application_id: Microsoft Store application id.
+        **kwargs: Allowed common attributes (tags, visibility, ...).
+    """
+    _validate_upload_kwargs(kwargs)
+    store_upload(
+        name = name,
+        artifact = artifact,
+        credentials = credentials,
+        settings = {
+            "application_id": application_id,
+            "identity": identity,
+        },
+        store = "windows",
+        **kwargs
+    )

@@ -161,12 +161,10 @@ store_credentials(
 
 microsoft_store_upload(
     name = "windows_plan",
+    application_id = "app-1",
     artifact = ":hello_msix",
     credentials = ":windows_credentials",
-    settings = {
-        "application_id": "app-1",
-        "identity": "com.example.hello",
-    },
+    identity = "com.example.hello",
 )
 
 # Publishes to the real Microsoft Store; requires WINDOWS_STORE_CREDENTIALS and network.
