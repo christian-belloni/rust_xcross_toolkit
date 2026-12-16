@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 (2026-12-16)
+
+- The release pipeline reuses the previous release's `uniffi-bindgen` binaries when the tool's inputs are unchanged
+
 ## 0.5.1 (2026-12-15)
 
 - Documentation now describes the current state without development-phase wording or stale limitations
