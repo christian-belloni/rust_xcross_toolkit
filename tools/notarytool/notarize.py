@@ -6,11 +6,8 @@ import json
 import os
 import shutil
 import subprocess
-
-
-def resolved(path):
-    """Returns the real path: notarytool rejects symlinks, which Bazel uses for sandbox inputs."""
-    return os.path.realpath(path)
+import sys
+import time
 
 
 def find_tool(name):
@@ -24,6 +21,11 @@ def find_tool(name):
     return result.stdout.strip()
 
 
+def resolved(path):
+    """Returns the real path: notarytool rejects symlinks, which Bazel uses for sandbox inputs."""
+    return os.path.realpath(path)
+
+
 def notarytool_argv(tool, path, key, key_id, issuer):
     argv = [
         tool, "submit", path,
@@ -33,7 +35,11 @@ def notarytool_argv(tool, path, key, key_id, issuer):
     # Individual API keys have no issuer id.
     if issuer:
         argv += ["--issuer", issuer]
-    return argv + ["--wait", "--output-format", "json"]
+    return argv + ["--output-format", "json"]
+
+
+def notarytool_info_argv(tool, submission):
+    return [tool, "info", submission, "--output-format", "json"]
 
 
 def stapler_argv(tool, action, path):
@@ -46,6 +52,17 @@ def notarization_result(output):
     return data.get("status", ""), data.get("id", "")
 
 
+def _run(argv, what):
+    result = subprocess.run(argv, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit(
+            "{} exited with {}\n{}\n{}".format(
+                what, result.returncode, result.stdout, result.stderr
+            )
+        )
+    return result.stdout
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
@@ -56,6 +73,7 @@ def main():
     parser.add_argument("--staple", action="store_true")
     parser.add_argument("--notarytool", default="")
     parser.add_argument("--stapler", default="")
+    parser.add_argument("--poll-interval", type=int, default=20)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -64,42 +82,45 @@ def main():
         return
 
     notarytool = args.notarytool or find_tool("notarytool")
-    result = subprocess.run(
-        notarytool_argv(
-            notarytool,
-            resolved(args.input),
-            resolved(args.key),
-            args.key_id,
-            args.issuer,
-        ),
-        capture_output=True,
-        text=True,
+    status, submission = notarization_result(
+        _run(
+            notarytool_argv(
+                notarytool,
+                resolved(args.input),
+                resolved(args.key),
+                args.key_id,
+                args.issuer,
+            ),
+            "notarytool",
+        )
     )
-    if result.returncode != 0:
+    if not submission:
+        raise SystemExit("notarytool returned no submission id")
+
+    # Report progress while Apple processes the submission.
+    while status == "In Progress" or not status:
+        print(
+            "notarization {}: {}".format(submission, status or "submitted"),
+            file=sys.stderr,
+        )
+        time.sleep(args.poll_interval)
+        status, _ = notarization_result(
+            _run(notarytool_info_argv(notarytool, submission), "notarytool info")
+        )
+
+    print("notarization {}: {}".format(submission, status), file=sys.stderr)
+    if status != "Accepted":
         raise SystemExit(
-            "notarytool exited with {}\n{}\n{}".format(
-                result.returncode, result.stdout, result.stderr
+            "notarization {} finished with {}; see 'notarytool log {}'".format(
+                submission, status, submission
             )
         )
-    status, submission = notarization_result(result.stdout)
-    if status != "Accepted":
-        raise SystemExit("notarization {} finished with {}".format(submission, status))
 
     shutil.copyfile(args.input, args.output)
     if args.staple:
         stapler = args.stapler or find_tool("stapler")
         for action in ["staple", "validate"]:
-            result = subprocess.run(
-                stapler_argv(stapler, action, args.output),
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                raise SystemExit(
-                    "stapler {} exited with {}\n{}\n{}".format(
-                        action, result.returncode, result.stdout, result.stderr
-                    )
-                )
+            _run(stapler_argv(stapler, action, args.output), "stapler " + action)
 
 
 if __name__ == "__main__":

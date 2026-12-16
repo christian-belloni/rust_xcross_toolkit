@@ -5,6 +5,7 @@ import unittest
 from tools.notarytool.notarize import (
     notarization_result,
     notarytool_argv,
+    notarytool_info_argv,
     resolved,
     stapler_argv,
 )
@@ -19,7 +20,6 @@ class NotarizeTest(unittest.TestCase):
                 "--key", "key.p8",
                 "--key-id", "key-id",
                 "--issuer", "issuer-id",
-                "--wait",
                 "--output-format", "json",
             ],
         )
@@ -31,9 +31,14 @@ class NotarizeTest(unittest.TestCase):
                 "/usr/bin/notarytool", "submit", "app.pkg",
                 "--key", "key.p8",
                 "--key-id", "key-id",
-                "--wait",
                 "--output-format", "json",
             ],
+        )
+
+    def test_notarytool_info_argv(self):
+        self.assertEqual(
+            notarytool_info_argv("/usr/bin/notarytool", "submission-id"),
+            ["/usr/bin/notarytool", "info", "submission-id", "--output-format", "json"],
         )
 
     def test_stapler_argv(self):
