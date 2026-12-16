@@ -7,7 +7,8 @@ with open(sys.argv[1]) as plan_file:
 
 assert plan["store"] == "play", plan
 assert plan["artifact"]["kind"] == "aab", plan
-assert plan["settings"] == {"package_name": "com.example.helloworld"}, plan
+assert plan["settings"]["package_name"] == "com.example.helloworld", plan
+assert plan["settings"]["track"] == "internal", plan
 
 with open(sys.argv[2], "rb") as artifact:
     data = artifact.read()

@@ -24,7 +24,7 @@ _ALLOWED_UPLOAD_KWARGS = [
 
 _STORE_SETTINGS = {
     "appstore": {"optional": [], "required": ["bundle_id"]},
-    "play": {"optional": ["track"], "required": ["package_name"]},
+    "play": {"optional": ["package_name", "track"], "required": []},
     "windows": {"optional": [], "required": ["application_id", "identity"]},
 }
 
@@ -153,26 +153,26 @@ store_upload = rule(
     toolchains = [STORE_UPLOAD_TOOLCHAIN_TYPE],
 )
 
-def play_upload(name, artifact, credentials, package_name, track = "internal", **kwargs):
+def play_upload(name, artifact, credentials, package_name = None, track = "internal", **kwargs):
     """Uploads an APK/AAB to the Play Store.
 
     Args:
         name: Target name.
         artifact: Package to upload.
         credentials: Store credentials.
-        package_name: Play application id, e.g. com.example.app.
+        package_name: Play application id; derived from the artifact when omitted.
         track: Release track.
         **kwargs: Allowed common attributes (tags, visibility, ...).
     """
     _validate_upload_kwargs(kwargs)
+    settings = {"track": track}
+    if package_name:
+        settings["package_name"] = package_name
     store_upload(
         name = name,
         artifact = artifact,
         credentials = credentials,
-        settings = {
-            "package_name": package_name,
-            "track": track,
-        },
+        settings = settings,
         store = "play",
         **kwargs
     )

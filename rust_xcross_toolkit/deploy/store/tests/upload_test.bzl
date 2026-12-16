@@ -6,14 +6,21 @@ load("//rust_xcross_toolkit/deploy/store:providers.bzl", "StoreCredentialsInfo",
 load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_upload")
 
 def _fake_package_impl(ctx):
-    out = ctx.actions.declare_file(ctx.label.name + ".aab")
+    out = ctx.actions.declare_file(ctx.label.name + "." + ctx.attr.kind)
     ctx.actions.write(out, "")
     return [
         DefaultInfo(files = depset([out])),
-        AppPackageInfo(artifact = out, metadata = {"artifact_kind": "aab"}, platform = "android"),
+        AppPackageInfo(
+            artifact = out,
+            metadata = {"artifact_kind": ctx.attr.kind},
+            platform = "android",
+        ),
     ]
 
-_fake_package = rule(implementation = _fake_package_impl)
+_fake_package = rule(
+    implementation = _fake_package_impl,
+    attrs = {"kind": attr.string(default = "aab")},
+)
 
 def _fake_credentials_impl(ctx):
     return [StoreCredentialsInfo(env = {}, files = {}, store = ctx.attr.store)]
@@ -31,7 +38,9 @@ def _failed_test(env, target):
 
 def upload_tests(name):
     _fake_package(name = name + "_artifact")
+    _fake_package(name = name + "_msix", kind = "msix")
     _fake_credentials(name = name + "_credentials", store = "play")
+    _fake_credentials(name = name + "_windows_credentials", store = "windows")
 
     play_upload(
         name = name + "_valid",
@@ -48,10 +57,10 @@ def upload_tests(name):
 
     store_upload(
         name = name + "_missing",
-        artifact = ":" + name + "_artifact",
-        credentials = ":" + name + "_credentials",
+        artifact = ":" + name + "_msix",
+        credentials = ":" + name + "_windows_credentials",
         settings = {},
-        store = "play",
+        store = "windows",
         tags = ["manual"],
     )
     analysis_test(

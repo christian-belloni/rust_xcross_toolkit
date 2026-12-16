@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use zip::ZipArchive;
 
 const USAGE: &str = "\
 usage:
@@ -36,10 +37,17 @@ const KINDS: &[(&str, &[&str])] = &[
 ];
 
 const REQUIRED_SETTINGS: &[(&str, &[&str])] = &[
-    ("play", &["package_name"]),
+    ("play", &[]),
     ("appstore", &["bundle_id"]),
     ("windows", &["identity"]),
 ];
+
+// Binary Android manifest (AXML) chunk types.
+const AXML_FILE: u16 = 0x0003;
+const AXML_STRING_POOL: u16 = 0x0001;
+const AXML_START_ELEMENT: u16 = 0x0102;
+const AXML_TYPE_STRING: u8 = 0x03;
+const AXML_NO_INDEX: u32 = 0xFFFFFFFF;
 
 fn artifact_kind(path: &str) -> &'static str {
     if path.ends_with(".aab") {
@@ -73,6 +81,229 @@ fn sha256(path: &str) -> Result<String, String> {
         hasher.update(&buffer[..read]);
     }
     Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn u16_at(data: &[u8], offset: usize) -> Result<u16, String> {
+    data.get(offset..offset + 2)
+        .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+        .ok_or_else(|| "truncated Android manifest".to_string())
+}
+
+fn u32_at(data: &[u8], offset: usize) -> Result<u32, String> {
+    data.get(offset..offset + 4)
+        .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+        .ok_or_else(|| "truncated Android manifest".to_string())
+}
+
+fn string_pool(data: &[u8], chunk: usize) -> Result<Vec<String>, String> {
+    let count = u32_at(data, chunk + 8)? as usize;
+    let flags = u32_at(data, chunk + 16)?;
+    let strings_start = chunk + u32_at(data, chunk + 20)? as usize;
+    let utf8 = flags & 0x100 != 0;
+    let offsets = chunk + 28;
+
+    let mut strings = Vec::with_capacity(count);
+    for index in 0..count {
+        let mut position = strings_start + u32_at(data, offsets + index * 4)? as usize;
+        if utf8 {
+            let mut length = data[position] as usize;
+            position += 1;
+            if length & 0x80 != 0 {
+                length = ((length & 0x7F) << 8) | data[position] as usize;
+                position += 1;
+            }
+            let bytes = data
+                .get(position..position + length)
+                .ok_or_else(|| "truncated Android manifest string".to_string())?;
+            strings.push(String::from_utf8_lossy(bytes).to_string());
+        } else {
+            let mut length = u16_at(data, position)? as usize;
+            position += 2;
+            if length & 0x8000 != 0 {
+                length = ((length & 0x7FFF) << 16) | u16_at(data, position)? as usize;
+                position += 2;
+            }
+            let mut units = Vec::with_capacity(length);
+            for _ in 0..length {
+                units.push(u16_at(data, position)?);
+                position += 2;
+            }
+            strings.push(String::from_utf16_lossy(&units));
+        }
+    }
+    Ok(strings)
+}
+
+/// Returns the `package` attribute of the `<manifest>` element.
+fn android_package_name(manifest: &[u8]) -> Result<String, String> {
+    if u16_at(manifest, 0)? != AXML_FILE {
+        return Err("not a binary Android manifest".to_string());
+    }
+
+    let mut strings = Vec::new();
+    let mut offset = 8;
+    while offset + 8 <= manifest.len() {
+        let chunk_type = u16_at(manifest, offset)?;
+        let header_size = u16_at(manifest, offset + 2)? as usize;
+        let size = u32_at(manifest, offset + 4)? as usize;
+        if size == 0 {
+            break;
+        }
+
+        if chunk_type == AXML_STRING_POOL {
+            strings = string_pool(manifest, offset)?;
+        } else if chunk_type == AXML_START_ELEMENT {
+            let element = offset + header_size;
+            let name = strings.get(u32_at(manifest, element + 4)? as usize);
+            let attribute_start = u16_at(manifest, element + 8)? as usize;
+            let attribute_size = u16_at(manifest, element + 10)? as usize;
+            let attribute_count = u16_at(manifest, element + 12)? as usize;
+
+            if name.map(String::as_str) == Some("manifest") {
+                let attributes = element + attribute_start;
+                for index in 0..attribute_count {
+                    let attribute = attributes + index * attribute_size;
+                    if strings.get(u32_at(manifest, attribute + 4)? as usize).map(String::as_str)
+                        != Some("package")
+                    {
+                        continue;
+                    }
+
+                    let raw = u32_at(manifest, attribute + 8)?;
+                    if raw != AXML_NO_INDEX {
+                        return strings
+                            .get(raw as usize)
+                            .cloned()
+                            .ok_or_else(|| "invalid package string".to_string());
+                    }
+                    let data_type = manifest.get(attribute + 15).copied().unwrap_or(0);
+                    let data = u32_at(manifest, attribute + 16)?;
+                    if data_type != AXML_TYPE_STRING {
+                        return Err("manifest package is not a string".to_string());
+                    }
+                    return strings
+                        .get(data as usize)
+                        .cloned()
+                        .ok_or_else(|| "invalid package string".to_string());
+                }
+            }
+        }
+
+        offset += size;
+    }
+
+    Err("manifest has no package attribute".to_string())
+}
+
+fn proto_varint(data: &[u8], offset: usize) -> Result<(u64, usize), String> {
+    let mut value = 0u64;
+    let mut shift = 0;
+    let mut position = offset;
+    loop {
+        let byte = *data
+            .get(position)
+            .ok_or_else(|| "truncated protobuf".to_string())?;
+        position += 1;
+        value |= ((byte & 0x7F) as u64) << shift;
+        if byte & 0x80 == 0 {
+            return Ok((value, position));
+        }
+        shift += 7;
+        if shift > 63 {
+            return Err("invalid protobuf varint".to_string());
+        }
+    }
+}
+
+/// Returns the length-delimited fields of a protobuf message.
+fn proto_fields(data: &[u8]) -> Result<Vec<(u64, &[u8])>, String> {
+    let mut fields = Vec::new();
+    let mut offset = 0;
+    while offset < data.len() {
+        let (key, next) = proto_varint(data, offset)?;
+        offset = next;
+        let field = key >> 3;
+        match key & 7 {
+            0 => {
+                let (_, next) = proto_varint(data, offset)?;
+                offset = next;
+            }
+            1 => offset += 8,
+            2 => {
+                let (length, next) = proto_varint(data, offset)?;
+                offset = next;
+                let end = offset + length as usize;
+                fields.push((field, data.get(offset..end).ok_or("truncated protobuf")?));
+                offset = end;
+            }
+            5 => offset += 4,
+            _ => return Err("unsupported protobuf wire type".to_string()),
+        }
+    }
+    Ok(fields)
+}
+
+fn proto_string(data: &[u8], wanted: u64) -> Result<Option<String>, String> {
+    for (field, payload) in proto_fields(data)? {
+        if field == wanted {
+            return Ok(Some(String::from_utf8_lossy(payload).to_string()));
+        }
+    }
+    Ok(None)
+}
+
+/// Returns the `package` attribute of a proto-XML `<manifest>` (AAB).
+fn proto_package_name(manifest: &[u8]) -> Result<String, String> {
+    // XmlNode.element (1) -> XmlElement.name (3) / attribute (4)
+    // XmlAttribute.name (2) / value (3)
+    let element = proto_fields(manifest)?
+        .into_iter()
+        .find(|(field, _)| *field == 1)
+        .map(|(_, payload)| payload)
+        .ok_or_else(|| "manifest has no element".to_string())?;
+
+    if proto_string(element, 3)?.as_deref() != Some("manifest") {
+        return Err("manifest root element is not <manifest>".to_string());
+    }
+
+    for (field, payload) in proto_fields(element)? {
+        if field != 4 {
+            continue;
+        }
+        if proto_string(payload, 2)?.as_deref() == Some("package") {
+            return proto_string(payload, 3)?
+                .ok_or_else(|| "manifest package attribute has no value".to_string());
+        }
+    }
+
+    Err("manifest has no package attribute".to_string())
+}
+
+/// Reads the application id from an APK or AAB.
+fn android_package_name_from(path: &str) -> Result<String, String> {
+    let file = fs::File::open(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| format!("{path} is not a zip archive: {e}"))?;
+
+    // AABs store the manifest as proto XML.
+    if let Ok(mut entry) = archive.by_name("base/manifest/AndroidManifest.xml") {
+        let mut bytes = Vec::new();
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("cannot read the manifest: {e}"))?;
+        return proto_package_name(&bytes);
+    }
+
+    // APKs store the manifest as binary XML.
+    if let Ok(mut entry) = archive.by_name("AndroidManifest.xml") {
+        let mut bytes = Vec::new();
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("cannot read the manifest: {e}"))?;
+        return android_package_name(&bytes);
+    }
+
+    Err(format!("no AndroidManifest.xml found in {path}"))
 }
 
 fn allowed(
@@ -141,10 +372,26 @@ fn plan(args: &[String]) -> Result<(), String> {
         return Err(format!("{store} accepts {kinds:?}, got {kind} ({artifact})"));
     }
 
-    let settings = parse_settings(&rest)?;
+    let mut settings = parse_settings(&rest)?;
     for required in allowed(&store, REQUIRED_SETTINGS).unwrap_or(&[]) {
         if !settings.contains_key(*required) {
             return Err(format!("{store} requires the '{required}' setting"));
+        }
+    }
+
+    if store == "play" {
+        // The application id lives in the artifact's manifest.
+        let actual = android_package_name_from(&artifact)?;
+        match settings.get("package_name") {
+            Some(provided) if provided != &actual => {
+                return Err(format!(
+                    "package_name '{provided}' does not match the artifact's '{actual}'"
+                ));
+            }
+            Some(_) => {}
+            None => {
+                settings.insert("package_name".to_string(), actual);
+            }
         }
     }
 
@@ -665,6 +912,29 @@ mod tests {
             parse_settings(&["--setting".to_string(), "track=internal".to_string()]).unwrap();
         assert_eq!(settings.get("track").map(String::as_str), Some("internal"));
         assert!(parse_settings(&["nope".to_string()]).is_err());
+    }
+
+    #[test]
+    fn android_package_from_manifest() {
+        // Proto manifest from an AAB.
+        let manifest = include_bytes!("../testdata/AndroidManifest.xml");
+        assert_eq!(
+            proto_package_name(manifest).unwrap(),
+            "com.example.helloworld"
+        );
+
+        // Binary manifest from an APK.
+        let manifest = include_bytes!("../testdata/AndroidManifest.apk.xml");
+        assert_eq!(
+            android_package_name(manifest).unwrap(),
+            "com.example.helloworld"
+        );
+    }
+
+    #[test]
+    fn android_package_rejects_garbage() {
+        assert!(android_package_name(b"not a manifest").is_err());
+        assert!(proto_package_name(b"not a manifest").is_err());
     }
 
     fn read_request(stream: &mut TcpStream) -> (String, String, Vec<u8>) {

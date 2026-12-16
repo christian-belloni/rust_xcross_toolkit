@@ -11,6 +11,7 @@ _DEPS = [
     "@store_upload_crates//serde_json",
     "@store_upload_crates//sha2",
     "@store_upload_crates//ureq",
+    "@store_upload_crates//zip",
 ]
 
 rust_binary(
@@ -26,6 +27,8 @@ rust_test(
     name = "store_upload_test",
     srcs = ["src/main.rs"],
     compile_data = [
+        "testdata/AndroidManifest.apk.xml",
+        "testdata/AndroidManifest.xml",
         "testdata/test_key.pem",
         "testdata/test_key_ec.pem",
     ],

@@ -121,7 +121,7 @@ Uploads an APK/AAB to the Play Store.
 | <a id="play_upload-name"></a>name |  Target name.   |  none |
 | <a id="play_upload-artifact"></a>artifact |  Package to upload.   |  none |
 | <a id="play_upload-credentials"></a>credentials |  Store credentials.   |  none |
-| <a id="play_upload-package_name"></a>package_name |  Play application id, e.g. com.example.app.   |  none |
+| <a id="play_upload-package_name"></a>package_name |  Play application id; derived from the artifact when omitted.   |  `None` |
 | <a id="play_upload-track"></a>track |  Release track.   |  `"internal"` |
 | <a id="play_upload-kwargs"></a>kwargs |  Allowed common attributes (tags, visibility, ...).   |  none |
 

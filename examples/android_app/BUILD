@@ -141,7 +141,6 @@ store_credentials(
 
 play_upload(
     name = "play_plan",
-    package_name = "com.example.helloworld",
     artifact = ":hello_aab_package",
     credentials = ":play_credentials",
     tags = ["manual"],
