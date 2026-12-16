@@ -42,6 +42,49 @@ def extract(archive, destination):
     return app
 
 
+_MACHO_MAGIC = [
+    b"\xca\xfe\xba\xbe",
+    b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+]
+
+
+def is_macho(path):
+    """Returns whether the file starts with a Mach-O magic number."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) in _MACHO_MAGIC
+    except OSError:
+        return False
+
+
+def signature_details(output):
+    """Parses `codesign -dv --verbose=4` output."""
+    details = {"authority": "", "runtime": False, "timestamp": ""}
+    for line in output.splitlines():
+        if line.startswith("Authority=") and not details["authority"]:
+            details["authority"] = line.split("=", 1)[1]
+        elif line.startswith("Timestamp="):
+            details["timestamp"] = line.split("=", 1)[1]
+        elif line.startswith("Runtime Version=") or "runtime" in line and line.startswith("flags="):
+            details["runtime"] = True
+    return details
+
+
+def notarization_problems(details):
+    """Returns the notarization prerequisites a signature fails."""
+    problems = []
+    if not details["authority"].startswith("Developer ID Application"):
+        problems.append("not signed with a Developer ID Application certificate")
+    if not details["timestamp"]:
+        problems.append("missing a secure timestamp")
+    if not details["runtime"]:
+        problems.append("hardened runtime is not enabled")
+    return problems
+
+
 def password_from_env(name, environ):
     """Returns the password from the named variable, failing if it is unset."""
     if not name:
@@ -110,12 +153,47 @@ def main():
     parser.add_argument("--sign-identity", default="")
     parser.add_argument("--certificate", default="")
     parser.add_argument("--password-env", default="")
+    parser.add_argument(
+        "--verify",
+        default="signature",
+        choices=["none", "signature", "notarization"],
+    )
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory() as work:
         payload = os.path.join(work, "payload")
         os.makedirs(payload)
         app = extract(args.archive, payload)
+
+        if args.verify != "none":
+            app_path = os.path.join(payload, app)
+            codesign = find_tool("codesign")
+            problems = []
+
+            result = subprocess.run(
+                [codesign, "--verify", "--deep", "--strict", app_path],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                problems.append("codesign verification failed:\n" + result.stderr)
+
+            if args.verify == "notarization":
+                for root, _, names in os.walk(app_path):
+                    for name in names:
+                        path = os.path.join(root, name)
+                        if not is_macho(path):
+                            continue
+                        details = subprocess.run(
+                            [codesign, "-dv", "--verbose=4", path],
+                            capture_output=True,
+                            text=True,
+                        )
+                        for problem in notarization_problems(signature_details(details.stderr)):
+                            problems.append("{}: {}".format(path, problem))
+
+            if problems:
+                raise SystemExit("\n".join(problems))
 
         identifier = args.identifier
         version = args.version

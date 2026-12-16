@@ -22,6 +22,7 @@ def _macos_pkg_impl(ctx):
     if ctx.attr.version:
         args.add("--version", ctx.attr.version)
     args.add("--install-location", ctx.attr.install_location)
+    args.add("--verify", ctx.attr.verify)
 
     inputs = [archive]
     execution_requirements = {}
@@ -73,6 +74,11 @@ macos_pkg = rule(
         "install_location": attr.string(
             default = "/Applications",
             doc = "Installation directory.",
+        ),
+        "verify": attr.string(
+            default = "signature",
+            doc = "Codesign checks: none, signature, or notarization (Developer ID, timestamp, hardened runtime).",
+            values = ["none", "signature", "notarization"],
         ),
         "signing": attr.label(
             doc = "Optional installer signing credentials (Developer ID Installer).",

@@ -9,8 +9,11 @@ from tools.macos_pkg.macos_pkg import (
     find_app,
     find_tool,
     import_commands,
+    is_macho,
+    notarization_problems,
     password_from_env,
     productbuild_argv,
+    signature_details,
 )
 
 
@@ -88,6 +91,33 @@ class SigningCommandsTest(unittest.TestCase):
                 "out.pkg",
             ],
         )
+
+
+class SignatureDetailsTest(unittest.TestCase):
+    def test_parses_developer_id(self):
+        details = signature_details(
+            "Authority=Developer ID Application: Example\n"
+            "Timestamp=Dec 16, 2026\n"
+            "Runtime Version=15.0\n"
+        )
+        self.assertEqual(details["authority"], "Developer ID Application: Example")
+        self.assertEqual(details["timestamp"], "Dec 16, 2026")
+        self.assertTrue(details["runtime"])
+        self.assertEqual(notarization_problems(details), [])
+
+    def test_reports_problems(self):
+        problems = notarization_problems(signature_details("Authority=Apple Development: x\n"))
+        self.assertEqual(len(problems), 3)
+
+    def test_is_macho(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "bin")
+            with open(path, "wb") as f:
+                f.write(b"\xcf\xfa\xed\xfe")
+            self.assertTrue(is_macho(path))
+            with open(path, "wb") as f:
+                f.write(b"#!/bin/sh\n")
+            self.assertFalse(is_macho(path))
 
 
 if __name__ == "__main__":
