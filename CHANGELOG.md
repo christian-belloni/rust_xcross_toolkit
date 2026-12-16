@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.8 (2026-12-16)
+
+- `rules_apple` is a regular dependency rather than a dev dependency
+
 ## 0.5.7 (2026-12-16)
 
 - Apple packaging derives bundle ids and versions from rules_apple providers
