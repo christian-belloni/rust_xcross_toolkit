@@ -32,8 +32,7 @@ notary_credentials = rule(
             mandatory = True,
         ),
         "issuer_id": attr.string(
-            doc = "API issuer id.",
-            mandatory = True,
+            doc = "API issuer id; leave empty for individual API keys.",
         ),
         "key_id": attr.string(
             doc = "API key id.",
@@ -56,7 +55,8 @@ def _notarize_impl(ctx):
     args.add("--output", out)
     args.add("--key", credentials.api_key)
     args.add("--key-id", credentials.key_id)
-    args.add("--issuer", credentials.issuer_id)
+    if credentials.issuer_id:
+        args.add("--issuer", credentials.issuer_id)
     if ctx.attr.staple:
         args.add("--staple")
     if ctx.attr.dry_run:

@@ -25,14 +25,15 @@ def find_tool(name):
 
 
 def notarytool_argv(tool, path, key, key_id, issuer):
-    return [
+    argv = [
         tool, "submit", path,
         "--key", key,
         "--key-id", key_id,
-        "--issuer", issuer,
-        "--wait",
-        "--output-format", "json",
     ]
+    # Individual API keys have no issuer id.
+    if issuer:
+        argv += ["--issuer", issuer]
+    return argv + ["--wait", "--output-format", "json"]
 
 
 def stapler_argv(tool, action, path):
@@ -51,7 +52,7 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--key", required=True)
     parser.add_argument("--key-id", required=True)
-    parser.add_argument("--issuer", required=True)
+    parser.add_argument("--issuer", default="")
     parser.add_argument("--staple", action="store_true")
     parser.add_argument("--notarytool", default="")
     parser.add_argument("--stapler", default="")

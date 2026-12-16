@@ -48,7 +48,7 @@ Declares App Store Connect API key credentials for notarization.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="notary_credentials-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="notary_credentials-api_key"></a>api_key |  App Store Connect API key (.p8).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
-| <a id="notary_credentials-issuer_id"></a>issuer_id |  API issuer id.   | String | required |  |
+| <a id="notary_credentials-issuer_id"></a>issuer_id |  API issuer id; leave empty for individual API keys.   | String | optional |  `""`  |
 | <a id="notary_credentials-key_id"></a>key_id |  API key id.   | String | required |  |
 
 
