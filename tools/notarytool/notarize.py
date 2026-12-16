@@ -3,8 +3,14 @@
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
+
+
+def resolved(path):
+    """Returns the real path: notarytool rejects symlinks, which Bazel uses for sandbox inputs."""
+    return os.path.realpath(path)
 
 
 def find_tool(name):
@@ -58,7 +64,13 @@ def main():
 
     notarytool = args.notarytool or find_tool("notarytool")
     result = subprocess.run(
-        notarytool_argv(notarytool, args.input, args.key, args.key_id, args.issuer),
+        notarytool_argv(
+            notarytool,
+            resolved(args.input),
+            resolved(args.key),
+            args.key_id,
+            args.issuer,
+        ),
         capture_output=True,
         text=True,
     )

@@ -1,8 +1,11 @@
+import os
+import tempfile
 import unittest
 
 from tools.notarytool.notarize import (
     notarization_result,
     notarytool_argv,
+    resolved,
     stapler_argv,
 )
 
@@ -33,6 +36,15 @@ class NotarizeTest(unittest.TestCase):
             ("Accepted", "abc"),
         )
         self.assertEqual(notarization_result("{}"), ("", ""))
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symlinks are required")
+    def test_resolved_follows_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            real = os.path.join(directory, "real.dmg")
+            open(real, "w").close()
+            link = os.path.join(directory, "link.dmg")
+            os.symlink(real, link)
+            self.assertEqual(resolved(link), os.path.realpath(real))
 
 
 if __name__ == "__main__":
