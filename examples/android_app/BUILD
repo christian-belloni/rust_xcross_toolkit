@@ -167,7 +167,6 @@ play_status(
     name = "play_status",
     artifact = ":hello_aab_package",
     credentials = ":play_credentials",
-    identity = "com.example.helloworld",
     tags = ["manual"],
 )
 
@@ -180,11 +179,11 @@ py_test(
     tags = ["manual"],
 )
 
-# Reads only the artifact's providers, so the AAB is not built.
+# Reads only the artifact's providers, so the AAB is not built; the
+# application id comes from manifest_values via an aspect.
 play_status(
     name = "play_status_metadata",
     artifact = ":hello_aab_package",
-    identity = "com.example.helloworld",
     tags = ["manual"],
 )
 

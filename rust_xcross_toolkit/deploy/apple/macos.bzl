@@ -72,6 +72,7 @@ def _macos_pkg_impl(ctx):
         AppMetadataInfo(
             entitlements = bundle.entitlements,
             identity = ctx.attr.identifier or bundle.bundle_id,
+            manifest = None,
         ),
         AppPackageInfo(
             artifact = out,
@@ -144,6 +145,7 @@ def _macos_dmg_impl(ctx):
         AppMetadataInfo(
             entitlements = ctx.attr.application[AppleBundleInfo].entitlements,
             identity = ctx.attr.application[AppleBundleInfo].bundle_id,
+            manifest = None,
         ),
         AppPackageInfo(
             artifact = out,

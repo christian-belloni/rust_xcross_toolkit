@@ -14,6 +14,7 @@ AppMetadataInfo = provider(
     fields = {
         "entitlements": "File or None: entitlements used for signing.",
         "identity": "str: bundle or package identity.",
+        "manifest": "File or None: merged Android manifest.",
     },
 )
 

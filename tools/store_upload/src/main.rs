@@ -1192,6 +1192,27 @@ fn plist_keys(data: &[u8]) -> Vec<String> {
     keys
 }
 
+fn manifest_package(manifest: &str) -> Option<String> {
+    let start = manifest.find("<manifest")?;
+    let element = &manifest[start..];
+    let end = element.find('>')?;
+    let element = &element[..end];
+    let index = element.find("package=")?;
+    let rest = &element[index + "package=".len()..];
+    let quote = rest.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let rest = &rest[1..];
+    let end = rest.find(quote)?;
+    Some(rest[..end].to_string())
+}
+
+fn android_package_name_from_manifest(path: &str) -> Result<String, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    manifest_package(&text).ok_or_else(|| format!("no package attribute in {path}"))
+}
+
 fn entitlement_keys(profile: &[u8]) -> Vec<String> {
     plist_keys(profile)
         .into_iter()
@@ -1335,6 +1356,7 @@ fn status(args: &[String]) -> Result<(), String> {
     let mut key_id_env = String::new();
     let mut application_id = String::new();
     let mut entitlements = String::new();
+    let mut manifest = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -1391,6 +1413,10 @@ fn status(args: &[String]) -> Result<(), String> {
                 entitlements = args[i + 1].clone();
                 i += 2;
             }
+            "--manifest" if i + 1 < args.len() => {
+                manifest = args[i + 1].clone();
+                i += 2;
+            }
             other => return Err(format!("unexpected argument: {other}")),
         }
     }
@@ -1400,6 +1426,11 @@ fn status(args: &[String]) -> Result<(), String> {
 
     if !STORES.contains(&store.as_str()) {
         return Err(format!("unknown store {store}; expected one of {STORES:?}"));
+    }
+
+    // The merged Android manifest carries the final application id.
+    if identity.is_empty() && !manifest.is_empty() {
+        identity = android_package_name_from_manifest(&manifest)?;
     }
 
     // The artifact is optional: without it the report only carries metadata
@@ -1851,13 +1882,19 @@ mod tests {
     fn status_without_an_artifact() {
         let dir = std::env::temp_dir().join(format!("store_upload_status_meta_{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("AndroidManifest.xml");
+        fs::write(
+            &manifest,
+            r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.app"><application /></manifest>"#,
+        )
+        .unwrap();
         let out = dir.join("status.json");
 
         status(&[
             "--store".to_string(),
             "play".to_string(),
-            "--identity".to_string(),
-            "com.example.app".to_string(),
+            "--manifest".to_string(),
+            manifest.to_str().unwrap().to_string(),
             "--output".to_string(),
             out.to_str().unwrap().to_string(),
         ])
@@ -1866,6 +1903,16 @@ mod tests {
         let report: Value = serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
         assert_eq!(report["identity"], "com.example.app");
         assert!(report["artifact"].is_null());
+    }
+
+    #[test]
+    fn manifest_package_attribute() {
+        let manifest = r#"<?xml version="1.0"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.app">
+    <application android:name=".App" />
+</manifest>"#;
+        assert_eq!(manifest_package(manifest), Some("com.example.app".to_string()));
+        assert_eq!(manifest_package("<manifest><application /></manifest>"), None);
     }
 
     #[test]

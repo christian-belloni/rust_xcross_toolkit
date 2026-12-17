@@ -31,11 +31,13 @@ def _store_status_impl(ctx):
     store = ctx.attr.store
     identity = ctx.attr.identity
     entitlements = None
+    manifest = None
     if AppMetadataInfo in ctx.attr.artifact:
         app_metadata = ctx.attr.artifact[AppMetadataInfo]
         if not identity:
             identity = app_metadata.identity
         entitlements = app_metadata.entitlements
+        manifest = app_metadata.manifest
 
     kind = package.metadata.get("artifact_kind")
     if not store:
@@ -46,8 +48,10 @@ def _store_status_impl(ctx):
         fail("store_status '%s': cannot infer a store from %s; set store" % (ctx.label.name, kind))
 
     # The application is never built, so the identity must come from a
-    # provider, the metadata or the identity attribute.
-    if store in ["play", "appstore"] and not identity:
+    # provider, the metadata or the identity attribute. Play can also read it
+    # from the merged manifest at execution time.
+    can_read_identity = bool(manifest) and store == "play"
+    if store in ["play", "appstore"] and not identity and not can_read_identity:
         fail("store_status '%s': %s status needs an identity (set identity or use a packaging rule that provides one)" % (
             ctx.label.name,
             store,
@@ -66,9 +70,15 @@ def _store_status_impl(ctx):
         args.add("--application-id", ctx.attr.application_id)
     if entitlements:
         args.add("--entitlements", entitlements)
+    if manifest and not identity:
+        args.add("--manifest", manifest)
     args.add("--output", out)
 
-    inputs = [entitlements] if entitlements else []
+    inputs = []
+    if entitlements:
+        inputs.append(entitlements)
+    if manifest and not identity:
+        inputs.append(manifest)
     if ctx.attr.credentials:
         credentials = ctx.attr.credentials[StoreCredentialsInfo]
         key = credentials.files.get("service_account") or credentials.files.get("api_key")

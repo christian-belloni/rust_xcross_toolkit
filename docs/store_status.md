@@ -38,8 +38,15 @@ target's providers are read at analysis time. The report therefore has
 `"artifact": null` and no size or digest.
 
 The identity comes from the packaging metadata, from an `AppMetadataInfo`
-provider forwarded by the Apple packaging rules, or from the `identity`
-attribute (which overrides both).
+provider forwarded by the packaging rules, or from the `identity` attribute
+(which overrides both):
+
+- Apple packages forward the bundle id and the entitlements file.
+- `android_package` (APK) forwards the merged manifest, which the tool reads for
+  the final application id.
+- `android_bundle` (AAB) forwards the `applicationId` from
+  `android_application`'s `manifest_values` (read with an aspect, since
+  rules_android exposes no provider for it).
 
 Apple packages also forward the entitlements file used for signing, so the App
 Store capability check compares the app's requested entitlements against the

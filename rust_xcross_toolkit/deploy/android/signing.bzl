@@ -1,6 +1,6 @@
 """Android signing configuration and rules."""
 
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "SigningInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppMetadataInfo", "AppPackageInfo", "SigningInfo")
 load(":toolchain.bzl", "ANDROID_PACKAGING_TOOLCHAIN_TYPE")
 
 def _android_signing_config_impl(ctx):
@@ -171,10 +171,13 @@ def _sign_android_impl(ctx):
     metadata = dict(package.metadata)
     metadata["signed"] = True
 
-    return [
+    providers = [
         DefaultInfo(files = depset([out])),
         AppPackageInfo(artifact = out, metadata = metadata, platform = "android"),
     ]
+    if AppMetadataInfo in ctx.attr.package:
+        providers.append(ctx.attr.package[AppMetadataInfo])
+    return providers
 
 sign_android = rule(
     implementation = _sign_android_impl,

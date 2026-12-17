@@ -37,7 +37,11 @@ def _ios_package_impl(ctx):
     return [
         DefaultInfo(files = depset(outputs)),
         OutputGroupInfo(**groups),
-        AppMetadataInfo(entitlements = bundle.entitlements, identity = bundle.bundle_id),
+        AppMetadataInfo(
+            entitlements = bundle.entitlements,
+            identity = bundle.bundle_id,
+            manifest = None,
+        ),
         AppPackageInfo(
             artifact = ipa,
             metadata = {
