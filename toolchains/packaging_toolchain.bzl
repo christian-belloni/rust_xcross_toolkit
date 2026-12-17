@@ -51,14 +51,18 @@ def declare_msix_toolchain(name, **kwargs):
 
 ANDROID_PACKAGING_TOOLCHAIN_TYPE = Label("//toolchains:android_packaging_toolchain_type")
 
+# The SDK toolchain registered from the root module (@androidsdk).
+_ANDROID_SDK_TOOLCHAIN_TYPE = Label("@rules_android//toolchains/android_sdk:toolchain_type")
+
 def _files_to_run(target):
     return target[DefaultInfo].files_to_run if target else None
 
 def _android_packaging_toolchain_impl(ctx):
+    sdk = ctx.toolchains[_ANDROID_SDK_TOOLCHAIN_TYPE].android_sdk_info
     return [platform_common.ToolchainInfo(
         aab_sign = ctx.attr.aab_sign[DefaultInfo].files_to_run,
-        apksigner = _files_to_run(ctx.attr.apksigner),
-        zipalign = _files_to_run(ctx.attr.zipalign),
+        apksigner = _files_to_run(ctx.attr.apksigner) or sdk.apk_signer,
+        zipalign = _files_to_run(ctx.attr.zipalign) or sdk.zip_align,
     )]
 
 android_packaging_toolchain = rule(
@@ -72,16 +76,17 @@ android_packaging_toolchain = rule(
         ),
         "apksigner": attr.label(
             cfg = "exec",
-            doc = "apksigner for APK signing (from the consumer's Android SDK).",
+            doc = "Optional apksigner override; defaults to the Android SDK toolchain's.",
             executable = True,
         ),
         "zipalign": attr.label(
             cfg = "exec",
-            doc = "zipalign for APK signing (from the consumer's Android SDK).",
+            doc = "Optional zipalign override; defaults to the Android SDK toolchain's.",
             executable = True,
         ),
     },
-    doc = "Provides the Android packaging executables.",
+    doc = "Provides the Android packaging executables (SDK tools from @androidsdk).",
+    toolchains = [_ANDROID_SDK_TOOLCHAIN_TYPE],
 )
 
 def declare_android_packaging_toolchain(name, **kwargs):

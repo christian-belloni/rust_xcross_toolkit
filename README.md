@@ -28,28 +28,10 @@ archive_override(
 )
 ```
 
-Then register the toolchains your build uses from your **root** module:
+Then register the UniFFI toolchain from your **root** module:
 
 ```starlark
-register_toolchains(
-    "@rust_xcross_toolkit//toolchains:default_uniffi",
-    # Android only: your SDK-backed packaging toolchain (declared below).
-    "//:android_packaging",
-)
-```
-
-For Android, declare the packaging toolchain in a `BUILD.bazel` file and point
-it at your Android SDK's tools (the file names come from your SDK repository):
-
-```starlark
-# BUILD.bazel (root of your workspace)
-load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "declare_android_packaging_toolchain")
-
-declare_android_packaging_toolchain(
-    name = "android_packaging",
-    apksigner = "@androidsdk//:apksigner",
-    zipalign = "@androidsdk//:zipalign",
-)
+register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
 ```
 
 - The `uniffi-bindgen` CLI is built from source through `rules_rs`, so you also
@@ -57,10 +39,10 @@ declare_android_packaging_toolchain(
   declaration is needed: the toolkit declares its own and the toolchain
   resolves it from the toolkit's module. To use prebuilt `uniffi-bindgen`
   binaries instead, see [docs/toolchains.md](docs/toolchains.md).
-- The toolkit registers its own Windows, Apple and store toolchains; only the
-  Android packaging toolchain needs explicit registration because it uses your
-  Android SDK's tools. Registrations from your root module take precedence.
-  You still need your Android SDK toolchains registered by your own module.
+- The toolkit registers its own packaging and store toolchains. For Android
+  packaging, an `@androidsdk` repository (with its toolchains registered) must
+  be visible from your root module - the packaging toolchain takes
+  `apksigner`/`zipalign` from the Android SDK toolchain.
 
 ## Usage
 
@@ -237,8 +219,8 @@ bazel test //...
   crates that re-export it must be listed in `crate_names`.
 - Swift targets require an Apple C++ toolchain (`apple_support`). The hermetic
   LLVM toolchain is a declared dependency but is not registered by default.
-- Android feature modules are not supported by the packaging rules, and APK
-  signing needs `apksigner`/`zipalign` from your Android SDK.
+- Android feature modules are not supported by the packaging rules; APK
+  signing needs an `@androidsdk` toolchain exposing `apksigner`/`zipalign`.
 - macOS packaging runs only on macOS hosts (system tools); DMG creation needs
   unsandboxed execution (`--strategy=MacosDmg=local`).
 - The App Store capability check needs a team API key: individual keys cannot

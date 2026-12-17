@@ -7,26 +7,12 @@ and [packaging_toolchain.md](packaging_toolchain.md).
 
 ## Setup
 
-Register the packaging toolchain from the **root** module:
-
-```starlark
-register_toolchains("@rust_xcross_toolkit//toolchains:default_android_packaging")
-```
-
-`default_android_packaging` carries the AAB signer but no APK tools; to sign
-APKs it needs `apksigner` and `zipalign` from your Android SDK. Declare your own
-toolchain with those set (this repository's examples use
-`sdk_android_packaging`, backed by a hermetic SDK):
-
-```starlark
-load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "declare_android_packaging_toolchain")
-
-declare_android_packaging_toolchain(
-    name = "my_android_packaging",
-    apksigner = "@androidsdk//:apksigner",
-    zipalign = "@androidsdk//:zipalign",
-)
-```
+The toolkit registers its Android packaging toolchain itself. You only need an
+`@androidsdk` repository visible from your **root** module, with its SDK
+toolchains registered as usual (`register_toolchains("@androidsdk//:all")` in
+the common rules_android setup). The packaging toolchain takes `apksigner` and
+`zipalign` from the Android SDK toolchain, so signing works without declaring
+your own toolchain.
 
 ## Build flags
 

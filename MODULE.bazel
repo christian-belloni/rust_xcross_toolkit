@@ -214,7 +214,7 @@ register_toolchains("//toolchains:default_uniffi")
 
 register_toolchains("//toolchains:default_msix")
 
-register_toolchains("//toolchains:sdk_android_packaging")
+register_toolchains("//toolchains:default_android_packaging")
 
 register_toolchains("//toolchains:default_macos_packaging")
 

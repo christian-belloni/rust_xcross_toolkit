@@ -30,18 +30,14 @@ archive_override(
     urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.7.0/rust_xcross_toolkit-0.7.0.tar.gz"],
 )
 
-register_toolchains(
-    "@rust_xcross_toolkit//toolchains:default_uniffi",
-    # Android only: the toolkit registers its Windows, Apple and store
-    # toolchains itself, but the Android packaging toolchain uses your SDK.
-    "@rust_xcross_toolkit//toolchains:default_android_packaging",
-)
+register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
 ```
 
 - A `rules_rs` Rust toolchain must also be registered.
-- The toolkit registers its own Windows, Apple and store toolchains; Android
-  is the exception because it needs your Android SDK toolchains. Registrations
-  from the root module take precedence over the toolkit's.
+- The toolkit registers its own packaging and store toolchains. For Android
+  packaging an `@androidsdk` repository (with its toolchains registered) must be
+  visible from the root module - the packaging toolchain reads
+  `apksigner`/`zipalign` from the Android SDK toolchain.
 - To use prebuilt `uniffi-bindgen` binaries instead of compiling the CLI:
 
 ```starlark
