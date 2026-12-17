@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-17)
+
+- Read-only store status reports (`store_status`, `play_status`, `appstore_status`, `microsoft_store_status`) with a uniform JSON schema and a runnable `*_summary`
+- Play, App Store and Microsoft Store status queries (latest build, review and release)
+- App Store capability compatibility check against the bundle's entitlements
+
 ## 0.5.20 (2026-12-17)
 
 - Fixed a crash in the notarization wait step (missing `sys` import)
