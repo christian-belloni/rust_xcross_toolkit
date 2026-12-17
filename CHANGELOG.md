@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (2026-12-17)
+
+- `rules_shell` is a regular dependency, so `store_status` loads from downstream modules
+
 ## 0.6.0 (2026-12-17)
 
 - Read-only store status reports (`store_status`, `play_status`, `appstore_status`, `microsoft_store_status`) with a uniform JSON schema and a runnable `*_summary`

@@ -1,6 +1,6 @@
 module(
     name = "rust_xcross_toolkit",
-    version = "0.6.0",
+    version = "0.6.1",
     bazel_compatibility = [">=8.7.0"],
 )
 
@@ -31,7 +31,7 @@ bazel_dep(name = "rules_python", version = "2.5.2")
 rules_python_config = use_extension("@rules_python//python/extensions:config.bzl", "config")
 rules_python_config.explicit_init_py(default = True)
 
-bazel_dep(name = "rules_shell", version = "0.8.0", dev_dependency = True)
+bazel_dep(name = "rules_shell", version = "0.8.0")
 
 bazel_dep(name = "rules_java", version = "9.9.0")
 bazel_dep(name = "rules_android", version = "0.8.2")
