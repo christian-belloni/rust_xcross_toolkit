@@ -12,6 +12,10 @@ PATHS = [
     "tools/uniffi_bindgen/src",
 ]
 
+# binary_repository.bzl only wires the binary into a toolchain; load target
+# renames don't change the binary, so it is compared without load statements.
+LOAD_INSENSITIVE = ["rust_xcross_toolkit/private/binary_repository.bzl"]
+
 
 def _git(args, directory):
     return subprocess.run(
@@ -55,14 +59,27 @@ def _module_inputs(directory, revision):
     return "\n".join(blocks)
 
 
+def _without_loads(directory, revision, path):
+    result = _git(["show", f"{revision}:{path}"], directory)
+    if result.returncode != 0:
+        return None
+    return "\n".join(
+        line for line in result.stdout.decode().splitlines() if not line.startswith("load(")
+    )
+
+
 def changed(previous, tag, directory=None):
     """Returns whether the binary inputs changed between two revisions."""
     if not previous or _git(["rev-parse", "-q", "--verify", previous], directory).returncode != 0:
         return True
 
     # `git diff --quiet` exits 0 when nothing changed and 1 otherwise.
-    if _git(["diff", "--quiet", previous, tag, "--", *PATHS], directory).returncode != 0:
+    paths = [path for path in PATHS if path not in LOAD_INSENSITIVE]
+    if _git(["diff", "--quiet", previous, tag, "--", *paths], directory).returncode != 0:
         return True
+    for path in LOAD_INSENSITIVE:
+        if _without_loads(directory, previous, path) != _without_loads(directory, tag, path):
+            return True
 
     # Ignore the module version bump, but not other MODULE.bazel changes.
     return _module_inputs(directory, previous) != _module_inputs(directory, tag)
