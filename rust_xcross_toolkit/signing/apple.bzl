@@ -5,6 +5,7 @@ marked no-cache/no-remote and targets are expected to be manual.
 """
 
 load("//rust_xcross_toolkit/packaging:providers.bzl", "AppMetadataInfo", "AppPackageInfo")
+load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 load("//toolchains:packaging_toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
@@ -117,6 +118,79 @@ def _notarize_impl(ctx):
     if AppMetadataInfo in ctx.attr.package:
         providers.append(ctx.attr.package[AppMetadataInfo])
     return providers
+
+def _sign_macos_impl(ctx):
+    package = ctx.attr.package[AppPackageInfo]
+    signing = ctx.attr.signing[SigningInfo]
+
+    if not signing.certificate:
+        fail("sign_macos '%s' requires a certificate in the signing configuration" % ctx.label.name)
+    if not signing.password_path:
+        fail("sign_macos '%s': set password_path (rcodesign reads the password from a file)" % ctx.label.name)
+
+    artifact = package.artifact
+    extension = "." + artifact.extension if artifact.extension else ""
+    out = ctx.actions.declare_file(ctx.label.name + extension)
+
+    args = ctx.actions.args()
+    args.add("sign")
+    args.add("--p12-file", signing.certificate)
+    args.add("--p12-password-file", signing.password_path)
+    if ctx.file.entitlements:
+        args.add("--entitlements-xml-file", ctx.file.entitlements)
+    args.add(artifact)
+    args.add(out)
+
+    inputs = [artifact, signing.certificate]
+    if ctx.file.entitlements:
+        inputs.append(ctx.file.entitlements)
+
+    ctx.actions.run(
+        inputs = inputs,
+        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].rcodesign,
+        arguments = [args],
+        outputs = [out],
+        mnemonic = "Rcodesign",
+        # Certificates must not reach a remote or disk cache.
+        execution_requirements = {
+            "no-cache": "1",
+            "no-remote": "1",
+        },
+        progress_message = "Signing %{label}",
+    )
+
+    metadata = dict(package.metadata)
+    metadata["signed"] = True
+
+    providers = [
+        DefaultInfo(files = depset([out])),
+        AppPackageInfo(artifact = out, metadata = metadata, platform = package.platform),
+    ]
+    if AppMetadataInfo in ctx.attr.package:
+        providers.append(ctx.attr.package[AppMetadataInfo])
+    return providers
+
+sign_macos = rule(
+    implementation = _sign_macos_impl,
+    attrs = {
+        "entitlements": attr.label(
+            allow_single_file = True,
+            doc = "Optional entitlements plist to embed.",
+        ),
+        "package": attr.label(
+            doc = "Package to sign (pkg, dmg or app bundle).",
+            mandatory = True,
+            providers = [AppPackageInfo],
+        ),
+        "signing": attr.label(
+            doc = "Signing credentials.",
+            mandatory = True,
+            providers = [SigningInfo],
+        ),
+    },
+    doc = "Signs a macOS artifact with rcodesign (cross-platform).",
+    toolchains = [MACOS_PACKAGING_TOOLCHAIN_TYPE],
+)
 
 notarize = rule(
     implementation = _notarize_impl,

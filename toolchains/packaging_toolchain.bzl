@@ -111,6 +111,7 @@ def _macos_packaging_toolchain_impl(ctx):
         dmg_pack = ctx.attr.dmg_pack[DefaultInfo].files_to_run,
         notarize = ctx.attr.notarize[DefaultInfo].files_to_run,
         pkg_pack = ctx.attr.pkg_pack[DefaultInfo].files_to_run,
+        rcodesign = ctx.attr.rcodesign[DefaultInfo].files_to_run,
     )]
 
 macos_packaging_toolchain = rule(
@@ -132,6 +133,12 @@ macos_packaging_toolchain = rule(
             cfg = "exec",
             default = Label("//tools/notarytool:notarize"),
             doc = "Tool that notarizes and staples .pkg/.dmg files.",
+            executable = True,
+        ),
+        "rcodesign": attr.label(
+            cfg = "exec",
+            default = Label("@rcodesign//:rcodesign"),
+            doc = "Cross-platform Apple signing tool (apple-codesign).",
             executable = True,
         ),
     },

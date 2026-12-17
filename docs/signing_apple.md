@@ -29,3 +29,26 @@ Notarizes and (by default) staples a macOS package.
 | <a id="notarize-staple"></a>staple |  Staple and validate the notarization ticket.   | Boolean | optional |  `True`  |
 
 
+<a id="sign_macos"></a>
+
+## sign_macos
+
+<pre>
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:apple.bzl", "sign_macos")
+
+sign_macos(<a href="#sign_macos-name">name</a>, <a href="#sign_macos-entitlements">entitlements</a>, <a href="#sign_macos-package">package</a>, <a href="#sign_macos-signing">signing</a>)
+</pre>
+
+Signs a macOS artifact with rcodesign (cross-platform).
+
+**ATTRIBUTES**
+
+
+| Name  | Description | Type | Mandatory | Default |
+| :------------- | :------------- | :------------- | :------------- | :------------- |
+| <a id="sign_macos-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="sign_macos-entitlements"></a>entitlements |  Optional entitlements plist to embed.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="sign_macos-package"></a>package |  Package to sign (pkg, dmg or app bundle).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="sign_macos-signing"></a>signing |  Signing credentials.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+
+
