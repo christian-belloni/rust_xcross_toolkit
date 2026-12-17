@@ -218,6 +218,11 @@ register_toolchains("//toolchains:default_macos_packaging")
 
 register_toolchains("//toolchains:default_store_upload")
 
+# Prebuilt rcodesign for cross-platform Apple signing and notarization.
+rcodesign = use_extension("//rust_xcross_toolkit/signing:extensions.bzl", "rcodesign")
+rcodesign.toolchain(version = "0.29.0")
+use_repo(rcodesign, "rcodesign")
+
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the
 # source-built one in this repository (the binaries don't exist before a
