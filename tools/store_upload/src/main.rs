@@ -572,8 +572,11 @@ fn appstore_jwt(issuer_id: &str, key_id: &str, key: &str) -> Result<String, Stri
         "aud": "appstoreconnect-v1",
     });
 
-    // Individual API keys have no issuer id; the claim must then be absent.
-    if !issuer_id.is_empty() {
+    // Team keys identify themselves with `iss`; individual keys use
+    // `sub: "user"` instead and must not set `iss`.
+    if issuer_id.is_empty() {
+        claims["sub"] = json!("user");
+    } else {
         claims["iss"] = json!(issuer_id);
     }
     let encoding_key =
@@ -1874,8 +1877,13 @@ mod tests {
             serde_json::from_slice(&b64url_decode(payload)).unwrap()
         };
 
-        assert_eq!(claims(appstore_jwt("issuer-id", "key-id", key).unwrap())["iss"], "issuer-id");
-        assert!(claims(appstore_jwt("", "key-id", key).unwrap()).get("iss").is_none());
+        let team = claims(appstore_jwt("issuer-id", "key-id", key).unwrap());
+        assert_eq!(team["iss"], "issuer-id");
+        assert!(team.get("sub").is_none());
+
+        let individual = claims(appstore_jwt("", "key-id", key).unwrap());
+        assert_eq!(individual["sub"], "user");
+        assert!(individual.get("iss").is_none());
     }
 
     #[test]
