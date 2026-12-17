@@ -119,6 +119,9 @@ Rules by platform:
 - **Store uploads**: `store_upload` (with `play_upload`, `appstore_upload` and
   `microsoft_store_upload`) produces a hermetic upload plan; the `store_upload`
   tool publishes it.
+- **Store status**: `store_status` (with `play_status`, `appstore_status` and
+  `microsoft_store_status`) writes a read-only JSON report for an artifact's
+  store entry, plus a runnable `<name>_summary` target.
 
 Every packaging rule returns `AppPackageInfo`, so downstream rules can consume
 `artifact` and `metadata` uniformly.

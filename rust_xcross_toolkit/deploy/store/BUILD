@@ -2,6 +2,8 @@ load(":toolchain.bzl", "declare_store_upload_toolchain")
 
 exports_files([
     "providers.bzl",
+    "status.bzl",
+    "summary.sh",
     "toolchain.bzl",
     "upload.bzl",
 ])

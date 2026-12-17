@@ -20,7 +20,9 @@ usage:
   store_upload plan --store <play|appstore|windows> --artifact <file> --output <file> [--setting key=value]...
   store_upload publish --plan <file> --credentials <file>
       [--track <track>] [--issuer-id <id>] [--key-id <id>] [--altool <path>]
-      [--api-endpoint <url>] [--token-endpoint <url>]";
+      [--api-endpoint <url>] [--token-endpoint <url>]
+  store_upload status --store <play|appstore|windows> --artifact <file> --output <file> [--identity <id>]
+  store_upload summary --input <report.json>";
 
 const STORES: &[&str] = &["play", "appstore", "windows"];
 
@@ -858,11 +860,153 @@ fn publish(args: &[String]) -> Result<(), String> {
     }
 }
 
+fn summary_lines(report: &Value) -> Vec<String> {
+    let text = |key: &str| report[key].as_str().unwrap_or("-").to_string();
+    let mut lines = vec![
+        format!("store:    {}", text("store")),
+        format!("identity: {}", text("identity")),
+        format!(
+            "artifact: {} ({})",
+            report["artifact"]["kind"].as_str().unwrap_or("-"),
+            report["artifact"]["sha256"].as_str().unwrap_or("-"),
+        ),
+    ];
+
+    for (key, label) in [
+        ("latest_build", "build"),
+        ("latest_review", "review"),
+        ("latest_release", "release"),
+    ] {
+        let value = &report[key];
+        let rendered = if value.is_null() {
+            "none".to_string()
+        } else {
+            value["id"].as_str().unwrap_or("-").to_string()
+        };
+        lines.push(format!("{:<8} {}", format!("{label}:"), rendered));
+    }
+
+    lines.push("compatibility:".to_string());
+    let empty = Vec::new();
+    for entry in report["compatibility"].as_array().unwrap_or(&empty) {
+        let than = |key: &str| {
+            entry[key]
+                .as_array()
+                .map(|values| {
+                    values
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                })
+                .unwrap_or_default()
+        };
+        lines.push(format!(
+            "  {:<20} {} declared=[{}] store=[{}]",
+            entry["name"].as_str().unwrap_or("-"),
+            if entry["ok"].as_bool().unwrap_or(false) {
+                "ok"
+            } else {
+                "MISMATCH"
+            },
+            than("declared"),
+            than("store"),
+        ));
+    }
+    lines
+}
+
+fn status(args: &[String]) -> Result<(), String> {
+    let mut store = None;
+    let mut artifact = None;
+    let mut identity = String::new();
+    let mut output = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--store" if i + 1 < args.len() => {
+                store = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--artifact" if i + 1 < args.len() => {
+                artifact = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--identity" if i + 1 < args.len() => {
+                identity = args[i + 1].clone();
+                i += 2;
+            }
+            "--output" if i + 1 < args.len() => {
+                output = Some(args[i + 1].clone());
+                i += 2;
+            }
+            other => return Err(format!("unexpected argument: {other}")),
+        }
+    }
+
+    let store = store.ok_or("--store is required")?;
+    let artifact = artifact.ok_or("--artifact is required")?;
+    let output = output.ok_or("--output is required")?;
+
+    if !STORES.contains(&store.as_str()) {
+        return Err(format!("unknown store {store}; expected one of {STORES:?}"));
+    }
+    let kind = artifact_kind(&artifact);
+    let accepted = allowed(&store, KINDS).unwrap_or(&[]);
+    if !accepted.contains(&kind) {
+        return Err(format!("{store} accepts {accepted:?}, got {kind} ({artifact})"));
+    }
+
+    if identity.is_empty() && store == "play" {
+        identity = android_package_name_from(&artifact)?;
+    }
+
+    let size = fs::metadata(&artifact)
+        .map_err(|e| format!("cannot stat {artifact}: {e}"))?
+        .len();
+    let digest = sha256(&artifact)?;
+
+    let report = json!({
+        "store": store,
+        "identity": identity,
+        "artifact": {
+            "kind": kind,
+            "path": artifact,
+            "sha256": digest,
+            "size": size,
+        },
+        "latest_build": Value::Null,
+        "latest_review": Value::Null,
+        "latest_release": Value::Null,
+        "compatibility": [],
+    });
+    fs::write(&output, serde_json::to_string_pretty(&report).unwrap() + "\n")
+        .map_err(|e| format!("cannot write {output}: {e}"))
+}
+
+fn summary(args: &[String]) -> Result<(), String> {
+    if args.len() != 2 || args[0] != "--input" {
+        return Err("usage: summary --input <report.json>".to_string());
+    }
+    let report: Value = serde_json::from_str(
+        &fs::read_to_string(&args[1]).map_err(|e| format!("cannot read {}: {e}", args[1]))?,
+    )
+    .map_err(|e| format!("invalid report JSON: {e}"))?;
+
+    for line in summary_lines(&report) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("plan") => plan(&args[1..]),
         Some("publish") => publish(&args[1..]),
+        Some("status") => status(&args[1..]),
+        Some("summary") => summary(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -1059,6 +1203,25 @@ mod tests {
             requests[4],
             "POST /androidpublisher/v3/applications/com.example.app/edits/edit-1:commit"
         );
+    }
+
+    #[test]
+    fn summary_renders() {
+        let report = json!({
+            "store": "play",
+            "identity": "com.example.app",
+            "artifact": {"kind": "aab", "path": "a.aab", "sha256": "abc", "size": 1},
+            "latest_build": {"id": "42"},
+            "latest_review": Value::Null,
+            "latest_release": Value::Null,
+            "compatibility": [
+                {"name": "app_groups", "declared": ["g"], "store": ["g"], "ok": true},
+            ],
+        });
+        let lines = summary_lines(&report);
+        assert!(lines.iter().any(|line| line.contains("com.example.app")));
+        assert!(lines.iter().any(|line| line.contains("42")));
+        assert!(lines.iter().any(|line| line.contains("app_groups") && line.contains("ok")));
     }
 
     #[test]

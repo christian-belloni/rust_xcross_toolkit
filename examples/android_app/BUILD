@@ -5,6 +5,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
 load("//rust_xcross_toolkit/deploy/android:packaging.bzl", "android_bundle", "android_package")
 load("//rust_xcross_toolkit/deploy/android:signing.bzl", "android_signing_config", "sign_android")
+load("//rust_xcross_toolkit/deploy/store:status.bzl", "play_status")
 load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_credentials")
 
 package(default_visibility = ["//visibility:public"])
@@ -158,6 +159,22 @@ py_test(
         ":play_plan",
     ],
     main = "play_plan_test.py",
+    tags = ["manual"],
+)
+
+play_status(
+    name = "play_status",
+    artifact = ":hello_aab_package",
+    credentials = ":play_credentials",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "play_status_test",
+    srcs = ["play_status_test.py"],
+    args = ["$(rootpath :play_status)"],
+    data = [":play_status"],
+    main = "play_status_test.py",
     tags = ["manual"],
 )
 
