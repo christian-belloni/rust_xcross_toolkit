@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.7 (2026-12-17)
+
+- `store_status` never builds the inspected package: it reads the packaging providers only (`artifact` is mandatory, `artifact_details` is gone)
+- Apple packages forward the bundle id and signing entitlements; the App Store capability check no longer needs the IPA
+- Android packages forward the merged manifest (APK) or the `applicationId` read from `manifest_values` (AAB), so Play status no longer needs `identity`
+- The status tool accepts `--entitlements` and `--manifest` metadata inputs
+
 ## 0.6.6 (2026-12-17)
 
 - `store_status` can query a store by identity without building the app: `artifact` is optional and `artifact_details = False` reads only the artifact metadata
