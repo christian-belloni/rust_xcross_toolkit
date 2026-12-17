@@ -3,7 +3,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//rust_xcross_toolkit/deploy/apple:macos.bzl", "macos_dmg", "macos_pkg")
-load("//rust_xcross_toolkit/deploy/apple:notarization.bzl", "notarize", "notary_credentials")
+load("//rust_xcross_toolkit/deploy/apple:notarization.bzl", "notarize")
 load("//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
 load("//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload")
 
@@ -56,8 +56,9 @@ sh_test(
     tags = ["manual"],
 )
 
-notary_credentials(
-    name = "notary_credentials",
+# One credential target serves both notarization and store uploads.
+appstore_credentials(
+    name = "appstore_credentials",
     api_key = "signing/dummy.p8",
     issuer_id = "test-issuer",
     key_id = "test-key",
@@ -66,21 +67,16 @@ notary_credentials(
 # dry_run copies the artifacts; real notarization needs Apple credentials.
 notarize(
     name = "pkg_notarized",
-    credentials = ":notary_credentials",
+    credentials = ":appstore_credentials",
     dry_run = True,
     package = ":app_pkg",
 )
 
 notarize(
     name = "dmg_notarized",
-    credentials = ":notary_credentials",
+    credentials = ":appstore_credentials",
     dry_run = True,
     package = ":app_dmg",
-)
-
-appstore_credentials(
-    name = "appstore_credentials",
-    api_key = "signing/dummy.p8",
 )
 
 appstore_upload(

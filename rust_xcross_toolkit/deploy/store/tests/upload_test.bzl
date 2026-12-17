@@ -1,8 +1,8 @@
 """Analysis tests for store upload validation."""
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
-load("//rust_xcross_toolkit/deploy/store:providers.bzl", "StoreCredentialsInfo", "StoreUploadInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "StoreCredentialsInfo")
+load("//rust_xcross_toolkit/deploy/store:providers.bzl", "StoreUploadInfo")
 load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_upload")
 
 def _fake_package_impl(ctx):
@@ -23,7 +23,7 @@ _fake_package = rule(
 )
 
 def _fake_credentials_impl(ctx):
-    return [StoreCredentialsInfo(env = {}, files = {}, store = ctx.attr.store)]
+    return [StoreCredentialsInfo(env = {}, files = {}, store = ctx.attr.store, values = {})]
 
 _fake_credentials = rule(
     implementation = _fake_credentials_impl,

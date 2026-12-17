@@ -95,19 +95,21 @@ See [credentials.md](credentials.md) for the certificate sources.
 ## Notarization
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:notarization.bzl", "notarize", "notary_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:notarization.bzl", "notarize")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
 
-notary_credentials(
-    name = "notary_credentials",
+# The same credentials target also works for appstore_upload.
+appstore_credentials(
+    name = "appstore_credentials",
     api_key = "//ci:AuthKey_ABC123.p8",
-    issuer_id = "00000000-0000-0000-0000-000000000000",
     key_id = "ABC123",
+    issuer_id = "00000000-0000-0000-0000-000000000000",  # omit for individual keys
 )
 
 notarize(
     name = "pkg_notarized",
     package = ":app_pkg",
-    credentials = ":notary_credentials",
+    credentials = ":appstore_credentials",
 )
 ```
 

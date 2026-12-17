@@ -91,7 +91,7 @@ msix_bundle(
 - Windows: `msix_bundle`, `msixbundle`, `appinstaller`, `signing_config` + `sign_msix`
   (hermetic jsign signer by default; optional `signtool_signer`).
 - Android: `android_package` (APK), `android_bundle` (AAB), `android_signing_config` + `sign_android`.
-- Apple: `ios_package`, `macos_pkg`, `macos_dmg`, `notary_credentials` + `notarize`.
+- Apple: `ios_package`, `macos_pkg`, `macos_dmg`, `appstore_credentials` + `notarize`.
 - All packaging rules return `AppPackageInfo` (from
   `@rust_xcross_toolkit//rust_xcross_toolkit/deploy:providers.bzl`), so downstream
   rules can consume `artifact` and `metadata` uniformly.

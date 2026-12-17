@@ -48,3 +48,25 @@ Signing credentials and parameters.
 | <a id="SigningInfo-timestamp_url"></a>timestamp_url |  str: RFC3161 timestamp server, or empty.    |
 
 
+<a id="StoreCredentialsInfo"></a>
+
+## StoreCredentialsInfo
+
+<pre>
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy:providers.bzl", "StoreCredentialsInfo")
+
+StoreCredentialsInfo(<a href="#StoreCredentialsInfo-env">env</a>, <a href="#StoreCredentialsInfo-files">files</a>, <a href="#StoreCredentialsInfo-store">store</a>, <a href="#StoreCredentialsInfo-values">values</a>)
+</pre>
+
+Credentials for a store publisher.
+
+**FIELDS**
+
+| Name  | Description |
+| :------------- | :------------- |
+| <a id="StoreCredentialsInfo-env"></a>env |  dict[str, str]: environment variable names for secret values by role    |
+| <a id="StoreCredentialsInfo-files"></a>files |  dict[str, File]: credential files by role    |
+| <a id="StoreCredentialsInfo-store"></a>store |  str: play, appstore or windows    |
+| <a id="StoreCredentialsInfo-values"></a>values |  dict[str, str]: non-secret literal values by role (issuer_id, key_id, keychain_profile)    |
+
+

@@ -4,8 +4,8 @@ The `store_upload` rule produces a hermetic, diffable JSON plan for an
 artifact. Publishing is a separate, non-hermetic step.
 """
 
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
-load(":providers.bzl", "StoreCredentialsInfo", "StoreUploadInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "StoreCredentialsInfo")
+load(":providers.bzl", "StoreUploadInfo")
 load(":toolchain.bzl", "STORE_UPLOAD_TOOLCHAIN_TYPE")
 
 _ACCEPTED_KINDS = {

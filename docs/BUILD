@@ -203,7 +203,7 @@ bzl_library(
 bzl_library(
     name = "store_credentials",
     srcs = ["//rust_xcross_toolkit/deploy/store:credentials.bzl"],
-    deps = [":store_providers"],
+    deps = [":deploy_providers"],
 )
 
 bzl_library(

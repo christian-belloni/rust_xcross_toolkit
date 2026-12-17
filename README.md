@@ -114,8 +114,8 @@ Rules by platform:
 - **Android**: `android_package` (APK), `android_bundle` (AAB), and
   `android_signing_config` + `sign_android` (feature modules are not supported
   yet).
-- **Apple**: `ios_package`, `macos_pkg`, `macos_dmg`, and `notary_credentials` +
-  `notarize`.
+- **Apple**: `ios_package`, `macos_pkg`, `macos_dmg`, and `appstore_credentials`
+  + `notarize`.
 - **Store uploads**: `store_upload` (with `play_upload`, `appstore_upload` and
   `microsoft_store_upload`) produces a hermetic upload plan; the `store_upload`
   tool publishes it.

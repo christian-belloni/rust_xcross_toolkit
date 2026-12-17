@@ -53,6 +53,7 @@ ios_package(
 appstore_credentials(
     name = "appstore_credentials",
     api_key = "signing/dummy.p8",
+    key_id = "test-key",
     tags = ["manual"],
 )
 

@@ -10,7 +10,7 @@ consume it, and how to obtain the credential.
 | Certificate password | `SigningInfo.password_env` / `password_path` | `sign_msix`, `macos_pkg` | `--action_env` or password file |
 | Android keystore | `SigningInfo` (`android_signing_config`) | `sign_android` | file label |
 | Android passwords | `SigningInfo.password_env` / `password_path` / `key_password_env` / `key_password_path` | `sign_android` | `--action_env` or password file |
-| App Store Connect API key | `NotaryCredentialsInfo` (`notary_credentials`), `StoreCredentialsInfo` (`appstore_credentials`) | `notarize`, `appstore_upload` | file + ids |
+| App Store Connect API key | `StoreCredentialsInfo` (`appstore_credentials`) | `notarize`, `appstore_upload` | file + ids |
 | Google Play service account | `StoreCredentialsInfo` (`play_credentials`) | `play_upload` | file label |
 | Microsoft Entra application | `StoreCredentialsInfo` (`microsoft_store_credentials`) | `microsoft_store_upload` | credentials JSON |
 
@@ -169,7 +169,7 @@ Menu names in the consoles change over time; the permission that matters is
 ## App Store Connect API key
 
 Consumed by `appstore_upload` / `store_upload(store = "appstore")` and
-`notarize` / `notary_credentials`.
+`notarize` - both use the same `appstore_credentials` target.
 
 1. In [App Store Connect](https://appstoreconnect.apple.com):
    *Users and Access → Integrations (Keys) → App Store Connect API*.
@@ -179,14 +179,16 @@ Consumed by `appstore_upload` / `store_upload(store = "appstore")` and
    **Issuer ID** shown on the page.
 
 ```starlark
-notary_credentials(
-    name = "notary_credentials",
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
+
+appstore_credentials(
+    name = "appstore_credentials",
     api_key = "@ci:AuthKey_ABC123.p8",
-    issuer_id = "00000000-0000-0000-0000-000000000000",
+    issuer_id = "00000000-0000-0000-0000-000000000000",  # omit for individual keys
     key_id = "ABC123",
 )
 
-notarize(name = "pkg_notarized", package = ":app_pkg", credentials = ":notary_credentials")
+notarize(name = "pkg_notarized", package = ":app_pkg", credentials = ":appstore_credentials")
 ```
 
 For a keychain-based setup, store the credentials once and reference the profile:
@@ -195,7 +197,7 @@ For a keychain-based setup, store the credentials once and reference the profile
 xcrun notarytool store-credentials AC_NOTARY --key AuthKey.p8 --key-id KEY --issuer ISSUER
 ```
 ```starlark
-notary_credentials(name = "notary_credentials", keychain_profile = "AC_NOTARY")
+appstore_credentials(name = "appstore_credentials", keychain_profile = "AC_NOTARY")
 ```
 The publisher stages the key at
 `$HOME/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8` for `altool`; you can

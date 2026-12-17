@@ -1,8 +1,7 @@
 """Read-only store status reports."""
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
-load("//rust_xcross_toolkit/deploy/store:providers.bzl", "StoreCredentialsInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "StoreCredentialsInfo")
 load("//rust_xcross_toolkit/deploy/store:toolchain.bzl", "STORE_UPLOAD_TOOLCHAIN_TYPE")
 
 StoreStatusInfo = provider(
@@ -51,10 +50,15 @@ def _store_status_impl(ctx):
         if key:
             args.add("--credentials", key)
             inputs.append(key)
-        if credentials.env.get("issuer_id"):
-            args.add("--issuer-env", credentials.env["issuer_id"])
-        if credentials.env.get("key_id"):
-            args.add("--key-id-env", credentials.env["key_id"])
+        # Literal identifiers win over environment variable names.
+        for role, value_flag, env_flag in [
+            ("issuer_id", "--issuer-id", "--issuer-env"),
+            ("key_id", "--key-id", "--key-id-env"),
+        ]:
+            if credentials.values.get(role):
+                args.add(value_flag, credentials.values[role])
+            elif credentials.env.get(role):
+                args.add(env_flag, credentials.env[role])
 
     ctx.actions.run(
         inputs = inputs,

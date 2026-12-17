@@ -2,27 +2,6 @@
 
 Providers for store uploads.
 
-<a id="StoreCredentialsInfo"></a>
-
-## StoreCredentialsInfo
-
-<pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:providers.bzl", "StoreCredentialsInfo")
-
-StoreCredentialsInfo(<a href="#StoreCredentialsInfo-env">env</a>, <a href="#StoreCredentialsInfo-files">files</a>, <a href="#StoreCredentialsInfo-store">store</a>)
-</pre>
-
-Credentials for a store publisher.
-
-**FIELDS**
-
-| Name  | Description |
-| :------------- | :------------- |
-| <a id="StoreCredentialsInfo-env"></a>env |  dict[str, str]: environment variable names for secrets    |
-| <a id="StoreCredentialsInfo-files"></a>files |  dict[str, File]: credential files by role    |
-| <a id="StoreCredentialsInfo-store"></a>store |  str: play, appstore or windows    |
-
-
 <a id="StoreUploadInfo"></a>
 
 ## StoreUploadInfo

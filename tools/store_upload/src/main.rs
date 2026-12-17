@@ -566,12 +566,16 @@ fn appstore_jwt(issuer_id: &str, key_id: &str, key: &str) -> Result<String, Stri
         .as_secs();
     let mut header = Header::new(Algorithm::ES256);
     header.kid = Some(key_id.to_string());
-    let claims = json!({
-        "iss": issuer_id,
+    let mut claims = json!({
         "iat": now,
         "exp": now + 600,
         "aud": "appstoreconnect-v1",
     });
+
+    // Individual API keys have no issuer id; the claim must then be absent.
+    if !issuer_id.is_empty() {
+        claims["iss"] = json!(issuer_id);
+    }
     let encoding_key =
         EncodingKey::from_ec_pem(key.as_bytes()).map_err(|e| format!("invalid EC key: {e}"))?;
     encode(&header, &claims, &encoding_key).map_err(|e| format!("cannot sign JWT: {e}"))
@@ -1788,6 +1792,35 @@ mod tests {
         assert_eq!(requests[0], "POST /token");
         assert_eq!(requests[1], "GET /androidpublisher/v3/applications/com.example.app/bundles");
         assert_eq!(requests[2], "GET /androidpublisher/v3/applications/com.example.app/tracks");
+    }
+
+    fn b64url_decode(input: &str) -> Vec<u8> {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = Vec::new();
+        let mut buffer: u32 = 0;
+        let mut bits = 0;
+        for byte in input.bytes().filter(|b| *b != b'=') {
+            let value = ALPHABET.iter().position(|c| *c == byte).unwrap() as u32;
+            buffer = (buffer << 6) | value;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push((buffer >> bits) as u8);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn appstore_jwt_omits_an_empty_issuer() {
+        let key = include_str!("../testdata/test_key_ec.pem");
+        let claims = |jwt: String| -> Value {
+            let payload = jwt.split('.').nth(1).unwrap();
+            serde_json::from_slice(&b64url_decode(payload)).unwrap()
+        };
+
+        assert_eq!(claims(appstore_jwt("issuer-id", "key-id", key).unwrap())["iss"], "issuer-id");
+        assert!(claims(appstore_jwt("", "key-id", key).unwrap()).get("iss").is_none());
     }
 
     #[test]
