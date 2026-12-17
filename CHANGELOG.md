@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.8 (2026-12-17)
+
+- App Store JWT: individual API keys send `sub: "user"` instead of an empty issuer, fixing 401 errors in `appstore_status`
+
 ## 0.6.7 (2026-12-17)
 
 - `store_status` never builds the inspected package: it reads the packaging providers only (`artifact` is mandatory, `artifact_details` is gone)
