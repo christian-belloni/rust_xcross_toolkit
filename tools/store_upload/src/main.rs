@@ -22,6 +22,7 @@ usage:
       [--track <track>] [--issuer-id <id>] [--key-id <id>] [--altool <path>]
       [--api-endpoint <url>] [--token-endpoint <url>]
   store_upload status --store <play|appstore|windows> --artifact <file> --output <file> [--identity <id>]
+      [--credentials <file>] [--api-endpoint <url>] [--token-endpoint <url>]
   store_upload summary --input <report.json>";
 
 const STORES: &[&str] = &["play", "appstore", "windows"];
@@ -916,11 +917,94 @@ fn summary_lines(report: &Value) -> Vec<String> {
     lines
 }
 
+fn latest_version_code(bundles: &Value) -> Option<i64> {
+    bundles["bundles"]
+        .as_array()?
+        .iter()
+        .filter_map(|bundle| bundle["versionCode"].as_i64())
+        .max()
+}
+
+fn latest_track_releases(tracks: &Value) -> (Value, Value) {
+    let mut review: Option<(i64, Value)> = None;
+    let mut release: Option<(i64, Value)> = None;
+
+    let empty = Vec::new();
+    for track in tracks["tracks"].as_array().unwrap_or(&empty) {
+        for entry in track["releases"].as_array().unwrap_or(&empty) {
+            let code = entry["versionCodes"]
+                .as_array()
+                .unwrap_or(&empty)
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(|value| value.parse::<i64>().ok())
+                .max()
+                .unwrap_or(0);
+            let status = entry["status"].as_str().unwrap_or("");
+            let value = json!({"id": code.to_string(), "status": status});
+
+            let mut newer = |current: &Option<(i64, Value)>| current.as_ref().map(|(c, _)| code > *c).unwrap_or(true);
+            match status {
+                "halted" | "inProgress" => {
+                    if newer(&review) {
+                        review = Some((code, value));
+                    }
+                }
+                "completed" => {
+                    if newer(&release) {
+                        release = Some((code, value));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    (
+        review.map(|(_, value)| value).unwrap_or(Value::Null),
+        release.map(|(_, value)| value).unwrap_or(Value::Null),
+    )
+}
+
+fn play_status(
+    package_name: &str,
+    credentials: &str,
+    api_endpoint: &str,
+    token_endpoint: &str,
+) -> Result<(Value, Value, Value), String> {
+    let (email, key, token_uri) = service_account(credentials)?;
+    let token_uri = if token_endpoint.is_empty() {
+        token_uri
+    } else {
+        token_endpoint.to_string()
+    };
+    let token = access_token(&email, &key, &token_uri)?;
+    let authorization = format!("Bearer {token}");
+    let base = format!("{api_endpoint}/androidpublisher/v3/applications/{package_name}");
+
+    let bundles = call!(ureq::get(format!("{base}/bundles"))
+        .header("Authorization", &authorization)
+        .call());
+    let build = latest_version_code(&bundles)
+        .map(|code| json!({"id": code.to_string()}))
+        .unwrap_or(Value::Null);
+
+    let tracks = call!(ureq::get(format!("{base}/tracks"))
+        .header("Authorization", &authorization)
+        .call());
+    let (review, release) = latest_track_releases(&tracks);
+
+    Ok((build, review, release))
+}
+
 fn status(args: &[String]) -> Result<(), String> {
     let mut store = None;
     let mut artifact = None;
     let mut identity = String::new();
     let mut output = None;
+    let mut credentials = String::new();
+    let mut api_endpoint = String::new();
+    let mut token_endpoint = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -939,6 +1023,18 @@ fn status(args: &[String]) -> Result<(), String> {
             }
             "--output" if i + 1 < args.len() => {
                 output = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--credentials" if i + 1 < args.len() => {
+                credentials = args[i + 1].clone();
+                i += 2;
+            }
+            "--api-endpoint" if i + 1 < args.len() => {
+                api_endpoint = args[i + 1].clone();
+                i += 2;
+            }
+            "--token-endpoint" if i + 1 < args.len() => {
+                token_endpoint = args[i + 1].clone();
                 i += 2;
             }
             other => return Err(format!("unexpected argument: {other}")),
@@ -967,6 +1063,24 @@ fn status(args: &[String]) -> Result<(), String> {
         .len();
     let digest = sha256(&artifact)?;
 
+    let mut latest_build = Value::Null;
+    let mut latest_review = Value::Null;
+    let mut latest_release = Value::Null;
+    if store == "play" && !credentials.is_empty() {
+        if identity.is_empty() {
+            return Err("cannot query the Play Store without an application id".to_string());
+        }
+        let (build, review, release) = play_status(
+            &identity,
+            &credentials,
+            if api_endpoint.is_empty() { PLAY_API } else { &api_endpoint },
+            &token_endpoint,
+        )?;
+        latest_build = build;
+        latest_review = review;
+        latest_release = release;
+    }
+
     let report = json!({
         "store": store,
         "identity": identity,
@@ -976,9 +1090,9 @@ fn status(args: &[String]) -> Result<(), String> {
             "sha256": digest,
             "size": size,
         },
-        "latest_build": Value::Null,
-        "latest_review": Value::Null,
-        "latest_release": Value::Null,
+        "latest_build": latest_build,
+        "latest_review": latest_review,
+        "latest_release": latest_release,
         "compatibility": [],
     });
     fs::write(&output, serde_json::to_string_pretty(&report).unwrap() + "\n")
@@ -1222,6 +1336,69 @@ mod tests {
         assert!(lines.iter().any(|line| line.contains("com.example.app")));
         assert!(lines.iter().any(|line| line.contains("42")));
         assert!(lines.iter().any(|line| line.contains("app_groups") && line.contains("ok")));
+    }
+
+    #[test]
+    fn play_status_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = vec![
+                r#"{"access_token":"token"}"#.to_string(),
+                r#"{"bundles":[{"versionCode":41},{"versionCode":42}]}"#.to_string(),
+                r#"{"tracks":[
+                    {"track":"internal","releases":[{"versionCodes":["42"],"status":"inProgress"}]},
+                    {"track":"production","releases":[{"versionCodes":["40"],"status":"completed"}]}
+                ]}"#
+                .to_string(),
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, _) = read_request(&mut stream);
+                requests.push(format!("{method} {path}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_play_status_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let credentials = dir.join("service_account.json");
+        fs::write(
+            &credentials,
+            serde_json::to_string(&json!({
+                "client_email": "test@example.com",
+                "private_key": TEST_KEY,
+                "token_uri": format!("http://{address}/token"),
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let (build, review, release) = play_status(
+            "com.example.app",
+            credentials.to_str().unwrap(),
+            &format!("http://{address}"),
+            "",
+        )
+        .unwrap();
+
+        assert_eq!(build, json!({"id": "42"}));
+        assert_eq!(review, json!({"id": "42", "status": "inProgress"}));
+        assert_eq!(release, json!({"id": "40", "status": "completed"}));
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0], "POST /token");
+        assert_eq!(requests[1], "GET /androidpublisher/v3/applications/com.example.app/bundles");
+        assert_eq!(requests[2], "GET /androidpublisher/v3/applications/com.example.app/tracks");
     }
 
     #[test]

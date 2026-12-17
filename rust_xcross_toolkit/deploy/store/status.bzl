@@ -42,8 +42,16 @@ def _store_status_impl(ctx):
         args.add("--identity", identity)
     args.add("--output", out)
 
+    inputs = [package.artifact]
+    if ctx.attr.credentials:
+        credentials = ctx.attr.credentials[StoreCredentialsInfo]
+        service_account = credentials.files.get("service_account")
+        if service_account:
+            args.add("--credentials", service_account)
+            inputs.append(service_account)
+
     ctx.actions.run(
-        inputs = [package.artifact],
+        inputs = inputs,
         executable = ctx.toolchains[STORE_UPLOAD_TOOLCHAIN_TYPE].upload,
         arguments = [args],
         outputs = [out],
