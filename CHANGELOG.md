@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 (2026-12-17)
+
+- Documentation: Kotlin and Android adapter pages, store status guide, Android and Apple packaging guides
+- Corrected signing docs (shared `signing_config` load path, `password_path`) and stale version references
+- The release process now includes a documentation review step
+
 ## 0.6.1 (2026-12-17)
 
 - `rules_shell` is a regular dependency, so `store_status` loads from downstream modules
