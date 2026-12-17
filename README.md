@@ -89,23 +89,7 @@ umbrella modulemap.
 ## Packaging
 
 The `deploy/` rules package applications for distribution on Windows, Android,
-iOS and macOS:
-
-```starlark
-load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
-
-msix_bundle(
-    name = "app_msix",
-    assets = [
-        "assets/Square44x44Logo.png",
-        "assets/Square150x150Logo.png",
-        "assets/StoreLogo.png",
-    ],
-    executable = "app.exe",
-    identity_name = "com.example.app",
-    payload = {":app": "app.exe"},
-)
-```
+iOS and macOS. Each platform has a guide with full examples (linked below).
 
 Rules by platform:
 
@@ -120,18 +104,20 @@ Rules by platform:
   `microsoft_store_upload`) produces a hermetic upload plan; the `store_upload`
   tool publishes it.
 - **Store status**: `store_status` (with `play_status`, `appstore_status` and
-  `microsoft_store_status`) writes a read-only JSON report for an artifact's
+  `microsoft_store_status`) writes a read-only JSON report for an application's
   store entry, plus a runnable `<name>_summary` target.
 
 Every packaging rule returns `AppPackageInfo`, so downstream rules can consume
 `artifact` and `metadata` uniformly.
 
-Packaging executables come from platform toolchains, which must be registered
-by your root module (see [`AGENTS.md`](AGENTS.md) for the full list).
+Packaging executables come from platform toolchains. The toolkit registers its
+own for Windows, Apple and store uploads; Android is the exception - your root
+module must register your Android SDK toolchains and a packaging toolchain that
+points at them (see [`AGENTS.md`](AGENTS.md)).
 
 Credential acquisition (certificates, keystores, store API keys) is documented
 in [docs/credentials.md](docs/credentials.md). Platform guides live in
-[deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md),
+[docs/windows_packaging_guide.md](docs/windows_packaging_guide.md),
 [docs/android_packaging_guide.md](docs/android_packaging_guide.md) and
 [docs/apple_packaging_guide.md](docs/apple_packaging_guide.md).
 

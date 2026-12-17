@@ -1,4 +1,4 @@
-# Windows packaging
+# Windows packaging guide
 
 MSIX packaging rules. They produce **unsigned** packages: the archives are
 structurally valid (manifest, content types, block map) but not installable

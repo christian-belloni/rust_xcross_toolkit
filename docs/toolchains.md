@@ -3,7 +3,7 @@
 The UniFFI rules never hardcode a `uniffi-bindgen` binary: they read it from a
 Bazel toolchain. This page covers the architecture, setup, version matching and
 supported platforms. The generated API reference is in
-[toolchain.md](toolchain.md).
+[uniffi_toolchain.md](uniffi_toolchain.md).
 
 ## Architecture
 

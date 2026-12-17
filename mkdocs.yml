@@ -29,15 +29,15 @@ nav:
       - Kotlin adapter: kotlin.md
       - Android adapter: android.md
       - Python adapter: python.md
-      - Signing config: deploy_signing_config.md
-      - UniFFI toolchain: toolchain.md
+      - Signing config: signing_config.md
+      - UniFFI toolchain: uniffi_toolchain.md
   - Windows packaging:
-      - Guide: windows-packaging.md
-      - msix_bundle: deploy_msix.md
-      - msixbundle: deploy_msixbundle.md
-      - appinstaller: deploy_appinstaller.md
-      - Signing: deploy_signing.md
-      - Toolchain: deploy_msix_toolchain.md
+      - Guide: windows_packaging_guide.md
+      - msix_bundle: windows_msix.md
+      - msixbundle: windows_msixbundle.md
+      - appinstaller: windows_appinstaller.md
+      - Signing: windows_signing.md
+      - Toolchain: windows_toolchain.md
   - Android packaging:
       - Guide: android_packaging_guide.md
       - android_package / android_bundle: android_packaging.md
@@ -50,7 +50,7 @@ nav:
       - Notarization: apple_notarization.md
       - Toolchain: apple_packaging_toolchain.md
   - Store uploads:
-      - Credentials: store_credentials.md
+      - store_credentials: store_credentials.md
       - store_upload: store_upload.md
       - Providers: store_providers.md
       - Toolchain: store_toolchain.md

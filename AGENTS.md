@@ -32,15 +32,16 @@ archive_override(
 
 register_toolchains(
     "@rust_xcross_toolkit//toolchains:default_uniffi",
-    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:default_msix",
+    # Android only: the toolkit registers its Windows, Apple and store
+    # toolchains itself, but the Android packaging toolchain uses your SDK.
     "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:default_android_packaging",
-    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:default_macos_packaging",
-    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:default_store_upload",
 )
 ```
 
 - A `rules_rs` Rust toolchain must also be registered.
-- Toolchain registration only works from the **root** module.
+- The toolkit registers its own Windows, Apple and store toolchains; Android
+  is the exception because it needs your Android SDK toolchains. Registrations
+  from the root module take precedence over the toolkit's.
 - To use prebuilt `uniffi-bindgen` binaries instead of compiling the CLI:
 
 ```starlark
@@ -136,7 +137,8 @@ play_upload(
 
 - Platform examples in this ruleset are tagged `manual`; downstream targets that
   need platform flags should be too, or `bazel test //...` breaks on other hosts.
-- Every toolchain you use must be registered by the root module.
+- Toolchains registered by dependencies are honored, but register the ones you
+  configure (Rust, Android SDK) in the root module - its registrations win.
 - `AppPackageInfo.metadata["artifact_kind"]` identifies the artifact (`msix`,
   `aab`, `ipa`, `pkg`, ...); store rules rely on it.
 - Read the generated API docs under `docs/` in the ruleset for exact attributes.

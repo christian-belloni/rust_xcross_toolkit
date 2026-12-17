@@ -248,7 +248,7 @@ stardoc(
 
 stardoc(
     name = "toolchain_doc",
-    out = "toolchain.md",
+    out = "uniffi_toolchain.md",
     input = "//toolchains:toolchain.bzl",
     deps = [":toolchain"],
 )
@@ -262,42 +262,42 @@ stardoc(
 
 stardoc(
     name = "deploy_signing_config_doc",
-    out = "deploy_signing_config.md",
+    out = "signing_config.md",
     input = "//rust_xcross_toolkit/deploy:signing.bzl",
     deps = [":deploy_signing_config"],
 )
 
 stardoc(
     name = "deploy_msix_toolchain_doc",
-    out = "deploy_msix_toolchain.md",
+    out = "windows_toolchain.md",
     input = "//rust_xcross_toolkit/deploy/windows:toolchain.bzl",
     deps = [":deploy_msix_toolchain"],
 )
 
 stardoc(
     name = "deploy_msix_doc",
-    out = "deploy_msix.md",
+    out = "windows_msix.md",
     input = "//rust_xcross_toolkit/deploy/windows:msix.bzl",
     deps = [":deploy_msix"],
 )
 
 stardoc(
     name = "deploy_msixbundle_doc",
-    out = "deploy_msixbundle.md",
+    out = "windows_msixbundle.md",
     input = "//rust_xcross_toolkit/deploy/windows:msixbundle.bzl",
     deps = [":deploy_msixbundle"],
 )
 
 stardoc(
     name = "deploy_appinstaller_doc",
-    out = "deploy_appinstaller.md",
+    out = "windows_appinstaller.md",
     input = "//rust_xcross_toolkit/deploy/windows:appinstaller.bzl",
     deps = [":deploy_appinstaller"],
 )
 
 stardoc(
     name = "deploy_signing_doc",
-    out = "deploy_signing.md",
+    out = "windows_signing.md",
     input = "//rust_xcross_toolkit/deploy/windows:signing.bzl",
     deps = [":deploy_signing"],
 )
