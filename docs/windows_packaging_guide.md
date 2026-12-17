@@ -5,17 +5,17 @@ structurally valid (manifest, content types, block map) but not installable
 until signed.
 
 The packaging executables come from the `msix_toolchain`. This repository
-registers `//rust_xcross_toolkit/deploy/windows:default_msix`; downstream modules must register it
+registers `//toolchains:default_msix`; downstream modules must register it
 too:
 
 ```starlark
-register_toolchains("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:default_msix")
+register_toolchains("@rust_xcross_toolkit//toolchains:default_msix")
 ```
 
 ## `msix_bundle`
 
 ```starlark
-load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
+load("//rust_xcross_toolkit/packaging:windows.bzl", "msix_bundle")
 
 msix_bundle(
     name = "app_msix",
@@ -52,7 +52,7 @@ Returns `AppPackageInfo(platform = "windows", artifact = <name>.msix, metadata)`
 ## Helper rules
 
 ```starlark
-load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_dependency", "msix_target_device")
+load("//rust_xcross_toolkit/packaging:windows.bzl", "msix_dependency", "msix_target_device")
 
 msix_dependency(
     name = "vclibs",
@@ -73,7 +73,7 @@ Groups architecture-specific packages that share identity, publisher and
 version:
 
 ```starlark
-load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
+load("//rust_xcross_toolkit/packaging:windows.bzl", "msixbundle")
 
 msixbundle(
     name = "app_bundle",
@@ -86,7 +86,7 @@ msixbundle(
 Generates the App Installer file used for sideloading and auto-updates:
 
 ```starlark
-load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
+load("//rust_xcross_toolkit/packaging:windows.bzl", "appinstaller")
 
 appinstaller(
     name = "app_installer",
@@ -101,8 +101,8 @@ appinstaller(
 `sign_msix` signs a package (or bundle) with the signer from `msix_toolchain`.
 
 ```starlark
-load("//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
-load("//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix")
+load("//rust_xcross_toolkit/signing:config.bzl", "signing_config")
+load("//rust_xcross_toolkit/signing:windows.bzl", "sign_msix")
 
 signing_config(
     name = "signing",
@@ -120,7 +120,7 @@ sign_msix(
 
 - The default toolchain uses the hermetic **jsign** signer (pure JVM).
 - `//tools/msix_sign:signtool_signer` is an optional, non-hermetic signer for
-  Windows. Register `//rust_xcross_toolkit/deploy/windows:signtool_msix`
+  Windows. Register `//toolchains:signtool_msix`
   (for example with `--extra_toolchains`) to use it.
 - The password is read from the environment variable named by `password_env`;
   pass it with `--action_env=MSIX_CERT_PASSWORD`. An empty `password_env` means

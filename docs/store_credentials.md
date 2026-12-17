@@ -10,7 +10,7 @@ and the canonical credential roles for you.
 ## store_credentials
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "store_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "store_credentials")
 
 store_credentials(<a href="#store_credentials-name">name</a>, <a href="#store_credentials-env">env</a>, <a href="#store_credentials-files">files</a>, <a href="#store_credentials-store">store</a>, <a href="#store_credentials-values">values</a>)
 </pre>
@@ -34,7 +34,7 @@ Declares store credentials without committing secrets.
 ## appstore_credentials
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "appstore_credentials")
 
 appstore_credentials(<a href="#appstore_credentials-name">name</a>, <a href="#appstore_credentials-api_key">api_key</a>, <a href="#appstore_credentials-key_id">key_id</a>, <a href="#appstore_credentials-issuer_id">issuer_id</a>, <a href="#appstore_credentials-keychain_profile">keychain_profile</a>, <a href="#appstore_credentials-kwargs">**kwargs</a>)
 </pre>
@@ -62,7 +62,7 @@ Used by both `appstore_upload` and `notarize`.
 ## microsoft_store_credentials
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "microsoft_store_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "microsoft_store_credentials")
 
 microsoft_store_credentials(<a href="#microsoft_store_credentials-name">name</a>, <a href="#microsoft_store_credentials-azure">azure</a>, <a href="#microsoft_store_credentials-kwargs">**kwargs</a>)
 </pre>
@@ -87,7 +87,7 @@ The JSON file holds `tenant_id`, `client_id` and `client_secret`.
 ## play_credentials
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "play_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "play_credentials")
 
 play_credentials(<a href="#play_credentials-name">name</a>, <a href="#play_credentials-service_account">service_account</a>, <a href="#play_credentials-kwargs">**kwargs</a>)
 </pre>

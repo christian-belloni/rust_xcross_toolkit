@@ -50,7 +50,7 @@ def _uniffi_bindgen_binary_repository_impl(rctx):
             fail("Failed to chmod the uniffi-bindgen binary: %s" % result.stderr)
 
     rctx.file("BUILD.bazel", """
-load("@rust_xcross_toolkit//toolchains:toolchain.bzl", "declare_uniffi_toolchain")
+load("@rust_xcross_toolkit//toolchains:uniffi_toolchain.bzl", "declare_uniffi_toolchain")
 
 filegroup(
     name = "bindgen",

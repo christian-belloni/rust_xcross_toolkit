@@ -15,7 +15,7 @@ supported platforms. The generated API reference is in
                  └─ @rust_xcross_toolkit_uniffi_bindgen_crates//...   crate hub
 ```
 
-- `uniffi_toolchain` (`//toolchains:toolchain.bzl`) carries a single executable,
+- `uniffi_toolchain` (`//toolchains:uniffi_toolchain.bzl`) carries a single executable,
   `uniffi_bindgen`, configured for the **exec** platform.
 - `uniffi_bindgen` actions read it with
   `ctx.toolchains[UNIFFI_TOOLCHAIN_TYPE].uniffi_bindgen`.
@@ -99,7 +99,7 @@ contract-version error. Two options:
    against your version, and register that instead of `//toolchains:default_uniffi`:
 
    ```starlark
-   load("@rust_xcross_toolkit//toolchains:toolchain.bzl", "declare_uniffi_toolchain")
+   load("@rust_xcross_toolkit//toolchains:uniffi_toolchain.bzl", "declare_uniffi_toolchain")
 
    declare_uniffi_toolchain(
        name = "my_uniffi",

@@ -212,13 +212,13 @@ use_repo(maven_android, "uniffi_android_maven")
 # ---------------------------------------------------------------------------
 register_toolchains("//toolchains:default_uniffi")
 
-register_toolchains("//rust_xcross_toolkit/deploy/windows:default_msix")
+register_toolchains("//toolchains:default_msix")
 
-register_toolchains("//rust_xcross_toolkit/deploy/android:sdk_android_packaging")
+register_toolchains("//toolchains:sdk_android_packaging")
 
-register_toolchains("//rust_xcross_toolkit/deploy/apple:default_macos_packaging")
+register_toolchains("//toolchains:default_macos_packaging")
 
-register_toolchains("//rust_xcross_toolkit/deploy/store:default_store_upload")
+register_toolchains("//toolchains:default_store_upload")
 
 # Prebuilt uniffi-bindgen binaries. Dev-only: CI selects this toolchain with
 # --extra_toolchains to avoid compiling the CLI for every test.

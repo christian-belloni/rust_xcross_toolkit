@@ -34,7 +34,7 @@ register_toolchains(
     "@rust_xcross_toolkit//toolchains:default_uniffi",
     # Android only: the toolkit registers its Windows, Apple and store
     # toolchains itself, but the Android packaging toolchain uses your SDK.
-    "@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:default_android_packaging",
+    "@rust_xcross_toolkit//toolchains:default_android_packaging",
 )
 ```
 
@@ -78,7 +78,7 @@ uniffi_kotlin_library(name = "math_kotlin", library = ":math")
 ## Packaging
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/packaging:windows.bzl", "msix_bundle")
 
 msix_bundle(
     name = "app_msix",
@@ -94,7 +94,7 @@ msix_bundle(
 - Android: `android_package` (APK), `android_bundle` (AAB), `android_signing_config` + `sign_android`.
 - Apple: `ios_package`, `macos_pkg`, `macos_dmg`, `appstore_credentials` + `notarize`.
 - All packaging rules return `AppPackageInfo` (from
-  `@rust_xcross_toolkit//rust_xcross_toolkit/deploy:providers.bzl`), so downstream
+  `@rust_xcross_toolkit//rust_xcross_toolkit/packaging:providers.bzl`), so downstream
   rules can consume `artifact` and `metadata` uniformly.
 
 Platform notes:
@@ -118,7 +118,7 @@ Platform notes:
 ## Store uploads
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:upload.bzl", "play_upload")
 
 play_upload(
     name = "play_plan",

@@ -7,14 +7,11 @@ handoff of the project's current state.
 
 ```
 defs.bzl              UniFFI umbrella exports
-deploy/
-  providers.bzl       AppPackageInfo, SigningInfo
-  settings.bzl        (removed; the signing_password_path flag lives in deploy/BUILD)
-  signing.bzl         shared signing_config (cert / keychain / password path)
-  windows/            MSIX packaging, bundles, appinstaller, signing, toolchain
-  android/            APK/AAB adapters, signing, toolchain
-  apple/              ios_package, macos_pkg/dmg, notarization, toolchain
-  store/              upload plans, publishers, status reports, toolchain
+packaging/            packaging rules: apple, android, windows + providers
+signing/              signing rules: apple (notarization), android, windows,
+                      config (shared signing_config) + providers
+store/                store credentials, upload plans, publishers, status
+                      reports + providers
 private/              implementation: aspects, bindgen helpers, repo rules
 tools/                helper binaries (Rust, Python, Java)
 examples/             hello_world, android_app, ios_app, python_app,

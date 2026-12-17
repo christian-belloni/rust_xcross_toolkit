@@ -1,6 +1,6 @@
 """Core UniFFI bindings generation helpers."""
 
-load("//toolchains:toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
+load("//toolchains:uniffi_toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
 
 _SHARED_LIBRARY_EXTENSIONS = [".dylib", ".so", ".dll"]
 _STATIC_LIBRARY_EXTENSIONS = [".a", ".lib"]

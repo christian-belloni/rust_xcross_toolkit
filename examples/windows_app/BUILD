@@ -1,13 +1,11 @@
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
-load("//rust_xcross_toolkit/deploy/store:credentials.bzl", "microsoft_store_credentials")
-load("//rust_xcross_toolkit/deploy/store:upload.bzl", "microsoft_store_upload")
-load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
-load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
-load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
-load("//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix")
+load("//rust_xcross_toolkit/packaging:windows.bzl", "appinstaller", "msix_bundle", "msix_dependency", "msix_target_device", "msixbundle")
+load("//rust_xcross_toolkit/signing:config.bzl", "signing_config")
+load("//rust_xcross_toolkit/signing:windows.bzl", "sign_msix")
+load("//rust_xcross_toolkit/store:credentials.bzl", "microsoft_store_credentials")
+load("//rust_xcross_toolkit/store:upload.bzl", "microsoft_store_upload")
 
 package(default_visibility = ["//visibility:public"])
 

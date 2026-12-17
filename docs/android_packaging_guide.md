@@ -2,15 +2,15 @@
 
 How to go from `android_binary` / `android_application` outputs to signed
 artifacts and store plans. The generated attribute reference is in
-[android_packaging.md](android_packaging.md), [android_signing.md](android_signing.md)
-and [android_packaging_toolchain.md](android_packaging_toolchain.md).
+[packaging_android.md](packaging_android.md), [signing_android.md](signing_android.md)
+and [packaging_toolchain.md](packaging_toolchain.md).
 
 ## Setup
 
 Register the packaging toolchain from the **root** module:
 
 ```starlark
-register_toolchains("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:default_android_packaging")
+register_toolchains("@rust_xcross_toolkit//toolchains:default_android_packaging")
 ```
 
 `default_android_packaging` carries the AAB signer but no APK tools; to sign
@@ -19,7 +19,7 @@ toolchain with those set (this repository's examples use
 `sdk_android_packaging`, backed by a hermetic SDK):
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:toolchain.bzl", "declare_android_packaging_toolchain")
+load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "declare_android_packaging_toolchain")
 
 declare_android_packaging_toolchain(
     name = "my_android_packaging",
@@ -51,7 +51,7 @@ bazel build --config=android_arm64 //examples/android_app:hello_aab_package
 ## Packaging
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:packaging.bzl", "android_bundle", "android_package")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/packaging:android.bzl", "android_bundle", "android_package")
 
 android_package(name = "app_apk", apk = ":app_binary")
 
@@ -73,7 +73,7 @@ android_bundle(
 ## Signing
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:signing.bzl", "android_signing_config", "sign_android")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:android.bzl", "android_signing_config", "sign_android")
 
 android_signing_config(
     name = "android_signing",
@@ -100,9 +100,9 @@ sign_android(name = "app_aab_signed", package = ":app_aab", signing = ":android_
 ## Store plans and status
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "play_credentials")
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:status.bzl", "play_status")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "play_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:upload.bzl", "play_upload")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:status.bzl", "play_status")
 
 play_credentials(
     name = "play_credentials",

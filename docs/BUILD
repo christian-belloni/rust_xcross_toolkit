@@ -9,8 +9,8 @@ bzl_library(
 )
 
 bzl_library(
-    name = "toolchain",
-    srcs = ["//toolchains:toolchain.bzl"],
+    name = "uniffi_toolchain",
+    srcs = ["//toolchains:uniffi_toolchain.bzl"],
 )
 
 bzl_library(
@@ -22,7 +22,7 @@ bzl_library(
 bzl_library(
     name = "generate",
     srcs = ["//rust_xcross_toolkit/private:generate.bzl"],
-    deps = [":toolchain"],
+    deps = [":uniffi_toolchain"],
 )
 
 bzl_library(
@@ -51,7 +51,7 @@ bzl_library(
         ":extract",
         ":generate",
         ":providers",
-        ":toolchain",
+        ":uniffi_toolchain",
         "@bazel_lib//lib:copy_file",
         "@rules_rs//rs:rust_shared_library",
         "@rules_rs//rs:rust_static_library",
@@ -80,137 +80,113 @@ bzl_library(
     ],
 )
 
-# --- Deployment rules -------------------------------------------------------
+# --- Packaging, signing and store rules ---------------------------------------
 
 bzl_library(
-    name = "deploy_providers",
-    srcs = ["//rust_xcross_toolkit/deploy:providers.bzl"],
+    name = "packaging_toolchain",
+    srcs = ["//toolchains:packaging_toolchain.bzl"],
 )
 
 bzl_library(
-    name = "deploy_signing_config",
-    srcs = ["//rust_xcross_toolkit/deploy:signing.bzl"],
+    name = "store_toolchain",
+    srcs = ["//toolchains:store_toolchain.bzl"],
+)
+
+bzl_library(
+    name = "packaging_providers",
+    srcs = ["//rust_xcross_toolkit/packaging:providers.bzl"],
+)
+
+bzl_library(
+    name = "signing_providers",
+    srcs = ["//rust_xcross_toolkit/signing:providers.bzl"],
+)
+
+bzl_library(
+    name = "store_providers",
+    srcs = ["//rust_xcross_toolkit/store:providers.bzl"],
+)
+
+bzl_library(
+    name = "packaging_apple",
+    srcs = ["//rust_xcross_toolkit/packaging:apple.bzl"],
     deps = [
-        ":deploy_providers",
-        "@bazel_skylib//rules:common_settings",
+        ":packaging_providers",
+        ":packaging_toolchain",
+        ":signing_providers",
+        "@rules_apple//apple:providers",
     ],
 )
 
 bzl_library(
-    name = "deploy_msix_toolchain",
-    srcs = ["//rust_xcross_toolkit/deploy/windows:toolchain.bzl"],
-)
-
-bzl_library(
-    name = "deploy_msix",
-    srcs = ["//rust_xcross_toolkit/deploy/windows:msix.bzl"],
+    name = "packaging_android",
+    srcs = ["//rust_xcross_toolkit/packaging:android.bzl"],
     deps = [
-        ":deploy_msix_toolchain",
-        ":deploy_providers",
-    ],
-)
-
-bzl_library(
-    name = "deploy_msixbundle",
-    srcs = ["//rust_xcross_toolkit/deploy/windows:msixbundle.bzl"],
-    deps = [
-        ":deploy_msix_toolchain",
-        ":deploy_providers",
-    ],
-)
-
-bzl_library(
-    name = "deploy_appinstaller",
-    srcs = ["//rust_xcross_toolkit/deploy/windows:appinstaller.bzl"],
-    deps = [":deploy_providers"],
-)
-
-bzl_library(
-    name = "deploy_signing",
-    srcs = ["//rust_xcross_toolkit/deploy/windows:signing.bzl"],
-    deps = [
-        ":deploy_msix_toolchain",
-        ":deploy_providers",
-    ],
-)
-
-bzl_library(
-    name = "android_packaging_toolchain",
-    srcs = ["//rust_xcross_toolkit/deploy/android:toolchain.bzl"],
-)
-
-bzl_library(
-    name = "android_packaging",
-    srcs = ["//rust_xcross_toolkit/deploy/android:packaging.bzl"],
-    deps = [
-        ":deploy_providers",
+        ":packaging_providers",
         "@rules_android//providers:providers_bzl",
     ],
 )
 
 bzl_library(
-    name = "android_signing",
-    srcs = ["//rust_xcross_toolkit/deploy/android:signing.bzl"],
+    name = "packaging_windows",
+    srcs = ["//rust_xcross_toolkit/packaging:windows.bzl"],
     deps = [
-        ":android_packaging_toolchain",
-        ":deploy_providers",
+        ":packaging_providers",
+        ":packaging_toolchain",
     ],
 )
 
 bzl_library(
-    name = "apple_packaging_toolchain",
-    srcs = ["//rust_xcross_toolkit/deploy/apple:toolchain.bzl"],
-)
-
-bzl_library(
-    name = "apple_packaging",
-    srcs = ["//rust_xcross_toolkit/deploy/apple:packaging.bzl"],
+    name = "signing_config",
+    srcs = ["//rust_xcross_toolkit/signing:config.bzl"],
     deps = [
-        ":deploy_providers",
-        "@rules_apple//apple:providers",
+        ":signing_providers",
+        "@bazel_skylib//rules:common_settings",
     ],
 )
 
 bzl_library(
-    name = "apple_macos",
-    srcs = ["//rust_xcross_toolkit/deploy/apple:macos.bzl"],
+    name = "signing_apple",
+    srcs = ["//rust_xcross_toolkit/signing:apple.bzl"],
     deps = [
-        ":apple_packaging_toolchain",
-        ":deploy_providers",
-        "@rules_apple//apple:providers",
+        ":packaging_providers",
+        ":packaging_toolchain",
+        ":signing_providers",
+        ":store_providers",
     ],
 )
 
 bzl_library(
-    name = "apple_notarization",
-    srcs = ["//rust_xcross_toolkit/deploy/apple:notarization.bzl"],
+    name = "signing_android",
+    srcs = ["//rust_xcross_toolkit/signing:android.bzl"],
     deps = [
-        ":apple_packaging_toolchain",
-        ":deploy_providers",
+        ":packaging_providers",
+        ":packaging_toolchain",
+        ":signing_providers",
     ],
 )
 
 bzl_library(
-    name = "store_providers",
-    srcs = ["//rust_xcross_toolkit/deploy/store:providers.bzl"],
-)
-
-bzl_library(
-    name = "store_toolchain",
-    srcs = ["//rust_xcross_toolkit/deploy/store:toolchain.bzl"],
+    name = "signing_windows",
+    srcs = ["//rust_xcross_toolkit/signing:windows.bzl"],
+    deps = [
+        ":packaging_providers",
+        ":packaging_toolchain",
+        ":signing_providers",
+    ],
 )
 
 bzl_library(
     name = "store_credentials",
-    srcs = ["//rust_xcross_toolkit/deploy/store:credentials.bzl"],
-    deps = [":deploy_providers"],
+    srcs = ["//rust_xcross_toolkit/store:credentials.bzl"],
+    deps = [":store_providers"],
 )
 
 bzl_library(
     name = "store_upload",
-    srcs = ["//rust_xcross_toolkit/deploy/store:upload.bzl"],
+    srcs = ["//rust_xcross_toolkit/store:upload.bzl"],
     deps = [
-        ":deploy_providers",
+        ":packaging_providers",
         ":store_providers",
         ":store_toolchain",
     ],
@@ -247,134 +223,106 @@ stardoc(
 )
 
 stardoc(
-    name = "toolchain_doc",
+    name = "uniffi_toolchain_doc",
     out = "uniffi_toolchain.md",
-    input = "//toolchains:toolchain.bzl",
-    deps = [":toolchain"],
+    input = "//toolchains:uniffi_toolchain.bzl",
+    deps = [":uniffi_toolchain"],
 )
 
 stardoc(
-    name = "deploy_providers_doc",
-    out = "deploy_providers.md",
-    input = "//rust_xcross_toolkit/deploy:providers.bzl",
-    deps = [":deploy_providers"],
-)
-
-stardoc(
-    name = "deploy_signing_config_doc",
-    out = "signing_config.md",
-    input = "//rust_xcross_toolkit/deploy:signing.bzl",
-    deps = [":deploy_signing_config"],
-)
-
-stardoc(
-    name = "deploy_msix_toolchain_doc",
-    out = "windows_toolchain.md",
-    input = "//rust_xcross_toolkit/deploy/windows:toolchain.bzl",
-    deps = [":deploy_msix_toolchain"],
-)
-
-stardoc(
-    name = "deploy_msix_doc",
-    out = "windows_msix.md",
-    input = "//rust_xcross_toolkit/deploy/windows:msix.bzl",
-    deps = [":deploy_msix"],
-)
-
-stardoc(
-    name = "deploy_msixbundle_doc",
-    out = "windows_msixbundle.md",
-    input = "//rust_xcross_toolkit/deploy/windows:msixbundle.bzl",
-    deps = [":deploy_msixbundle"],
-)
-
-stardoc(
-    name = "deploy_appinstaller_doc",
-    out = "windows_appinstaller.md",
-    input = "//rust_xcross_toolkit/deploy/windows:appinstaller.bzl",
-    deps = [":deploy_appinstaller"],
-)
-
-stardoc(
-    name = "deploy_signing_doc",
-    out = "windows_signing.md",
-    input = "//rust_xcross_toolkit/deploy/windows:signing.bzl",
-    deps = [":deploy_signing"],
-)
-
-stardoc(
-    name = "android_packaging_doc",
-    out = "android_packaging.md",
-    input = "//rust_xcross_toolkit/deploy/android:packaging.bzl",
-    deps = [":android_packaging"],
-)
-
-stardoc(
-    name = "android_signing_doc",
-    out = "android_signing.md",
-    input = "//rust_xcross_toolkit/deploy/android:signing.bzl",
-    deps = [":android_signing"],
-)
-
-stardoc(
-    name = "android_packaging_toolchain_doc",
-    out = "android_packaging_toolchain.md",
-    input = "//rust_xcross_toolkit/deploy/android:toolchain.bzl",
-    deps = [":android_packaging_toolchain"],
-)
-
-stardoc(
-    name = "apple_packaging_doc",
-    out = "apple_packaging.md",
-    input = "//rust_xcross_toolkit/deploy/apple:packaging.bzl",
-    deps = [":apple_packaging"],
-)
-
-stardoc(
-    name = "apple_macos_doc",
-    out = "apple_macos.md",
-    input = "//rust_xcross_toolkit/deploy/apple:macos.bzl",
-    deps = [":apple_macos"],
-)
-
-stardoc(
-    name = "apple_packaging_toolchain_doc",
-    out = "apple_packaging_toolchain.md",
-    input = "//rust_xcross_toolkit/deploy/apple:toolchain.bzl",
-    deps = [":apple_packaging_toolchain"],
-)
-
-stardoc(
-    name = "apple_notarization_doc",
-    out = "apple_notarization.md",
-    input = "//rust_xcross_toolkit/deploy/apple:notarization.bzl",
-    deps = [":apple_notarization"],
-)
-
-stardoc(
-    name = "store_providers_doc",
-    out = "store_providers.md",
-    input = "//rust_xcross_toolkit/deploy/store:providers.bzl",
-    deps = [":store_providers"],
+    name = "packaging_toolchain_doc",
+    out = "packaging_toolchain.md",
+    input = "//toolchains:packaging_toolchain.bzl",
+    deps = [":packaging_toolchain"],
 )
 
 stardoc(
     name = "store_toolchain_doc",
     out = "store_toolchain.md",
-    input = "//rust_xcross_toolkit/deploy/store:toolchain.bzl",
+    input = "//toolchains:store_toolchain.bzl",
     deps = [":store_toolchain"],
+)
+
+stardoc(
+    name = "packaging_providers_doc",
+    out = "packaging_providers.md",
+    input = "//rust_xcross_toolkit/packaging:providers.bzl",
+    deps = [":packaging_providers"],
+)
+
+stardoc(
+    name = "signing_providers_doc",
+    out = "signing_providers.md",
+    input = "//rust_xcross_toolkit/signing:providers.bzl",
+    deps = [":signing_providers"],
+)
+
+stardoc(
+    name = "store_providers_doc",
+    out = "store_providers.md",
+    input = "//rust_xcross_toolkit/store:providers.bzl",
+    deps = [":store_providers"],
+)
+
+stardoc(
+    name = "packaging_apple_doc",
+    out = "packaging_apple.md",
+    input = "//rust_xcross_toolkit/packaging:apple.bzl",
+    deps = [":packaging_apple"],
+)
+
+stardoc(
+    name = "packaging_android_doc",
+    out = "packaging_android.md",
+    input = "//rust_xcross_toolkit/packaging:android.bzl",
+    deps = [":packaging_android"],
+)
+
+stardoc(
+    name = "packaging_windows_doc",
+    out = "packaging_windows.md",
+    input = "//rust_xcross_toolkit/packaging:windows.bzl",
+    deps = [":packaging_windows"],
+)
+
+stardoc(
+    name = "signing_config_doc",
+    out = "signing_config.md",
+    input = "//rust_xcross_toolkit/signing:config.bzl",
+    deps = [":signing_config"],
+)
+
+stardoc(
+    name = "signing_apple_doc",
+    out = "signing_apple.md",
+    input = "//rust_xcross_toolkit/signing:apple.bzl",
+    deps = [":signing_apple"],
+)
+
+stardoc(
+    name = "signing_android_doc",
+    out = "signing_android.md",
+    input = "//rust_xcross_toolkit/signing:android.bzl",
+    deps = [":signing_android"],
+)
+
+stardoc(
+    name = "signing_windows_doc",
+    out = "signing_windows.md",
+    input = "//rust_xcross_toolkit/signing:windows.bzl",
+    deps = [":signing_windows"],
 )
 
 stardoc(
     name = "store_credentials_doc",
     out = "store_credentials.md",
-    input = "//rust_xcross_toolkit/deploy/store:credentials.bzl",
+    input = "//rust_xcross_toolkit/store:credentials.bzl",
     deps = [":store_credentials"],
 )
 
 stardoc(
     name = "store_upload_doc",
     out = "store_upload.md",
-    input = "//rust_xcross_toolkit/deploy/store:upload.bzl",
+    input = "//rust_xcross_toolkit/store:upload.bzl",
     deps = [":store_upload"],
 )

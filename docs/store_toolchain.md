@@ -7,7 +7,7 @@ The store upload toolchain.
 ## store_upload_toolchain
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:toolchain.bzl", "store_upload_toolchain")
+load("@rust_xcross_toolkit//toolchains:store_toolchain.bzl", "store_upload_toolchain")
 
 store_upload_toolchain(<a href="#store_upload_toolchain-name">name</a>, <a href="#store_upload_toolchain-upload">upload</a>)
 </pre>
@@ -28,7 +28,7 @@ Provides the store upload executable.
 ## declare_store_upload_toolchain
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:toolchain.bzl", "declare_store_upload_toolchain")
+load("@rust_xcross_toolkit//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 
 declare_store_upload_toolchain(<a href="#declare_store_upload_toolchain-name">name</a>, <a href="#declare_store_upload_toolchain-kwargs">**kwargs</a>)
 </pre>

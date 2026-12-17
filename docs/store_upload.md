@@ -10,7 +10,7 @@ artifact. Publishing is a separate, non-hermetic step.
 ## store_upload
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "store_upload")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:upload.bzl", "store_upload")
 
 store_upload(<a href="#store_upload-name">name</a>, <a href="#store_upload-artifact">artifact</a>, <a href="#store_upload-credentials">credentials</a>, <a href="#store_upload-settings">settings</a>, <a href="#store_upload-store">store</a>)
 </pre>
@@ -34,7 +34,7 @@ Validates an artifact and produces a hermetic JSON upload plan.
 ## appstore_upload
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:upload.bzl", "appstore_upload")
 
 appstore_upload(<a href="#appstore_upload-name">name</a>, <a href="#appstore_upload-artifact">artifact</a>, <a href="#appstore_upload-credentials">credentials</a>, <a href="#appstore_upload-bundle_id">bundle_id</a>, <a href="#appstore_upload-kwargs">**kwargs</a>)
 </pre>
@@ -58,7 +58,7 @@ Uploads an IPA or PKG to the App Store.
 ## microsoft_store_upload
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "microsoft_store_upload")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:upload.bzl", "microsoft_store_upload")
 
 microsoft_store_upload(<a href="#microsoft_store_upload-name">name</a>, <a href="#microsoft_store_upload-artifact">artifact</a>, <a href="#microsoft_store_upload-credentials">credentials</a>, <a href="#microsoft_store_upload-identity">identity</a>, <a href="#microsoft_store_upload-application_id">application_id</a>, <a href="#microsoft_store_upload-kwargs">**kwargs</a>)
 </pre>
@@ -83,7 +83,7 @@ Uploads an MSIX to the Microsoft Store.
 ## play_upload
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:upload.bzl", "play_upload")
 
 play_upload(<a href="#play_upload-name">name</a>, <a href="#play_upload-artifact">artifact</a>, <a href="#play_upload-credentials">credentials</a>, <a href="#play_upload-package_name">package_name</a>, <a href="#play_upload-track">track</a>, <a href="#play_upload-kwargs">**kwargs</a>)
 </pre>

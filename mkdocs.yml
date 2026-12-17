@@ -24,34 +24,30 @@ nav:
       - Credentials: credentials.md
   - API reference:
       - Shared providers: providers.md
-      - Deployment providers: deploy_providers.md
+      - Packaging providers: packaging_providers.md
+      - Signing providers: signing_providers.md
       - Swift adapter: swift.md
       - Kotlin adapter: kotlin.md
       - Android adapter: android.md
       - Python adapter: python.md
       - Signing config: signing_config.md
       - UniFFI toolchain: uniffi_toolchain.md
-  - Windows packaging:
-      - Guide: windows_packaging_guide.md
-      - msix_bundle: windows_msix.md
-      - msixbundle: windows_msixbundle.md
-      - appinstaller: windows_appinstaller.md
-      - Signing: windows_signing.md
-      - Toolchain: windows_toolchain.md
-  - Android packaging:
-      - Guide: android_packaging_guide.md
-      - android_package / android_bundle: android_packaging.md
-      - Signing: android_signing.md
-      - Toolchain: android_packaging_toolchain.md
-  - Apple packaging:
-      - Guide: apple_packaging_guide.md
-      - ios_package: apple_packaging.md
-      - macos_pkg / macos_dmg: apple_macos.md
-      - Notarization: apple_notarization.md
-      - Toolchain: apple_packaging_toolchain.md
-  - Store uploads:
+      - Packaging toolchain: packaging_toolchain.md
+      - Store toolchain: store_toolchain.md
+  - Packaging:
+      - Windows: packaging_windows.md
+      - Android: packaging_android.md
+      - Apple: packaging_apple.md
+  - Signing:
+      - Windows: signing_windows.md
+      - Android: signing_android.md
+      - Apple (notarization): signing_apple.md
+  - Store:
       - store_credentials: store_credentials.md
       - store_upload: store_upload.md
       - Providers: store_providers.md
-      - Toolchain: store_toolchain.md
       - Status: store_status.md
+  - Guides:
+      - Windows packaging: windows_packaging_guide.md
+      - Android packaging: android_packaging_guide.md
+      - Apple packaging: apple_packaging_guide.md

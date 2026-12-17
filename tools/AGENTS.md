@@ -59,5 +59,5 @@ cargo test --manifest-path tools/<tool>/Cargo.toml   # fast Rust loop
 - Secrets never in argv or files: read passwords from named env vars.
 - Resolve Apple tools with `xcrun --find`; fall back to system paths only for
   OS tools (`pkgutil`, `hdiutil`).
-- Add a tool to the matching toolchain in `rust_xcross_toolkit/deploy/*/toolchain.bzl`
-  instead of hardcoding it in a rule.
+- Add a tool to the matching toolchain in `toolchains/` (`packaging_toolchain.bzl`
+  or `store_toolchain.bzl`) instead of hardcoding it in a rule.

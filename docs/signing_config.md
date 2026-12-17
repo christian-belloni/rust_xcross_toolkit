@@ -7,7 +7,7 @@ Shared signing configuration.
 ## signing_config
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:config.bzl", "signing_config")
 
 signing_config(<a href="#signing_config-name">name</a>, <a href="#signing_config-certificate">certificate</a>, <a href="#signing_config-identity">identity</a>, <a href="#signing_config-keychain">keychain</a>, <a href="#signing_config-password_env">password_env</a>, <a href="#signing_config-password_path">password_path</a>, <a href="#signing_config-platform">platform</a>,
                <a href="#signing_config-timestamp_url">timestamp_url</a>)

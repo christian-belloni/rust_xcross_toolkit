@@ -64,8 +64,8 @@ signing = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bz
 signing.certificate(name = "signing_certificate")
 use_repo(signing, "signing_certificate")
 
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:config.bzl", "signing_config")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:windows.bzl", "sign_msix")
 
 signing_config(
     name = "signing",
@@ -115,7 +115,7 @@ the *upload key*. In the Play Console open your app, then
 
 **Wiring:**
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/android:signing.bzl", "android_signing_config", "sign_android")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:android.bzl", "android_signing_config", "sign_android")
 
 android_signing_config(
     name = "android_signing",
@@ -148,7 +148,7 @@ Consumed by `play_upload` / `store_upload(store = "play")`.
    *Release to testing tracks* / *Manage testing tracks*.
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "play_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "play_credentials")
 
 play_credentials(
     name = "play_credentials",
@@ -179,7 +179,7 @@ Consumed by `appstore_upload` / `store_upload(store = "appstore")` and
    **Issuer ID** shown on the page.
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "appstore_credentials")
 
 appstore_credentials(
     name = "appstore_credentials",
@@ -220,7 +220,7 @@ Consumed by `microsoft_store_upload` / `store_upload(store = "windows")`.
 { "tenant_id": "...", "client_id": "...", "client_secret": "..." }
 ```
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "microsoft_store_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "microsoft_store_credentials")
 
 microsoft_store_credentials(
     name = "windows_credentials",

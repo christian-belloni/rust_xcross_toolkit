@@ -143,7 +143,9 @@ in [docs/credentials.md](docs/credentials.md). Platform guides live in
 
 ```
 rust_xcross_toolkit/   public UniFFI rules and private implementation
-rust_xcross_toolkit/deploy/  packaging rules: windows, android, apple, store
+rust_xcross_toolkit/packaging/  packaging rules: windows, android, apple
+rust_xcross_toolkit/signing/    signing rules: windows, android, apple notarization
+rust_xcross_toolkit/store/      store credentials, uploads and status
 toolchains/            uniffi_toolchain definition
 tools/                 helper binaries (bindgen, store_upload, packagers, signers)
 examples/hello_world/  Swift and Kotlin end-to-end example

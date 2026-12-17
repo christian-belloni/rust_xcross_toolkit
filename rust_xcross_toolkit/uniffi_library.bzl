@@ -7,7 +7,7 @@ load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
 load("//rust_xcross_toolkit/private:config.bzl", "stage_crate_root", "write_global_config")
 load("//rust_xcross_toolkit/private:crate_names.bzl", "CrateNamesInfo", "uniffi_crate_names_aspect")
 load("//rust_xcross_toolkit/private:generate.bzl", "library_from_target", "run_bindgen", "static_library_from_target")
-load("//toolchains:toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
+load("//toolchains:uniffi_toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
 
 _SUPPORTED_LANGUAGES = ["kotlin", "python", "ruby", "swift"]
 

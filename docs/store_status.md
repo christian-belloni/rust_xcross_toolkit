@@ -7,7 +7,7 @@ status target gets a runnable `<name>_summary` companion that renders the JSON
 with the `store_upload` tool.
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:status.bzl", "play_status")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:status.bzl", "play_status")
 
 play_status(
     name = "play_status",

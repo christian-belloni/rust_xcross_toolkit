@@ -11,7 +11,7 @@ effect when registered by the root module; see `docs/toolchains.md`.
 ## uniffi_toolchain
 
 <pre>
-load("@rust_xcross_toolkit//toolchains:toolchain.bzl", "uniffi_toolchain")
+load("@rust_xcross_toolkit//toolchains:uniffi_toolchain.bzl", "uniffi_toolchain")
 
 uniffi_toolchain(<a href="#uniffi_toolchain-name">name</a>, <a href="#uniffi_toolchain-uniffi_bindgen">uniffi_bindgen</a>)
 </pre>
@@ -32,7 +32,7 @@ Provides the uniffi-bindgen CLI to the UniFFI rules.
 ## declare_uniffi_toolchain
 
 <pre>
-load("@rust_xcross_toolkit//toolchains:toolchain.bzl", "declare_uniffi_toolchain")
+load("@rust_xcross_toolkit//toolchains:uniffi_toolchain.bzl", "declare_uniffi_toolchain")
 
 declare_uniffi_toolchain(<a href="#declare_uniffi_toolchain-name">name</a>, <a href="#declare_uniffi_toolchain-uniffi_bindgen">uniffi_bindgen</a>, <a href="#declare_uniffi_toolchain-kwargs">**kwargs</a>)
 </pre>

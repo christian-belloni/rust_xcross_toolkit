@@ -1,16 +1,16 @@
 # Apple packaging guide
 
 Packaging for iOS and macOS, plus notarization. The generated attribute
-reference is in [apple_packaging.md](apple_packaging.md),
-[apple_macos.md](apple_macos.md), [apple_notarization.md](apple_notarization.md)
-and [apple_packaging_toolchain.md](apple_packaging_toolchain.md).
+reference is in [packaging_apple.md](packaging_apple.md),
+[signing_apple.md](signing_apple.md)
+and [packaging_toolchain.md](packaging_toolchain.md).
 
 ## Setup
 
 Register the packaging toolchain from the **root** module:
 
 ```starlark
-register_toolchains("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:default_macos_packaging")
+register_toolchains("@rust_xcross_toolkit//toolchains:default_macos_packaging")
 ```
 
 The packaging executables (`pkgbuild`, `productbuild`, `hdiutil`, the
@@ -39,7 +39,7 @@ bazel test //examples/macos_app:package_test
 ## iOS
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:packaging.bzl", "ios_package")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/packaging:apple.bzl", "ios_package")
 
 ios_package(
     name = "app_package",
@@ -53,7 +53,7 @@ The result is `AppPackageInfo(platform = "ios", artifact_kind = "ipa")`.
 ## macOS
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:macos.bzl", "macos_dmg", "macos_pkg")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/packaging:apple.bzl", "macos_dmg", "macos_pkg")
 
 macos_pkg(name = "app_pkg", application = ":app")
 
@@ -75,11 +75,11 @@ macos_dmg(
 ## Signing
 
 Apple signing uses the shared `signing_config` from
-`//rust_xcross_toolkit/deploy:signing.bzl` (certificate or keychain identity,
+`//rust_xcross_toolkit/signing:config.bzl` (certificate or keychain identity,
 password from `password_env` or `password_path`):
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:config.bzl", "signing_config")
 
 signing_config(
     name = "signing",
@@ -95,8 +95,8 @@ See [credentials.md](credentials.md) for the certificate sources.
 ## Notarization
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/apple:notarization.bzl", "notarize")
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:apple.bzl", "notarize")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/store:credentials.bzl", "appstore_credentials")
 
 # The same credentials target also works for appstore_upload.
 appstore_credentials(
