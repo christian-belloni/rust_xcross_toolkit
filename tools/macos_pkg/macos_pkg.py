@@ -110,6 +110,14 @@ def password_from_env(name, environ):
     return value
 
 
+def password(path, env_name, environ):
+    """Reads a password from a file path when given, else from the environment."""
+    if path:
+        with open(path) as f:
+            return f.read().strip()
+    return password_from_env(env_name, environ)
+
+
 def bundle_metadata(app_path):
     """Returns (identifier, version) from an app's Info.plist."""
     with open(os.path.join(app_path, "Contents", "Info.plist"), "rb") as f:
@@ -226,9 +234,11 @@ def main():
     parser.add_argument("--sign-identity", default="")
     parser.add_argument("--certificate", default="")
     parser.add_argument("--password-env", default="")
+    parser.add_argument("--password-path", default="")
     parser.add_argument("--app-sign-identity", default="")
     parser.add_argument("--app-certificate", default="")
     parser.add_argument("--app-password-env", default="")
+    parser.add_argument("--app-password-path", default="")
     parser.add_argument(
         "--verify",
         default="signature",
@@ -263,9 +273,9 @@ def main():
                 subprocess.run(command, check=True, env=signing_env(work))
 
             imported = []
-            for certificate, password_env in [
-                (args.certificate if installer_signing else "", args.password_env),
-                (args.app_certificate if app_signing else "", args.app_password_env),
+            for certificate, password_env, password_path in [
+                (args.certificate if installer_signing else "", args.password_env, args.password_path),
+                (args.app_certificate if app_signing else "", args.app_password_env, args.app_password_path),
             ]:
                 if not certificate:
                     raise SystemExit("--certificate is required with a signing identity")
@@ -277,7 +287,7 @@ def main():
                         security,
                         keychain,
                         certificate,
-                        password_from_env(password_env, os.environ),
+                        password(password_path, password_env, os.environ),
                     ),
                     check=True,
                     env=signing_env(work),

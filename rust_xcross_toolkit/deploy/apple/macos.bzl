@@ -33,6 +33,8 @@ def _macos_pkg_impl(ctx):
         args.add("--sign-identity", signing.identity)
         args.add("--certificate", signing.certificate)
         args.add("--password-env", signing.password_env)
+        if signing.password_path:
+            args.add("--password-path", signing.password_path)
         inputs.append(signing.certificate)
         execution_requirements = {"no-cache": "1", "no-remote": "1"}
 
@@ -43,6 +45,8 @@ def _macos_pkg_impl(ctx):
         args.add("--app-sign-identity", app_signing.identity)
         args.add("--app-certificate", app_signing.certificate)
         args.add("--app-password-env", app_signing.password_env)
+        if app_signing.password_path:
+            args.add("--app-password-path", app_signing.password_path)
         inputs.append(app_signing.certificate)
         execution_requirements = {"no-cache": "1", "no-remote": "1"}
 

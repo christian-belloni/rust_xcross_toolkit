@@ -22,7 +22,9 @@ public final class AabSign {
         File output = null;
         File keystoreFile = null;
         File storePasswordFile = null;
+        File storePasswordPath = null;
         File keyPasswordFile = null;
+        File keyPasswordPath = null;
         String alias = null;
         String storePasswordEnv = "ANDROID_KEYSTORE_PASSWORD";
         String keyPasswordEnv = "";
@@ -47,11 +49,17 @@ public final class AabSign {
                 case "--storepass-file":
                     storePasswordFile = new File(args[++i]);
                     break;
+                case "--storepass-path":
+                    storePasswordPath = new File(args[++i]);
+                    break;
                 case "--keypass-env":
                     keyPasswordEnv = args[++i];
                     break;
                 case "--keypass-file":
                     keyPasswordFile = new File(args[++i]);
+                    break;
+                case "--keypass-path":
+                    keyPasswordPath = new File(args[++i]);
                     break;
                 default:
                     throw new IllegalArgumentException("unknown argument: " + args[i]);
@@ -61,14 +69,21 @@ public final class AabSign {
             throw new IllegalArgumentException("--input, --output and --keystore are required");
         }
 
-        String storePassword = storePasswordFile != null
-                ? readPassword(storePasswordFile)
-                : System.getenv(storePasswordEnv);
+        String storePassword;
+        if (storePasswordPath != null) {
+            storePassword = readPassword(storePasswordPath);
+        } else if (storePasswordFile != null) {
+            storePassword = readPassword(storePasswordFile);
+        } else {
+            storePassword = System.getenv(storePasswordEnv);
+        }
         if (storePassword == null) {
             throw new IllegalStateException("environment variable " + storePasswordEnv + " is not set");
         }
         String keyPassword = storePassword;
-        if (keyPasswordFile != null) {
+        if (keyPasswordPath != null) {
+            keyPassword = readPassword(keyPasswordPath);
+        } else if (keyPasswordFile != null) {
             keyPassword = readPassword(keyPasswordFile);
         } else if (!keyPasswordEnv.isEmpty()) {
             keyPassword = System.getenv(keyPasswordEnv);

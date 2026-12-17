@@ -15,6 +15,7 @@ from tools.macos_pkg.macos_pkg import (
     keychain_partition_command,
     keychain_setup_commands,
     notarization_problems,
+    password,
     password_from_env,
     productbuild_argv,
     resign_argv,
@@ -89,6 +90,16 @@ class SigningCommandsTest(unittest.TestCase):
         self.assertEqual(password_from_env("PW", {"PW": "secret"}), "secret")
         with self.assertRaises(SystemExit):
             password_from_env("MISSING", {})
+
+    def test_password_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pw")
+            with open(path, "w") as f:
+                f.write("secret\n")
+            self.assertEqual(password(path, "MISSING", {}), "secret")
+
+    def test_password_falls_back_to_env(self):
+        self.assertEqual(password("", "PW", {"PW": "secret"}), "secret")
 
     def test_keychain_commands(self):
         setup = keychain_setup_commands("/usr/bin/security", "k.keychain-db", "kp")

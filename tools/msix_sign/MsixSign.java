@@ -15,6 +15,7 @@ public final class MsixSign {
         File input = null;
         File output = null;
         File certificate = null;
+        File passwordPath = null;
         String passwordEnv = "MSIX_CERT_PASSWORD";
         String timestampUrl = "";
 
@@ -32,6 +33,9 @@ public final class MsixSign {
                 case "--password-env":
                     passwordEnv = args[++i];
                     break;
+                case "--password-path":
+                    passwordPath = new File(args[++i]);
+                    break;
                 case "--timestamp-url":
                     timestampUrl = args[++i];
                     break;
@@ -44,7 +48,9 @@ public final class MsixSign {
         }
 
         String password = "";
-        if (!passwordEnv.isEmpty()) {
+        if (passwordPath != null) {
+            password = Files.readString(passwordPath.toPath()).strip();
+        } else if (!passwordEnv.isEmpty()) {
             password = System.getenv(passwordEnv);
             if (password == null) {
                 throw new IllegalStateException("environment variable " + passwordEnv + " is not set");

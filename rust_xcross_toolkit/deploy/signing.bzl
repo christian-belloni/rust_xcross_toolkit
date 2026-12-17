@@ -1,5 +1,6 @@
 """Shared signing configuration."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//rust_xcross_toolkit/deploy:providers.bzl", "SigningInfo")
 
 def _signing_config_impl(ctx):
@@ -8,6 +9,7 @@ def _signing_config_impl(ctx):
         extra = {},
         identity = ctx.attr.identity,
         password_env = ctx.attr.password_env,
+        password_path = ctx.attr.password_path or ctx.attr._password_path[BuildSettingInfo].value,
         platform = ctx.attr.platform,
         timestamp_url = ctx.attr.timestamp_url,
     )]
@@ -27,6 +29,9 @@ signing_config = rule(
             default = "SIGNING_CERT_PASSWORD",
             doc = "Environment variable holding the certificate password. Pass it with --action_env.",
         ),
+        "password_path": attr.string(
+            doc = "Path to a password file read at execution time; overrides the global flag.",
+        ),
         "platform": attr.string(
             default = "apple",
             doc = "Target platform (informational).",
@@ -34,6 +39,9 @@ signing_config = rule(
         ),
         "timestamp_url": attr.string(
             doc = "RFC3161 timestamp server, where supported. No default.",
+        ),
+        "_password_path": attr.label(
+            default = Label("//rust_xcross_toolkit/deploy:signing_password_path"),
         ),
     },
     doc = "Declares signing credentials (certificate, identity and password source).",

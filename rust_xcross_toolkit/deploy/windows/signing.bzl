@@ -14,6 +14,8 @@ def _sign_msix_impl(ctx):
     args.add("--output", out)
     args.add("--certificate", signing.certificate)
     args.add("--password-env", signing.password_env)
+    if signing.password_path:
+        args.add("--password-path", signing.password_path)
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
 
