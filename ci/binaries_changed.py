@@ -16,6 +16,11 @@ PATHS = [
 # renames don't change the binary, so it is compared without load statements.
 LOAD_INSENSITIVE = ["rust_xcross_toolkit/uniffi/private/binary_repository.bzl"]
 
+# Where the files moved from; older revisions are looked up at the old path.
+LEGACY_PATHS = {
+    "rust_xcross_toolkit/uniffi/private/binary_repository.bzl": "rust_xcross_toolkit/private/binary_repository.bzl",
+}
+
 
 def _git(args, directory):
     return subprocess.run(
@@ -60,12 +65,15 @@ def _module_inputs(directory, revision):
 
 
 def _without_loads(directory, revision, path):
-    result = _git(["show", f"{revision}:{path}"], directory)
-    if result.returncode != 0:
-        return None
-    return "\n".join(
-        line for line in result.stdout.decode().splitlines() if not line.startswith("load(")
-    )
+    for candidate in [path, LEGACY_PATHS.get(path)]:
+        if not candidate:
+            continue
+        result = _git(["show", f"{revision}:{candidate}"], directory)
+        if result.returncode == 0:
+            return "\n".join(
+                line for line in result.stdout.decode().splitlines() if not line.startswith("load(")
+            )
+    return None
 
 
 def changed(previous, tag, directory=None):

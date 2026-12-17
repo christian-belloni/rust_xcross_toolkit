@@ -136,6 +136,19 @@ class BinariesChangedTest(unittest.TestCase):
 
         self.assertFalse(changed("v1", "v2", self.dir))
 
+    def test_no_rebuild_for_moved_binary_repository(self):
+        self.write("rust_xcross_toolkit/private/binary_repository.bzl", "one\n")
+        self.commit("one")
+        self.git("tag", "v1")
+
+        os.makedirs(os.path.join(self.dir, "rust_xcross_toolkit/uniffi/private"))
+        self.git("mv", "rust_xcross_toolkit/private/binary_repository.bzl",
+                 "rust_xcross_toolkit/uniffi/private/binary_repository.bzl")
+        self.commit("move")
+        self.git("tag", "v2")
+
+        self.assertFalse(changed("v1", "v2", self.dir))
+
     def test_rebuild_for_binary_repository_change(self):
         self.write("rust_xcross_toolkit/uniffi/private/binary_repository.bzl", "one\n")
         self.commit("one")
