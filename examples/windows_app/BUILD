@@ -2,7 +2,8 @@ load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
-load("//rust_xcross_toolkit/deploy/store:upload.bzl", "microsoft_store_upload", "store_credentials")
+load("//rust_xcross_toolkit/deploy/store:credentials.bzl", "microsoft_store_credentials")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "microsoft_store_upload")
 load("//rust_xcross_toolkit/deploy/windows:appinstaller.bzl", "appinstaller")
 load("//rust_xcross_toolkit/deploy/windows:msix.bzl", "msix_bundle", "msix_dependency", "msix_target_device")
 load("//rust_xcross_toolkit/deploy/windows:msixbundle.bzl", "msixbundle")
@@ -154,10 +155,9 @@ py_test(
     main = "msix_test.py",
 )
 
-store_credentials(
+microsoft_store_credentials(
     name = "windows_credentials",
-    files = {"store_credentials/azure.json": "azure"},
-    store = "windows",
+    azure = "store_credentials/azure.json",
 )
 
 microsoft_store_upload(

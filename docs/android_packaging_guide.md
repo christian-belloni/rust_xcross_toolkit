@@ -100,13 +100,13 @@ sign_android(name = "app_aab_signed", package = ":app_aab", signing = ":android_
 ## Store plans and status
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "play_credentials")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
 load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:status.bzl", "play_status")
 
-store_credentials(
+play_credentials(
     name = "play_credentials",
-    files = {":service-account.json": "service_account"},
-    store = "play",
+    service_account = ":service-account.json",
 )
 
 play_upload(

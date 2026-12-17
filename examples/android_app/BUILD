@@ -5,8 +5,9 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
 load("//rust_xcross_toolkit/deploy/android:packaging.bzl", "android_bundle", "android_package")
 load("//rust_xcross_toolkit/deploy/android:signing.bzl", "android_signing_config", "sign_android")
+load("//rust_xcross_toolkit/deploy/store:credentials.bzl", "play_credentials")
 load("//rust_xcross_toolkit/deploy/store:status.bzl", "play_status")
-load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload", "store_credentials")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "play_upload")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -133,10 +134,10 @@ sign_android(
     tags = ["manual"],
 )
 
-store_credentials(
+play_credentials(
     name = "play_credentials",
-    files = {":signing/test.keystore": "upload_key"},
-    store = "play",
+    # A throwaway keystore stands in for the service account key.
+    service_account = ":signing/test.keystore",
     tags = ["manual"],
 )
 

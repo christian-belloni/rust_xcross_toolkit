@@ -50,6 +50,7 @@ nav:
       - Notarization: apple_notarization.md
       - Toolchain: apple_packaging_toolchain.md
   - Store uploads:
+      - Credentials: store_credentials.md
       - store_upload: store_upload.md
       - Providers: store_providers.md
       - Toolchain: store_toolchain.md

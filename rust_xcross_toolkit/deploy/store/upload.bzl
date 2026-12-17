@@ -43,39 +43,6 @@ def _validate_settings(store, settings):
         if key not in settings:
             fail("{} requires the '{}' setting".format(store, key))
 
-def _store_credentials_impl(ctx):
-    files = {}
-    for target, role in ctx.attr.files.items():
-        outputs = target[DefaultInfo].files.to_list()
-        if len(outputs) != 1:
-            fail("store_credentials '%s': %s must produce exactly one file" % (ctx.label.name, role))
-        files[role] = outputs[0]
-
-    return [StoreCredentialsInfo(
-        env = ctx.attr.env,
-        files = files,
-        store = ctx.attr.store,
-    )]
-
-store_credentials = rule(
-    implementation = _store_credentials_impl,
-    attrs = {
-        "env": attr.string_dict(
-            doc = "Secret environment variable names by role (values are never stored).",
-        ),
-        "files": attr.label_keyed_string_dict(
-            allow_files = True,
-            doc = "Credential files mapped to their role.",
-        ),
-        "store": attr.string(
-            doc = "Store the credentials belong to.",
-            mandatory = True,
-            values = ["appstore", "play", "windows"],
-        ),
-    },
-    doc = "Declares store credentials without committing secrets.",
-)
-
 def _store_upload_impl(ctx):
     package = ctx.attr.artifact[AppPackageInfo]
     credentials = ctx.attr.credentials[StoreCredentialsInfo]

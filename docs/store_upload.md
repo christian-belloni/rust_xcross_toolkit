@@ -5,29 +5,6 @@ Store upload planning.
 The `store_upload` rule produces a hermetic, diffable JSON plan for an
 artifact. Publishing is a separate, non-hermetic step.
 
-<a id="store_credentials"></a>
-
-## store_credentials
-
-<pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:upload.bzl", "store_credentials")
-
-store_credentials(<a href="#store_credentials-name">name</a>, <a href="#store_credentials-env">env</a>, <a href="#store_credentials-files">files</a>, <a href="#store_credentials-store">store</a>)
-</pre>
-
-Declares store credentials without committing secrets.
-
-**ATTRIBUTES**
-
-
-| Name  | Description | Type | Mandatory | Default |
-| :------------- | :------------- | :------------- | :------------- | :------------- |
-| <a id="store_credentials-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="store_credentials-env"></a>env |  Secret environment variable names by role (values are never stored).   | <a href="https://bazel.build/rules/lib/core/dict">Dictionary: String -> String</a> | optional |  `{}`  |
-| <a id="store_credentials-files"></a>files |  Credential files mapped to their role.   | <a href="https://bazel.build/rules/lib/core/dict">Dictionary: Label -> String</a> | optional |  `{}`  |
-| <a id="store_credentials-store"></a>store |  Store the credentials belong to.   | String | required |  |
-
-
 <a id="store_upload"></a>
 
 ## store_upload

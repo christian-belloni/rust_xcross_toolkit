@@ -10,9 +10,9 @@ consume it, and how to obtain the credential.
 | Certificate password | `SigningInfo.password_env` / `password_path` | `sign_msix`, `macos_pkg` | `--action_env` or password file |
 | Android keystore | `SigningInfo` (`android_signing_config`) | `sign_android` | file label |
 | Android passwords | `SigningInfo.password_env` / `password_path` / `key_password_env` / `key_password_path` | `sign_android` | `--action_env` or password file |
-| App Store Connect API key | `NotaryCredentialsInfo` (`notary_credentials`), `StoreCredentialsInfo` | `notarize`, `appstore_upload` | file + ids |
-| Google Play service account | `StoreCredentialsInfo` (`store_credentials`) | `play_upload` | file label |
-| Microsoft Entra application | `StoreCredentialsInfo` | `microsoft_store_upload` | credentials JSON |
+| App Store Connect API key | `NotaryCredentialsInfo` (`notary_credentials`), `StoreCredentialsInfo` (`appstore_credentials`) | `notarize`, `appstore_upload` | file + ids |
+| Google Play service account | `StoreCredentialsInfo` (`play_credentials`) | `play_upload` | file label |
+| Microsoft Entra application | `StoreCredentialsInfo` (`microsoft_store_credentials`) | `microsoft_store_upload` | credentials JSON |
 
 General rules:
 
@@ -148,10 +148,11 @@ Consumed by `play_upload` / `store_upload(store = "play")`.
    *Release to testing tracks* / *Manage testing tracks*.
 
 ```starlark
-store_credentials(
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "play_credentials")
+
+play_credentials(
     name = "play_credentials",
-    store = "play",
-    files = {":service-account.json": "service_account"},
+    service_account = ":service-account.json",
 )
 
 play_upload(
@@ -217,10 +218,11 @@ Consumed by `microsoft_store_upload` / `store_upload(store = "windows")`.
 { "tenant_id": "...", "client_id": "...", "client_secret": "..." }
 ```
 ```starlark
-store_credentials(
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:credentials.bzl", "microsoft_store_credentials")
+
+microsoft_store_credentials(
     name = "windows_credentials",
-    store = "windows",
-    files = {"//ci:azure.json": "azure"},
+    azure = "//ci:azure.json",
 )
 
 microsoft_store_upload(

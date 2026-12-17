@@ -201,6 +201,12 @@ bzl_library(
 )
 
 bzl_library(
+    name = "store_credentials",
+    srcs = ["//rust_xcross_toolkit/deploy/store:credentials.bzl"],
+    deps = [":store_providers"],
+)
+
+bzl_library(
     name = "store_upload",
     srcs = ["//rust_xcross_toolkit/deploy/store:upload.bzl"],
     deps = [
@@ -357,6 +363,13 @@ stardoc(
     out = "store_toolchain.md",
     input = "//rust_xcross_toolkit/deploy/store:toolchain.bzl",
     deps = [":store_toolchain"],
+)
+
+stardoc(
+    name = "store_credentials_doc",
+    out = "store_credentials.md",
+    input = "//rust_xcross_toolkit/deploy/store:credentials.bzl",
+    deps = [":store_credentials"],
 )
 
 stardoc(

@@ -4,7 +4,8 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//rust_xcross_toolkit/deploy/apple:macos.bzl", "macos_dmg", "macos_pkg")
 load("//rust_xcross_toolkit/deploy/apple:notarization.bzl", "notarize", "notary_credentials")
-load("//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload", "store_credentials")
+load("//rust_xcross_toolkit/deploy/store:credentials.bzl", "appstore_credentials")
+load("//rust_xcross_toolkit/deploy/store:upload.bzl", "appstore_upload")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -77,10 +78,9 @@ notarize(
     package = ":app_dmg",
 )
 
-store_credentials(
+appstore_credentials(
     name = "appstore_credentials",
-    files = {"signing/dummy.p8": "api_key"},
-    store = "appstore",
+    api_key = "signing/dummy.p8",
 )
 
 appstore_upload(
