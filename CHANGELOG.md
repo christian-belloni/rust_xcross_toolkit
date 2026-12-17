@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.18 (2026-12-17)
+
+- Signing passwords can be read from a file path at execution time
+- Apple signing and notarization support keychain-based credentials
+
 ## 0.5.17 (2026-12-17)
 
 - macOS packaging preserves payload file permissions and symlinks
