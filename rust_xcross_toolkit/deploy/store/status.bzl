@@ -40,6 +40,8 @@ def _store_status_impl(ctx):
     args.add("--artifact", package.artifact)
     if identity:
         args.add("--identity", identity)
+    if ctx.attr.application_id:
+        args.add("--application-id", ctx.attr.application_id)
     args.add("--output", out)
 
     inputs = [package.artifact]
@@ -71,6 +73,9 @@ def _store_status_impl(ctx):
 _store_status = rule(
     implementation = _store_status_impl,
     attrs = {
+        "application_id": attr.string(
+            doc = "Microsoft Store application id (windows).",
+        ),
         "artifact": attr.label(
             doc = "Package to inspect.",
             mandatory = True,
@@ -133,6 +138,13 @@ def appstore_status(name, artifact, credentials = None, **kwargs):
     """Status report for the App Store."""
     store_status(name = name, artifact = artifact, credentials = credentials, store = "appstore", **kwargs)
 
-def microsoft_store_status(name, artifact, credentials = None, **kwargs):
+def microsoft_store_status(name, artifact, application_id, credentials = None, **kwargs):
     """Status report for the Microsoft Store."""
-    store_status(name = name, artifact = artifact, credentials = credentials, store = "windows", **kwargs)
+    store_status(
+        name = name,
+        artifact = artifact,
+        application_id = application_id,
+        credentials = credentials,
+        store = "windows",
+        **kwargs
+    )

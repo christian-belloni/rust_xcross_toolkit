@@ -943,7 +943,7 @@ fn latest_track_releases(tracks: &Value) -> (Value, Value) {
             let status = entry["status"].as_str().unwrap_or("");
             let value = json!({"id": code.to_string(), "status": status});
 
-            let mut newer = |current: &Option<(i64, Value)>| current.as_ref().map(|(c, _)| code > *c).unwrap_or(true);
+            let newer = |current: &Option<(i64, Value)>| current.as_ref().map(|(c, _)| code > *c).unwrap_or(true);
             match status {
                 "halted" | "inProgress" => {
                     if newer(&review) {
@@ -1024,7 +1024,7 @@ fn latest_appstore_versions(versions: &Value) -> (Value, Value) {
         let key = version_key(string);
         let value = json!({"id": string, "status": state});
 
-        let mut newer = |current: &Option<(Vec<i64>, Value)>| {
+        let newer = |current: &Option<(Vec<i64>, Value)>| {
             current.as_ref().map(|(k, _)| key > *k).unwrap_or(true)
         };
         match state {
@@ -1091,6 +1091,86 @@ fn appstore_status(
     Ok((latest_appstore_build(&builds), review, release))
 }
 
+fn microsoft_submissions(submissions: &Value) -> Vec<Value> {
+    if let Some(items) = submissions["value"].as_array() {
+        items.clone()
+    } else if let Some(items) = submissions.as_array() {
+        items.clone()
+    } else {
+        Vec::new()
+    }
+}
+
+fn microsoft_latest(submissions: &Value) -> (Value, Value, Value) {
+    let mut build = Value::Null;
+    let mut review: Option<Value> = None;
+    let mut release: Option<Value> = None;
+
+    for item in microsoft_submissions(submissions) {
+        let status = item["status"].as_str().unwrap_or("");
+        let date = item["createdDate"]
+            .as_str()
+            .or(item["publishedDate"].as_str())
+            .unwrap_or("");
+        let entry = json!({
+            "id": item["id"].as_str().unwrap_or(""),
+            "status": status,
+        });
+
+        if build.is_null() {
+            if let Some(file) = item["applicationPackages"]
+                .as_array()
+                .and_then(|packages| packages.first())
+                .and_then(|package| package["fileName"].as_str())
+            {
+                build = json!({"id": file, "uploaded": date});
+            }
+        }
+
+        match status {
+            "Certification" | "Certified" | "CommitStarted" => {
+                if review.is_none() {
+                    review = Some(entry);
+                }
+            }
+            "Published" | "Release" => {
+                if release.is_none() {
+                    release = Some(entry);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    (
+        build,
+        review.unwrap_or(Value::Null),
+        release.unwrap_or(Value::Null),
+    )
+}
+
+fn microsoft_status(
+    application_id: &str,
+    credentials: &str,
+    api_endpoint: &str,
+    token_endpoint: &str,
+) -> Result<(Value, Value, Value), String> {
+    let credentials_json: Value = serde_json::from_str(
+        &fs::read_to_string(credentials)
+            .map_err(|e| format!("cannot read {credentials}: {e}"))?,
+    )
+    .map_err(|e| format!("invalid credentials JSON: {e}"))?;
+    let token = azure_token(&credentials_json, token_endpoint)?;
+
+    let submissions = call!(ureq::get(format!(
+        "{api_endpoint}/v1.0/my/applications/{application_id}/submissions"
+    ))
+    .header("Authorization", format!("Bearer {token}"))
+    .call());
+
+    Ok(microsoft_latest(&submissions))
+}
+
 fn status(args: &[String]) -> Result<(), String> {
     let mut store = None;
     let mut artifact = None;
@@ -1103,6 +1183,7 @@ fn status(args: &[String]) -> Result<(), String> {
     let mut issuer_env = String::new();
     let mut key_id = String::new();
     let mut key_id_env = String::new();
+    let mut application_id = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -1151,6 +1232,10 @@ fn status(args: &[String]) -> Result<(), String> {
                 key_id_env = args[i + 1].clone();
                 i += 2;
             }
+            "--application-id" if i + 1 < args.len() => {
+                application_id = args[i + 1].clone();
+                i += 2;
+            }
             other => return Err(format!("unexpected argument: {other}")),
         }
     }
@@ -1188,6 +1273,21 @@ fn status(args: &[String]) -> Result<(), String> {
             &identity,
             &credentials,
             if api_endpoint.is_empty() { PLAY_API } else { &api_endpoint },
+            &token_endpoint,
+        )?;
+        latest_build = build;
+        latest_review = review;
+        latest_release = release;
+    }
+
+    if store == "windows" && !credentials.is_empty() {
+        if application_id.is_empty() {
+            return Err("cannot query the Microsoft Store without an application id".to_string());
+        }
+        let (build, review, release) = microsoft_status(
+            &application_id,
+            &credentials,
+            if api_endpoint.is_empty() { WINDOWS_API } else { &api_endpoint },
             &token_endpoint,
         )?;
         latest_build = build;
@@ -1591,6 +1691,68 @@ mod tests {
     fn version_keys_compare_numerically() {
         assert!(version_key("1.10.0") > version_key("1.9.0"));
         assert_eq!(version_key("2"), vec![2]);
+    }
+
+    #[test]
+    fn microsoft_status_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = vec![
+                r#"{"access_token":"token"}"#.to_string(),
+                r#"{"value":[
+                    {"id":"sub-3","status":"Certification","createdDate":"2026-12-16","applicationPackages":[{"fileName":"app_3.msix"}]},
+                    {"id":"sub-2","status":"Release","createdDate":"2026-12-10","applicationPackages":[{"fileName":"app_2.msix"}]},
+                    {"id":"sub-1","status":"Release","createdDate":"2026-12-01","applicationPackages":[{"fileName":"app_1.msix"}]}
+                ]}"#
+                .to_string(),
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, _) = read_request(&mut stream);
+                requests.push(format!("{method} {path}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_ms_status_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let credentials = dir.join("azure.json");
+        fs::write(
+            &credentials,
+            serde_json::to_string(&json!({
+                "tenant_id": "tenant",
+                "client_id": "client",
+                "client_secret": "secret",
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let (build, review, release) = microsoft_status(
+            "app-1",
+            credentials.to_str().unwrap(),
+            &format!("http://{address}"),
+            &format!("http://{address}/token"),
+        )
+        .unwrap();
+
+        assert_eq!(build, json!({"id": "app_3.msix", "uploaded": "2026-12-16"}));
+        assert_eq!(review, json!({"id": "sub-3", "status": "Certification"}));
+        assert_eq!(release, json!({"id": "sub-2", "status": "Release"}));
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0], "POST /token");
+        assert_eq!(requests[1], "GET /v1.0/my/applications/app-1/submissions");
     }
 
     #[test]
