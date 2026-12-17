@@ -110,6 +110,7 @@ def store_status(name, artifact, credentials = None, store = "", **kwargs):
             "STATUS_FILE": "$(rootpath :%s)" % name,
             "STORE_UPLOAD": "$(rootpath //tools/store_upload:store_upload)",
         },
+        tags = ["manual"] + kwargs.get("tags", []),
     )
 
 def play_status(name, artifact, credentials = None, **kwargs):
