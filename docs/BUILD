@@ -90,7 +90,10 @@ bzl_library(
 bzl_library(
     name = "deploy_signing_config",
     srcs = ["//rust_xcross_toolkit/deploy:signing.bzl"],
-    deps = [":deploy_providers"],
+    deps = [
+        ":deploy_providers",
+        "@bazel_skylib//rules:common_settings",
+    ],
 )
 
 bzl_library(
