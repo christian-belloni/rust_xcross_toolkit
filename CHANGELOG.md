@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4 (2026-12-17)
+
+- Store credentials moved to `credentials.bzl` with `play_credentials`, `appstore_credentials` and `microsoft_store_credentials` macros
+- GitHub Actions in the release and test workflows updated to their current major versions
+
 ## 0.6.3 (2026-12-17)
 
 - Docs workflow: update GitHub Actions (checkout, setup-python, configure-pages, upload-pages-artifact, deploy-pages) to their current major versions
