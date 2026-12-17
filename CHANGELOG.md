@@ -5,6 +5,7 @@
 - The `deploy` package is split into `packaging`, `signing` and `store`; rules are grouped by concern and platform (e.g. `packaging/apple.bzl`)
 - All toolchains live in `//toolchains`: `uniffi_toolchain.bzl`, `packaging_toolchain.bzl` and `store_toolchain.bzl`
 - Providers are split per package: `AppPackageInfo`/`AppMetadataInfo` (packaging), `SigningInfo` (signing), `StoreCredentialsInfo` (store)
+- Documentation: balanced README with a single usage section (UniFFI, packaging, signing, store), corrected toolchain installation snippets and expanded limitations
 
 ## 0.6.9 (2026-12-17)
 
