@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.19 (2026-12-17)
+
+- Notarization is split into submit, wait and staple actions with distinct progress messages
+
 ## 0.5.18 (2026-12-17)
 
 - Signing passwords can be read from a file path at execution time
