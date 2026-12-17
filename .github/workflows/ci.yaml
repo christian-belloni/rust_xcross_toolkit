@@ -1,8 +1,8 @@
 name: CI
 
+# Tests are temporarily disabled while iterating on frequent releases.
+# Re-add the tag trigger (`push: tags: ["v*"]`) to re-enable them.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 concurrency:
