@@ -43,21 +43,23 @@ platform from the toolkit's GitHub releases:
 
 ```starlark
 uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")
-uniffi.toolchain(version = "0.2.0")
+uniffi.toolchain(version = "<toolkit version>")
 use_repo(uniffi, "uniffi_bindgen_toolchain")
 
 register_toolchains("@uniffi_bindgen_toolchain//:default")
 ```
 
-No Rust toolchain is needed for the CLI in this mode. Binaries are published
+`version` is the toolkit release whose binaries you want (the current release
+is in `MODULE.bazel` / the GitHub releases page). No Rust toolchain is needed
+for the CLI in this mode. Binaries are published
 for the platforms in the release matrix (see `.github/workflows/release.yaml`);
 on other platforms use the source toolchain. The URL and checksum can be
 overridden per host triple, e.g. for a mirror or strict pinning:
 
 ```starlark
 uniffi.toolchain(
-    version = "0.2.0",
-    urls = {"aarch64-apple-darwin": "https://example.com/uniffi-bindgen-0.2.0-aarch64-apple-darwin.tar.gz"},
+    version = "<toolkit version>",
+    urls = {"aarch64-apple-darwin": "https://example.com/uniffi-bindgen-<version>-aarch64-apple-darwin.tar.gz"},
     sha256s = {"aarch64-apple-darwin": "..."},
 )
 ```

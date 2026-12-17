@@ -101,7 +101,8 @@ appinstaller(
 `sign_msix` signs a package (or bundle) with the signer from `msix_toolchain`.
 
 ```starlark
-load("//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix", "signing_config")
+load("//rust_xcross_toolkit/deploy:signing.bzl", "signing_config")
+load("//rust_xcross_toolkit/deploy/windows:signing.bzl", "sign_msix")
 
 signing_config(
     name = "signing",
@@ -126,7 +127,8 @@ sign_msix(
   an empty password (used by the committed test certificate).
 - The certificate subject must match the package publisher.
 - Certificates are injected by the `signing` module extension, which reads
-  `$MSIX_CERTIFICATE_PATH`:
+  `$SIGNING_CERTIFICATE_PATH` (the legacy `$MSIX_CERTIFICATE_PATH` is still
+  honored):
 
 ```starlark
 signing = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "signing")

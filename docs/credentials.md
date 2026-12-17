@@ -7,18 +7,20 @@ consume it, and how to obtain the credential.
 | Credential | Provider | Consumed by | Secret source |
 | :-- | :-- | :-- | :-- |
 | MSIX / macOS installer certificate | `SigningInfo` (`signing_config`) | `sign_msix`, `macos_pkg` | file from `$SIGNING_CERTIFICATE_PATH` |
-| Certificate password | `SigningInfo.password_env` | `sign_msix`, `macos_pkg` | `--action_env` |
+| Certificate password | `SigningInfo.password_env` / `password_path` | `sign_msix`, `macos_pkg` | `--action_env` or password file |
 | Android keystore | `SigningInfo` (`android_signing_config`) | `sign_android` | file label |
-| Android passwords | `SigningInfo.password_env` / `key_password_env` | `sign_android` | `--action_env` |
+| Android passwords | `SigningInfo.password_env` / `password_path` / `key_password_env` / `key_password_path` | `sign_android` | `--action_env` or password file |
 | App Store Connect API key | `NotaryCredentialsInfo` (`notary_credentials`), `StoreCredentialsInfo` | `notarize`, `appstore_upload` | file + ids |
 | Google Play service account | `StoreCredentialsInfo` (`store_credentials`) | `play_upload` | file label |
 | Microsoft Entra application | `StoreCredentialsInfo` | `microsoft_store_upload` | credentials JSON |
 
 General rules:
 
-- Passwords are read from environment variables named by `password_env`;
-  rules never put them in argv or files.
-- Pass them to actions with `--action_env=NAME` and export them in the shell.
+- Passwords come from environment variables named by `password_env` or from a
+  file read at execution time (`password_path`, preferred: the file is never an
+  action input). Rules never put them in argv or files.
+- For environment-based passwords, pass them to actions with
+  `--action_env=NAME` and export them in the shell.
 - Signing and upload actions are `no-cache`/`no-remote`, so certificates never
   reach a cache.
 
@@ -74,8 +76,16 @@ signing_config(
 
 sign_msix(name = "app_signed", package = ":app_msix", signing = ":signing")
 ```
+```sh
+export SIGNING_CERTIFICATE_PATH=/secure/cert.pfx
+export SIGNING_CERT_PASSWORD=change-me
+bazel build //:app_signed --action_env=SIGNING_CERT_PASSWORD
+```
 
-Or keep the identity in your keychain and skip the certificate entirely:
+> The legacy variable name `MSIX_CERTIFICATE_PATH` is still honored.
+
+For Apple signing (`macos_pkg(signing = ...)`) you can keep the identity in your
+keychain and skip the certificate file entirely:
 
 ```starlark
 signing_config(
@@ -84,13 +94,6 @@ signing_config(
     keychain = "login.keychain-db",  # optional, defaults to the search list
 )
 ```
-```sh
-export SIGNING_CERTIFICATE_PATH=/secure/cert.pfx
-export SIGNING_CERT_PASSWORD=change-me
-bazel build //:app_signed --action_env=SIGNING_CERT_PASSWORD
-```
-
-> The legacy variable name `MSIX_CERTIFICATE_PATH` is still honored.
 
 > The `signing` extension is generic: despite the variable name, it can expose
 > any certificate file (for example an Android keystore).
