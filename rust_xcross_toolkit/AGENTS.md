@@ -38,7 +38,7 @@ Platform examples are tagged `manual`:
 ```sh
 bazel test --config=android_arm64 //examples/android_app:aab_test
 bazel test //examples/ios_app:ui_test \
-  --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64 \
+  --platforms=<your ios_sim platform> \
   --ios_simulator_device="iPhone 17 Pro" --ios_simulator_version=26.2
 bazel build //examples/windows_app:hello_msix
 bazel test //examples/macos_app:package_test

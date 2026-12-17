@@ -21,7 +21,7 @@ system paths for OS tools, so packaging runs on a macOS host.
 
 | Target | Flags |
 | :-- | :-- |
-| iOS simulator | `--platforms=@build_bazel_apple_support//platforms:ios_sim_arm64` |
+| iOS simulator | `--platforms=<your ios_sim platform>` |
 | iOS UI test | the above plus `--ios_simulator_device="iPhone 17 Pro" --ios_simulator_version=26.2` |
 | macOS | none; `--strategy=MacosDmg=local` for DMG targets (set by the `macos` config in `.bazelrc`) |
 
@@ -31,7 +31,7 @@ explicitly:
 
 ```sh
 bazel test //examples/ios_app:ui_test \
-  --platforms=@build_bazel_apple_support//platforms:ios_sim_arm64 \
+  --platforms=<your ios_sim platform> \
   --ios_simulator_device="iPhone 17 Pro" --ios_simulator_version=26.2
 bazel test //examples/macos_app:package_test
 ```

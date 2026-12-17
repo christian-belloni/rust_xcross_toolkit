@@ -96,7 +96,7 @@ Platform notes:
 
 - Android packaging needs `--config=android_arm64` (Apple Silicon) or
   `--config=android_x86_64` (Linux/Intel) plus the Android SDK toolchains.
-- iOS needs `--platforms=@build_bazel_apple_support//platforms:ios_sim_arm64`.
+- iOS needs an iOS simulator platform, e.g. `--platforms=<your ios_sim platform>`.
 - macOS packaging runs on a macOS host; DMG creation needs unsandboxed
   execution (`--strategy=MacosDmg=local`).
 - MSIX packaging is cross-platform (it is just an OPC zip).

@@ -214,8 +214,8 @@ bazel test //...
   supported path.
 - Multi-crate discovery assumes each crate depends on `uniffi` directly;
   crates that re-export it must be listed in `crate_names`.
-- Swift targets require an Apple C++ toolchain (`apple_support`). The hermetic
-  LLVM toolchain is a declared dependency but is not registered by default.
+- Swift targets require an Apple C++ toolchain, which your project must
+  provide and register.
 - Android feature modules are not supported by the packaging rules; APK
   signing needs an `@androidsdk` toolchain exposing `apksigner`/`zipalign`.
 - macOS packaging runs only on macOS hosts (system tools); DMG creation needs
