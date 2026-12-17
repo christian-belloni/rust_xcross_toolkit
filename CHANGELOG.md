@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 (2026-12-17)
+
+- Docs workflow: update GitHub Actions (checkout, setup-python, configure-pages, upload-pages-artifact, deploy-pages) to their current major versions
+
 ## 0.6.2 (2026-12-17)
 
 - Documentation: Kotlin and Android adapter pages, store status guide, Android and Apple packaging guides
