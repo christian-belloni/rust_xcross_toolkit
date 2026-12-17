@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-12-17)
+
+- Loading phase tests for the toolkit's `.bzl` files run in the e2e consumer
+- `apple_support` and `llvm` are dev dependencies; consumers bring their own C/C++ and Apple toolchains
+- Documentation no longer presents them as toolkit inputs
+
 ## 0.7.0 (2026-12-17)
 
 - The `deploy` package is split into `packaging`, `signing` and `store`; rules are grouped by concern and platform (e.g. `packaging/apple.bzl`)
