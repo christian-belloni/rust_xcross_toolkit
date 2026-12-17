@@ -167,6 +167,7 @@ play_status(
     name = "play_status",
     artifact = ":hello_aab_package",
     credentials = ":play_credentials",
+    identity = "com.example.helloworld",
     tags = ["manual"],
 )
 
@@ -179,9 +180,10 @@ py_test(
     tags = ["manual"],
 )
 
-# Queries by identity without building the app: no artifact in the action.
+# Reads only the artifact's providers, so the AAB is not built.
 play_status(
     name = "play_status_metadata",
+    artifact = ":hello_aab_package",
     identity = "com.example.helloworld",
     tags = ["manual"],
 )
@@ -191,24 +193,6 @@ py_test(
     srcs = ["play_status_metadata_test.py"],
     args = ["$(rootpath :play_status_metadata)"],
     data = [":play_status_metadata"],
-    main = "play_status_metadata_test.py",
-    tags = ["manual"],
-)
-
-# Reads only the artifact metadata, so the AAB is not built.
-play_status(
-    name = "play_status_metadata_only",
-    artifact = ":hello_aab_package",
-    artifact_details = False,
-    identity = "com.example.helloworld",
-    tags = ["manual"],
-)
-
-py_test(
-    name = "play_status_metadata_only_test",
-    srcs = ["play_status_metadata_test.py"],
-    args = ["$(rootpath :play_status_metadata_only)"],
-    data = [":play_status_metadata_only"],
     main = "play_status_metadata_test.py",
     tags = ["manual"],
 )

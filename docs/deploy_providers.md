@@ -2,6 +2,26 @@
 
 Providers shared by the deployment rules.
 
+<a id="AppMetadataInfo"></a>
+
+## AppMetadataInfo
+
+<pre>
+load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy:providers.bzl", "AppMetadataInfo")
+
+AppMetadataInfo(<a href="#AppMetadataInfo-entitlements">entitlements</a>, <a href="#AppMetadataInfo-identity">identity</a>)
+</pre>
+
+Analysis-time application metadata forwarded by packaging rules.
+
+**FIELDS**
+
+| Name  | Description |
+| :------------- | :------------- |
+| <a id="AppMetadataInfo-entitlements"></a>entitlements |  File or None: entitlements used for signing.    |
+| <a id="AppMetadataInfo-identity"></a>identity |  str: bundle or package identity.    |
+
+
 <a id="AppPackageInfo"></a>
 
 ## AppPackageInfo

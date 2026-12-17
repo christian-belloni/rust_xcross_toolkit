@@ -1,10 +1,10 @@
 # Store status
 
-Read-only reports about an artifact's entry in a store. `store_status` inspects
-a packaged artifact - or just its metadata - (and, when credentials are given,
-queries the store APIs) and writes a JSON report. Every status target gets a
-runnable `<name>_summary` companion that renders the JSON with the
-`store_upload` tool.
+Read-only reports about an application's entry in a store. `store_status` reads
+a packaging target's providers (and, when credentials are given, queries the
+store APIs) and writes a JSON report. The package itself is never built. Every
+status target gets a runnable `<name>_summary` companion that renders the JSON
+with the `store_upload` tool.
 
 ```starlark
 load("@rust_xcross_toolkit//rust_xcross_toolkit/deploy/store:status.bzl", "play_status")
@@ -33,23 +33,20 @@ bazel run --config=android_arm64 //examples/android_app:play_status_summary
 
 ## Querying without building the app
 
-The artifact is optional. Everything the store APIs need is metadata, so you
-can pass `identity` (the package name, bundle id or MSIX identity) instead of a
-package and skip the application build entirely:
+`store_status` never builds the package it inspects: only the packaging
+target's providers are read at analysis time. The report therefore has
+`"artifact": null` and no size or digest.
 
-```starlark
-play_status(
-    name = "play_status_metadata",
-    identity = "com.example.app",
-    credentials = ":play_credentials",
-)
-```
+The identity comes from the packaging metadata, from an `AppMetadataInfo`
+provider forwarded by the Apple packaging rules, or from the `identity`
+attribute (which overrides both).
 
-With `artifact` set, `artifact_details = False` keeps the analysis-time metadata
-(kind and identity inference) but does not pass the file to the action, so the
-app is not built either. The report then has `"artifact": null`, and the size,
-digest and App Store capability check are unavailable - the capability check
-reads the profile embedded in the IPA, so it needs the real artifact.
+Apple packages also forward the entitlements file used for signing, so the App
+Store capability check compares the app's requested entitlements against the
+store configuration without opening the IPA. The provisioning profile embedded
+in the IPA is only used when the `store_upload` tool is given an artifact
+directly.
+
 `application_id` is required for Microsoft Store status.
 
 The JSON report is a uniform schema across stores. See `store_credentials.md`

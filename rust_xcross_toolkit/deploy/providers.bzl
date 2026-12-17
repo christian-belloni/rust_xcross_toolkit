@@ -9,6 +9,14 @@ AppPackageInfo = provider(
     },
 )
 
+AppMetadataInfo = provider(
+    doc = "Analysis-time application metadata forwarded by packaging rules.",
+    fields = {
+        "entitlements": "File or None: entitlements used for signing.",
+        "identity": "str: bundle or package identity.",
+    },
+)
+
 StoreCredentialsInfo = provider(
     doc = "Credentials for a store publisher.",
     fields = {

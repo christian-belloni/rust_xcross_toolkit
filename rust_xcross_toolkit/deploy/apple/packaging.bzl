@@ -5,7 +5,7 @@ normalize the outputs into `AppPackageInfo`.
 """
 
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppMetadataInfo", "AppPackageInfo")
 
 def _ios_package_impl(ctx):
     bundle = ctx.attr.application[AppleBundleInfo]
@@ -37,6 +37,7 @@ def _ios_package_impl(ctx):
     return [
         DefaultInfo(files = depset(outputs)),
         OutputGroupInfo(**groups),
+        AppMetadataInfo(entitlements = bundle.entitlements, identity = bundle.bundle_id),
         AppPackageInfo(
             artifact = ipa,
             metadata = {

@@ -1334,6 +1334,7 @@ fn status(args: &[String]) -> Result<(), String> {
     let mut key_id = String::new();
     let mut key_id_env = String::new();
     let mut application_id = String::new();
+    let mut entitlements = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -1384,6 +1385,10 @@ fn status(args: &[String]) -> Result<(), String> {
             }
             "--application-id" if i + 1 < args.len() => {
                 application_id = args[i + 1].clone();
+                i += 2;
+            }
+            "--entitlements" if i + 1 < args.len() => {
+                entitlements = args[i + 1].clone();
                 i += 2;
             }
             other => return Err(format!("unexpected argument: {other}")),
@@ -1476,14 +1481,21 @@ fn status(args: &[String]) -> Result<(), String> {
         latest_review = review;
         latest_release = release;
 
-        // The capability check reads the profile embedded in the IPA.
-        let profile = match &artifact {
-            Some(artifact) => zip_entry(artifact, |name| {
-                name.starts_with("Payload/") && name.ends_with("embedded.mobileprovision")
-            })?,
-            None => None,
+        // Prefer the entitlements file; fall back to the profile in the IPA.
+        let declared_entitlements = if !entitlements.is_empty() {
+            Some(
+                fs::read(&entitlements)
+                    .map_err(|e| format!("cannot read {entitlements}: {e}"))?,
+            )
+        } else {
+            match &artifact {
+                Some(artifact) => zip_entry(artifact, |name| {
+                    name.starts_with("Payload/") && name.ends_with("embedded.mobileprovision")
+                })?,
+                None => None,
+            }
         };
-        if let Some(profile) = profile {
+        if let Some(profile) = declared_entitlements {
             let declared = entitlement_capabilities(&entitlement_keys(&profile));
             let configured =
                 appstore_capabilities(&identity, &credentials, &issuer, &key_id_value, endpoint)?;
@@ -2067,6 +2079,95 @@ mod tests {
         let requests = server.join().unwrap();
         assert_eq!(requests[0], "GET /v1/bundleIds?filter[identifier]=com.example.app");
         assert_eq!(requests[1], "GET /v1/bundleIds/bundle-1/bundleIdCapabilities");
+    }
+
+    #[test]
+    fn appstore_status_entitlements_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = vec![
+                r#"{"data":[{"id":"app-1"}]}"#.to_string(),
+                r#"{"data":[
+                    {"id":"v1","attributes":{"versionString":"1.1.0","appStoreState":"READY_FOR_SALE"}}
+                ]}"#
+                .to_string(),
+                r#"{"data":[{"id":"b1","attributes":{"version":"43","uploadedDate":"2026-12-17"}}]}"#
+                    .to_string(),
+                r#"{"data":[{"id":"bundle-1"}]}"#.to_string(),
+                r#"{"data":[
+                    {"attributes":{"capabilityType":"APP_GROUPS"}},
+                    {"attributes":{"capabilityType":"PUSH_NOTIFICATIONS"}}
+                ]}"#
+                .to_string(),
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, _) = read_request(&mut stream);
+                requests.push(format!("{method} {path}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_status_entitlements_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = dir.join("key.p8");
+        fs::write(&key, include_str!("../testdata/test_key_ec.pem")).unwrap();
+        let entitlements = dir.join("app.entitlements");
+        fs::write(
+            &entitlements,
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>aps-environment</key>
+    <string>development</string>
+    <key>com.apple.developer.siri</key>
+    <true/>
+    <key>com.apple.security.application-groups</key>
+    <array><string>group.com.example</string></array>
+</dict>
+</plist>"#,
+        )
+        .unwrap();
+        let out = dir.join("status.json");
+
+        status(&[
+            "--store".to_string(),
+            "appstore".to_string(),
+            "--identity".to_string(),
+            "com.example.app".to_string(),
+            "--credentials".to_string(),
+            key.to_str().unwrap().to_string(),
+            "--issuer-id".to_string(),
+            "issuer".to_string(),
+            "--key-id".to_string(),
+            "keyid".to_string(),
+            "--entitlements".to_string(),
+            entitlements.to_str().unwrap().to_string(),
+            "--api-endpoint".to_string(),
+            format!("http://{address}"),
+            "--output".to_string(),
+            out.to_str().unwrap().to_string(),
+        ])
+        .unwrap();
+
+        let report: Value = serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
+        assert!(report["artifact"].is_null());
+        let entries = report["compatibility"].as_array().unwrap();
+        let siri = entries.iter().find(|entry| entry["name"] == "SIRI").unwrap();
+        assert_eq!(siri["ok"], json!(false));
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[3], "GET /v1/bundleIds?filter[identifier]=com.example.app");
     }
 
     #[test]

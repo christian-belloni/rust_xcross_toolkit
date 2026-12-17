@@ -4,7 +4,7 @@ Notarization is non-hermetic (network + Apple credentials), so the action is
 marked no-cache/no-remote and targets are expected to be manual.
 """
 
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "StoreCredentialsInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppMetadataInfo", "AppPackageInfo", "StoreCredentialsInfo")
 load(":toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
 def _notarize_impl(ctx):
@@ -105,7 +105,7 @@ def _notarize_impl(ctx):
     metadata = dict(package.metadata)
     metadata["notarized"] = not ctx.attr.dry_run
 
-    return [
+    providers = [
         DefaultInfo(files = depset([out])),
         OutputGroupInfo(
             status = depset([status]),
@@ -113,6 +113,9 @@ def _notarize_impl(ctx):
         ),
         AppPackageInfo(artifact = out, metadata = metadata, platform = "macos"),
     ]
+    if AppMetadataInfo in ctx.attr.package:
+        providers.append(ctx.attr.package[AppMetadataInfo])
+    return providers
 
 notarize = rule(
     implementation = _notarize_impl,

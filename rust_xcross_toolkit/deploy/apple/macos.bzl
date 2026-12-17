@@ -6,7 +6,7 @@ toolchain is exec-constrained to macOS.
 """
 
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "SigningInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppMetadataInfo", "AppPackageInfo", "SigningInfo")
 load(":toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
 def _macos_pkg_impl(ctx):
@@ -69,6 +69,10 @@ def _macos_pkg_impl(ctx):
 
     return [
         DefaultInfo(files = depset([out])),
+        AppMetadataInfo(
+            entitlements = bundle.entitlements,
+            identity = ctx.attr.identifier or bundle.bundle_id,
+        ),
         AppPackageInfo(
             artifact = out,
             metadata = {
@@ -137,6 +141,10 @@ def _macos_dmg_impl(ctx):
 
     return [
         DefaultInfo(files = depset([out])),
+        AppMetadataInfo(
+            entitlements = ctx.attr.application[AppleBundleInfo].entitlements,
+            identity = ctx.attr.application[AppleBundleInfo].bundle_id,
+        ),
         AppPackageInfo(
             artifact = out,
             metadata = {

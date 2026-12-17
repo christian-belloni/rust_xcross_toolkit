@@ -1,7 +1,7 @@
 """Read-only store status reports."""
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo", "StoreCredentialsInfo")
+load("//rust_xcross_toolkit/deploy:providers.bzl", "AppMetadataInfo", "AppPackageInfo", "StoreCredentialsInfo")
 load("//rust_xcross_toolkit/deploy/store:toolchain.bzl", "STORE_UPLOAD_TOOLCHAIN_TYPE")
 
 StoreStatusInfo = provider(
@@ -24,23 +24,34 @@ _STORE_BY_KIND = {
 }
 
 def _store_status_impl(ctx):
-    package = ctx.attr.artifact[AppPackageInfo] if ctx.attr.artifact else None
+    package = ctx.attr.artifact[AppPackageInfo]
 
+    # The packaging rules forward analysis-time metadata, so the artifact's
+    # output is never requested: only its providers are read.
     store = ctx.attr.store
     identity = ctx.attr.identity
-    if package:
-        kind = package.metadata.get("artifact_kind")
-        if not store:
-            store = _STORE_BY_KIND.get(kind, "")
+    entitlements = None
+    if AppMetadataInfo in ctx.attr.artifact:
+        app_metadata = ctx.attr.artifact[AppMetadataInfo]
         if not identity:
-            identity = package.metadata.get("identity", "")
-    if not store:
-        fail("store_status '%s': cannot infer a store; set store" % ctx.label.name)
+            identity = app_metadata.identity
+        entitlements = app_metadata.entitlements
 
-    # Without the artifact (and its manifest/bundle) the identity must be given.
-    has_artifact = package and ctx.attr.artifact_details
-    if store in ["play", "appstore"] and not identity and not has_artifact:
-        fail("store_status '%s': %s status without an artifact needs identity" % (ctx.label.name, store))
+    kind = package.metadata.get("artifact_kind")
+    if not store:
+        store = _STORE_BY_KIND.get(kind, "")
+    if not identity:
+        identity = package.metadata.get("identity", "")
+    if not store:
+        fail("store_status '%s': cannot infer a store from %s; set store" % (ctx.label.name, kind))
+
+    # The application is never built, so the identity must come from a
+    # provider, the metadata or the identity attribute.
+    if store in ["play", "appstore"] and not identity:
+        fail("store_status '%s': %s status needs an identity (set identity or use a packaging rule that provides one)" % (
+            ctx.label.name,
+            store,
+        ))
     if store == "windows" and not ctx.attr.application_id:
         fail("store_status '%s': windows status needs application_id" % ctx.label.name)
 
@@ -49,15 +60,15 @@ def _store_status_impl(ctx):
     args = ctx.actions.args()
     args.add("status")
     args.add("--store", store)
-    if has_artifact:
-        args.add("--artifact", package.artifact)
     if identity:
         args.add("--identity", identity)
     if ctx.attr.application_id:
         args.add("--application-id", ctx.attr.application_id)
+    if entitlements:
+        args.add("--entitlements", entitlements)
     args.add("--output", out)
 
-    inputs = [package.artifact] if has_artifact else []
+    inputs = [entitlements] if entitlements else []
     if ctx.attr.credentials:
         credentials = ctx.attr.credentials[StoreCredentialsInfo]
         key = credentials.files.get("service_account") or credentials.files.get("api_key")
@@ -96,12 +107,9 @@ _store_status = rule(
             doc = "Microsoft Store application id (windows).",
         ),
         "artifact": attr.label(
-            doc = "Package to inspect. Optional: omit it to query by identity without building the app.",
+            doc = "Package to inspect. Its output is never built; only its providers are read.",
+            mandatory = True,
             providers = [AppPackageInfo],
-        ),
-        "artifact_details": attr.bool(
-            default = True,
-            doc = "Whether to pass the artifact to the status action (size, digest, manifest identity and the App Store capability check). Set to False to avoid building the app; ignored when there is no artifact.",
         ),
         "credentials": attr.label(
             doc = "Store credentials (used once store APIs are queried).",
@@ -111,7 +119,7 @@ _store_status = rule(
             doc = "Application identity (package name, bundle id or MSIX identity); overrides the artifact metadata.",
         ),
         "store": attr.string(
-            doc = "Store override; inferred from the artifact kind when empty. Required without an artifact.",
+            doc = "Store override; inferred from the artifact kind when empty.",
             values = [
                 "",
                 "appstore",
@@ -124,17 +132,17 @@ _store_status = rule(
     toolchains = [STORE_UPLOAD_TOOLCHAIN_TYPE],
 )
 
-def store_status(name, artifact = None, identity = "", credentials = None, store = "", **kwargs):
+def store_status(name, artifact, identity = "", credentials = None, store = "", **kwargs):
     """Declares a status report and a runnable summary.
 
     Args:
         name: Target name.
-        artifact: Package to inspect. Omit it to query by identity without
-            building the app.
-        identity: Application identity; overrides the artifact metadata.
+        artifact: Package to inspect. Only its providers are read; the package
+            is never built.
+        identity: Application identity; overrides the packaging metadata.
         credentials: Optional store credentials.
-        store: Optional store override; required without an artifact.
-        **kwargs: Forwarded to the status rule (e.g. artifact_details).
+        store: Optional store override.
+        **kwargs: Forwarded to the status rule.
     """
     _store_status(
         name = name,
@@ -158,15 +166,15 @@ def store_status(name, artifact = None, identity = "", credentials = None, store
         tags = ["manual"] + kwargs.get("tags", []),
     )
 
-def play_status(name, artifact = None, identity = "", credentials = None, **kwargs):
+def play_status(name, artifact, identity = "", credentials = None, **kwargs):
     """Status report for the Play Store."""
     store_status(name = name, artifact = artifact, identity = identity, credentials = credentials, store = "play", **kwargs)
 
-def appstore_status(name, artifact = None, identity = "", credentials = None, **kwargs):
+def appstore_status(name, artifact, identity = "", credentials = None, **kwargs):
     """Status report for the App Store."""
     store_status(name = name, artifact = artifact, identity = identity, credentials = credentials, store = "appstore", **kwargs)
 
-def microsoft_store_status(name, application_id, artifact = None, identity = "", credentials = None, **kwargs):
+def microsoft_store_status(name, application_id, artifact, identity = "", credentials = None, **kwargs):
     """Status report for the Microsoft Store."""
     store_status(
         name = name,
