@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.17 (2026-12-17)
+
+- macOS packaging preserves payload file permissions and symlinks
+
 ## 0.5.16 (2026-12-16)
 
 - Notarization authenticates the `notarytool info` status poll
