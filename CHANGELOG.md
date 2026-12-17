@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5 (2026-12-17)
+
+- App Store Connect credentials are unified: `appstore_credentials` replaces `notary_credentials` and serves both `notarize` and `appstore_upload`
+- `StoreCredentialsInfo` moved to `deploy/providers.bzl` and accepts non-secret identifiers (`issuer_id`, `key_id`, `keychain_profile`) as literal values instead of environment variable names
+- `issuer_id` is optional for individual API keys, and the App Store JWT omits an empty issuer claim
+
 ## 0.6.4 (2026-12-17)
 
 - Store credentials moved to `credentials.bzl` with `play_credentials`, `appstore_credentials` and `microsoft_store_credentials` macros
