@@ -13,7 +13,7 @@ bazel_dep(name = "bazel_lib", version = "3.9.0")
 bazel_dep(name = "platforms", version = "1.1.0")
 
 # Must come before rules_cc: Bazel selects toolchains in registration order.
-bazel_dep(name = "apple_support", version = "2.13.0", repo_name = "build_bazel_apple_support")
+bazel_dep(name = "apple_support", version = "2.13.0", repo_name = "build_bazel_apple_support", dev_dependency = True)
 bazel_dep(name = "rules_apple", version = "5.5.0")
 bazel_dep(name = "rules_cc", version = "0.2.29")
 
