@@ -235,6 +235,7 @@ def main():
     parser.add_argument("--certificate", default="")
     parser.add_argument("--password-env", default="")
     parser.add_argument("--password-path", default="")
+    parser.add_argument("--keychain", default="")
     parser.add_argument("--app-sign-identity", default="")
     parser.add_argument("--app-certificate", default="")
     parser.add_argument("--app-password-env", default="")
@@ -264,22 +265,23 @@ def main():
 
         installer_signing = bool(args.sign_identity)
         app_signing = bool(args.app_sign_identity)
-        keychain = ""
+        keychain = args.keychain
+        created_keychain = False
         security = "/usr/bin/security"
 
-        if installer_signing or app_signing:
+        certificates = [
+            (args.certificate if installer_signing else "", args.password_env, args.password_path),
+            (args.app_certificate if app_signing else "", args.app_password_env, args.app_password_path),
+        ]
+        if any(certificate for certificate, _, _ in certificates):
             keychain = os.path.join(work, "signing.keychain-db")
+            created_keychain = True
             for command in keychain_setup_commands(security, keychain, "uniffi-signing"):
                 subprocess.run(command, check=True, env=signing_env(work))
 
             imported = []
-            for certificate, password_env, password_path in [
-                (args.certificate if installer_signing else "", args.password_env, args.password_path),
-                (args.app_certificate if app_signing else "", args.app_password_env, args.app_password_path),
-            ]:
-                if not certificate:
-                    raise SystemExit("--certificate is required with a signing identity")
-                if certificate in imported:
+            for certificate, password_env, password_path in certificates:
+                if not certificate or certificate in imported:
                     continue
                 # security writes keychain state under $HOME; keep it in the sandbox.
                 subprocess.run(
@@ -370,7 +372,7 @@ def main():
             env=signing_env(work) if keychain else None,
         )
 
-        if keychain:
+        if created_keychain:
             subprocess.run([security, "delete-keychain", keychain], check=False)
 
         print("Packaged %s" % app)

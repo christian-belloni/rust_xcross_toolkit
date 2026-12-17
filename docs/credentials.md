@@ -74,6 +74,16 @@ signing_config(
 
 sign_msix(name = "app_signed", package = ":app_msix", signing = ":signing")
 ```
+
+Or keep the identity in your keychain and skip the certificate entirely:
+
+```starlark
+signing_config(
+    name = "signing",
+    identity = "Developer ID Installer: Example Corp (TEAMID1234)",
+    keychain = "login.keychain-db",  # optional, defaults to the search list
+)
+```
 ```sh
 export SIGNING_CERTIFICATE_PATH=/secure/cert.pfx
 export SIGNING_CERT_PASSWORD=change-me
@@ -173,6 +183,15 @@ notary_credentials(
 )
 
 notarize(name = "pkg_notarized", package = ":app_pkg", credentials = ":notary_credentials")
+```
+
+For a keychain-based setup, store the credentials once and reference the profile:
+
+```sh
+xcrun notarytool store-credentials AC_NOTARY --key AuthKey.p8 --key-id KEY --issuer ISSUER
+```
+```starlark
+notary_credentials(name = "notary_credentials", keychain_profile = "AC_NOTARY")
 ```
 The publisher stages the key at
 `$HOME/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8` for `altool`; you can

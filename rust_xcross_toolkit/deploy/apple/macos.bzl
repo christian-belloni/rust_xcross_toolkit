@@ -31,11 +31,14 @@ def _macos_pkg_impl(ctx):
         if not signing.identity:
             fail("macos_pkg '%s': signing identity is required" % ctx.label.name)
         args.add("--sign-identity", signing.identity)
-        args.add("--certificate", signing.certificate)
         args.add("--password-env", signing.password_env)
+        if signing.certificate:
+            args.add("--certificate", signing.certificate)
+            inputs.append(signing.certificate)
         if signing.password_path:
             args.add("--password-path", signing.password_path)
-        inputs.append(signing.certificate)
+        if signing.extra.get("keychain"):
+            args.add("--keychain", signing.extra["keychain"])
         execution_requirements = {"no-cache": "1", "no-remote": "1"}
 
     if ctx.attr.application_signing:
@@ -43,11 +46,14 @@ def _macos_pkg_impl(ctx):
         if not app_signing.identity:
             fail("macos_pkg '%s': application signing identity is required" % ctx.label.name)
         args.add("--app-sign-identity", app_signing.identity)
-        args.add("--app-certificate", app_signing.certificate)
         args.add("--app-password-env", app_signing.password_env)
+        if app_signing.certificate:
+            args.add("--app-certificate", app_signing.certificate)
+            inputs.append(app_signing.certificate)
         if app_signing.password_path:
             args.add("--app-password-path", app_signing.password_path)
-        inputs.append(app_signing.certificate)
+        if app_signing.extra.get("keychain"):
+            args.add("--keychain", app_signing.extra["keychain"])
         execution_requirements = {"no-cache": "1", "no-remote": "1"}
 
     ctx.actions.run(

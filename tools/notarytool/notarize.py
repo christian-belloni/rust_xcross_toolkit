@@ -26,7 +26,9 @@ def resolved(path):
     return os.path.realpath(path)
 
 
-def _auth_args(key, key_id, issuer):
+def _auth_args(key, key_id, issuer, profile):
+    if profile:
+        return ["--keychain-profile", profile]
     argv = [
         "--key", key,
         "--key-id", key_id,
@@ -37,12 +39,12 @@ def _auth_args(key, key_id, issuer):
     return argv
 
 
-def notarytool_argv(tool, path, key, key_id, issuer):
-    return [tool, "submit", path] + _auth_args(key, key_id, issuer) + ["--output-format", "json"]
+def notarytool_argv(tool, path, key, key_id, issuer, profile = ""):
+    return [tool, "submit", path] + _auth_args(key, key_id, issuer, profile) + ["--output-format", "json"]
 
 
-def notarytool_info_argv(tool, submission, key, key_id, issuer):
-    return [tool, "info", submission] + _auth_args(key, key_id, issuer) + ["--output-format", "json"]
+def notarytool_info_argv(tool, submission, key, key_id, issuer, profile = ""):
+    return [tool, "info", submission] + _auth_args(key, key_id, issuer, profile) + ["--output-format", "json"]
 
 
 def stapler_argv(tool, action, path):
@@ -70,9 +72,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
-    parser.add_argument("--key", required=True)
-    parser.add_argument("--key-id", required=True)
+    parser.add_argument("--key", default="")
+    parser.add_argument("--key-id", default="")
     parser.add_argument("--issuer", default="")
+    parser.add_argument("--keychain-profile", default="")
     parser.add_argument("--staple", action="store_true")
     parser.add_argument("--notarytool", default="")
     parser.add_argument("--stapler", default="")
@@ -84,15 +87,19 @@ def main():
         shutil.copyfile(args.input, args.output)
         return
 
+    if not args.keychain_profile and not args.key:
+        raise SystemExit("either --key or --keychain-profile is required")
+
     notarytool = args.notarytool or find_tool("notarytool")
     status, submission = notarization_result(
         _run(
             notarytool_argv(
                 notarytool,
                 resolved(args.input),
-                resolved(args.key),
+                resolved(args.key) if args.key else "",
                 args.key_id,
                 args.issuer,
+                args.keychain_profile,
             ),
             "notarytool",
         )
@@ -112,9 +119,10 @@ def main():
                 notarytool_info_argv(
                     notarytool,
                     submission,
-                    resolved(args.key),
+                    resolved(args.key) if args.key else "",
                     args.key_id,
                     args.issuer,
+                    args.keychain_profile,
                 ),
                 "notarytool info",
             )

@@ -8,19 +8,23 @@ load("//rust_xcross_toolkit/deploy:providers.bzl", "AppPackageInfo")
 load(":toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
 NotaryCredentialsInfo = provider(
-    doc = "App Store Connect API key used for notarization.",
+    doc = "App Store Connect credentials used for notarization.",
     fields = {
-        "api_key": "File: the .p8 private key",
-        "issuer_id": "str: API issuer id",
+        "api_key": "File or None: the .p8 private key",
+        "issuer_id": "str: API issuer id (empty for individual keys)",
         "key_id": "str: API key id",
+        "keychain_profile": "str: notarytool keychain profile (alternative to the key)",
     },
 )
 
 def _notary_credentials_impl(ctx):
+    if not ctx.file.api_key and not ctx.attr.keychain_profile:
+        fail("notary_credentials '%s' needs api_key or keychain_profile" % ctx.label.name)
     return [NotaryCredentialsInfo(
         api_key = ctx.file.api_key,
         issuer_id = ctx.attr.issuer_id,
         key_id = ctx.attr.key_id,
+        keychain_profile = ctx.attr.keychain_profile,
     )]
 
 notary_credentials = rule(
@@ -29,17 +33,18 @@ notary_credentials = rule(
         "api_key": attr.label(
             allow_single_file = True,
             doc = "App Store Connect API key (.p8).",
-            mandatory = True,
         ),
         "issuer_id": attr.string(
             doc = "API issuer id; leave empty for individual API keys.",
         ),
         "key_id": attr.string(
             doc = "API key id.",
-            mandatory = True,
+        ),
+        "keychain_profile": attr.string(
+            doc = "notarytool keychain profile, created with 'notarytool store-credentials'.",
         ),
     },
-    doc = "Declares App Store Connect API key credentials for notarization.",
+    doc = "Declares App Store Connect credentials for notarization.",
 )
 
 def _notarize_impl(ctx):
@@ -53,17 +58,22 @@ def _notarize_impl(ctx):
     args = ctx.actions.args()
     args.add("--input", artifact)
     args.add("--output", out)
-    args.add("--key", credentials.api_key)
-    args.add("--key-id", credentials.key_id)
-    if credentials.issuer_id:
-        args.add("--issuer", credentials.issuer_id)
+    inputs = [artifact]
+    if credentials.keychain_profile:
+        args.add("--keychain-profile", credentials.keychain_profile)
+    else:
+        args.add("--key", credentials.api_key)
+        args.add("--key-id", credentials.key_id)
+        if credentials.issuer_id:
+            args.add("--issuer", credentials.issuer_id)
+        inputs.append(credentials.api_key)
     if ctx.attr.staple:
         args.add("--staple")
     if ctx.attr.dry_run:
         args.add("--dry-run")
 
     ctx.actions.run(
-        inputs = [artifact, credentials.api_key],
+        inputs = inputs,
         executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].notarize,
         arguments = [args],
         outputs = [out],

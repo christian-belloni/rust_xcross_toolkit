@@ -51,6 +51,16 @@ class NotarizeTest(unittest.TestCase):
             notarytool_info_argv("/usr/bin/notarytool", "submission-id", "key.p8", "key-id", ""),
         )
 
+    def test_notarytool_argv_keychain_profile(self):
+        self.assertEqual(
+            notarytool_argv("/usr/bin/notarytool", "app.pkg", "", "", "", "profile"),
+            [
+                "/usr/bin/notarytool", "submit", "app.pkg",
+                "--keychain-profile", "profile",
+                "--output-format", "json",
+            ],
+        )
+
     def test_stapler_argv(self):
         self.assertEqual(
             stapler_argv("/usr/bin/stapler", "staple", "app.pkg"),

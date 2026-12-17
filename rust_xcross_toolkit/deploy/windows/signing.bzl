@@ -7,6 +7,9 @@ def _sign_msix_impl(ctx):
     package = ctx.attr.package[AppPackageInfo]
     signing = ctx.attr.signing[SigningInfo]
 
+    if not signing.certificate:
+        fail("sign_msix '%s' requires a certificate in the signing configuration" % ctx.label.name)
+
     out = ctx.actions.declare_file(ctx.label.name + ".msix")
 
     args = ctx.actions.args()
