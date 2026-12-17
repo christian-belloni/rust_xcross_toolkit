@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-17)
+
+- The `deploy` package is split into `packaging`, `signing` and `store`; rules are grouped by concern and platform (e.g. `packaging/apple.bzl`)
+- All toolchains live in `//toolchains`: `uniffi_toolchain.bzl`, `packaging_toolchain.bzl` and `store_toolchain.bzl`
+- Providers are split per package: `AppPackageInfo`/`AppMetadataInfo` (packaging), `SigningInfo` (signing), `StoreCredentialsInfo` (store)
+
 ## 0.6.9 (2026-12-17)
 
 - Store status: App Store errors name the failing call, the capability check is reported as `compatibility_error` instead of failing the status (individual API keys cannot query provisioning endpoints), and `latest_build` includes the release train version
