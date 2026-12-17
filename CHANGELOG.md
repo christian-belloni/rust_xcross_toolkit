@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.9 (2026-12-17)
+
+- Store status: App Store errors name the failing call, the capability check is reported as `compatibility_error` instead of failing the status (individual API keys cannot query provisioning endpoints), and `latest_build` includes the release train version
+- The status tool reports Apple's response body and the server date on HTTP errors, and has a `token` subcommand to print a signed App Store Connect JWT
+- CI tests are disabled on tag pushes while iterating on frequent releases
+
 ## 0.6.8 (2026-12-17)
 
 - App Store JWT: individual API keys send `sub: "user"` instead of an empty issuer, fixing 401 errors in `appstore_status`

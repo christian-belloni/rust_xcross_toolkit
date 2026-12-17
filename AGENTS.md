@@ -21,13 +21,13 @@ Use **edition 2024** for Rust crates you build with it.
 
 ```starlark
 # MODULE.bazel
-bazel_dep(name = "rust_xcross_toolkit", version = "0.6.8")
+bazel_dep(name = "rust_xcross_toolkit", version = "0.6.9")
 
 # Not on the Bazel Central Registry yet: use the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-0.6.8",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.6.8/rust_xcross_toolkit-0.6.8.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-0.6.9",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.6.9/rust_xcross_toolkit-0.6.9.tar.gz"],
 )
 
 register_toolchains(
@@ -45,7 +45,7 @@ register_toolchains(
 
 ```starlark
 uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")
-uniffi.toolchain(version = "0.6.8")
+uniffi.toolchain(version = "0.6.9")
 use_repo(uniffi, "uniffi_bindgen_toolchain")
 register_toolchains("@uniffi_bindgen_toolchain//:default")
 ```
