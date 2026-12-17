@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::process::{Command, ExitCode};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
@@ -21,8 +22,10 @@ usage:
   store_upload publish --plan <file> --credentials <file>
       [--track <track>] [--issuer-id <id>] [--key-id <id>] [--altool <path>]
       [--api-endpoint <url>] [--token-endpoint <url>]
-  store_upload status --store <play|appstore|windows> --artifact <file> --output <file> [--identity <id>]
+  store_upload status --store <play|appstore|windows> --output <file> [--artifact <file>]
+      [--identity <id>] [--manifest <file>] [--entitlements <file>]
       [--credentials <file>] [--api-endpoint <url>] [--token-endpoint <url>]
+  store_upload token --key <p8> --key-id <id> [--issuer <id>]
   store_upload summary --input <report.json>";
 
 const STORES: &[&str] = &["play", "appstore", "windows"];
@@ -418,18 +421,51 @@ fn plan(args: &[String]) -> Result<(), String> {
 }
 
 /// Reads a response body as JSON (or `null` for empty bodies).
+fn http() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            // Keep 4xx/5xx responses so their body can be reported.
+            .http_status_as_error(false)
+            .build()
+            .into()
+    })
+}
+
 macro_rules! call {
-    ($expr:expr) => {{
-        let mut response = $expr.map_err(|e| format!("request failed: {e}"))?;
+    ($expr:expr) => {
+        call!($expr, "")
+    };
+    ($expr:expr, $context:expr) => {{
+        let context = $context;
+        let mut response = $expr.map_err(|e| format!("{context}request failed: {e}"))?;
+        let status = response.status();
         let text = response
             .body_mut()
             .read_to_string()
-            .map_err(|e| format!("cannot read response: {e}"))?;
+            .map_err(|e| format!("{context}cannot read response: {e}"))?;
+        if !status.is_success() {
+            // The server date vs. the local clock diagnoses JWT time rejections.
+            let server_date = response
+                .headers()
+                .get("date")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("-");
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_secs())
+                .unwrap_or(0);
+            return Err(format!(
+                "{context}request failed: http status: {} (server date: {server_date}, local epoch: {now}): {}",
+                status.as_u16(),
+                text.trim(),
+            ));
+        }
         if text.trim().is_empty() {
             Value::Null
         } else {
             serde_json::from_str::<Value>(&text)
-                .map_err(|e| format!("invalid JSON response: {e}: {text}"))?
+                .map_err(|e| format!("{context}invalid JSON response: {e}: {text}"))?
         }
     }};
 }
@@ -474,7 +510,7 @@ fn access_token(email: &str, key: &str, token_uri: &str) -> Result<String, Strin
 
     let form =
         format!("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion={assertion}");
-    let body = call!(ureq::post(token_uri)
+    let body = call!(http().post(token_uri)
         .header("Content-Type", "application/x-www-form-urlencoded")
         .send(form.as_bytes()));
 
@@ -525,7 +561,7 @@ fn play_publish(
 
     let base = format!("{api_endpoint}/androidpublisher/v3/applications/{package_name}");
 
-    let edit = call!(ureq::post(format!("{base}/edits"))
+    let edit = call!(http().post(format!("{base}/edits"))
         .header("Authorization", &authorization)
         .send_empty());
     let edit_id = edit["id"]
@@ -533,7 +569,7 @@ fn play_publish(
         .ok_or_else(|| format!("edit response has no id: {edit}"))?;
 
     let data = fs::read(artifact).map_err(|e| format!("cannot read {artifact}: {e}"))?;
-    let uploaded = call!(ureq::post(format!("{base}/edits/{edit_id}/bundles?uploadType=media"))
+    let uploaded = call!(http().post(format!("{base}/edits/{edit_id}/bundles?uploadType=media"))
         .header("Authorization", &authorization)
         .header("Content-Type", "application/octet-stream")
         .send(data.as_slice()));
@@ -547,12 +583,12 @@ fn play_publish(
             "versionCodes": [version_code.to_string()],
         }],
     });
-    call!(ureq::put(format!("{base}/edits/{edit_id}/tracks/{track}"))
+    call!(http().put(format!("{base}/edits/{edit_id}/tracks/{track}"))
         .header("Authorization", &authorization)
         .header("Content-Type", "application/json")
         .send(serde_json::to_string(&release).unwrap().as_bytes()));
 
-    call!(ureq::post(format!("{base}/edits/{edit_id}:commit"))
+    call!(http().post(format!("{base}/edits/{edit_id}:commit"))
         .header("Authorization", &authorization)
         .send_empty());
 
@@ -637,7 +673,7 @@ fn appstore_publish(
 
     // Validate the credentials and resolve the app before uploading.
     let url = format!("{api_endpoint}/v1/apps?filter[bundleId]={bundle_id}");
-    let apps = call!(ureq::get(&url)
+    let apps = call!(http().get(&url)
         .header("Authorization", format!("Bearer {jwt}"))
         .call());
     let app_id = apps["data"][0]["id"]
@@ -689,7 +725,7 @@ fn azure_token(credentials: &Value, token_endpoint: &str) -> Result<String, Stri
     let form = format!(
         "grant_type=client_credentials&client_id={client_id}&client_secret={client_secret}&scope={WINDOWS_RESOURCE}/.default"
     );
-    let body = call!(ureq::post(&endpoint)
+    let body = call!(http().post(&endpoint)
         .header("Content-Type", "application/x-www-form-urlencoded")
         .send(form.as_bytes()));
 
@@ -731,7 +767,7 @@ fn windows_publish(
     let base = format!("{api_endpoint}/v1.0/my/applications/{application_id}");
 
     // 1. Check the application.
-    let app = call!(ureq::get(&base)
+    let app = call!(http().get(&base)
         .header("Authorization", &authorization)
         .call());
     if app["id"].as_str().is_none() {
@@ -739,7 +775,7 @@ fn windows_publish(
     }
 
     // 2. Create a submission.
-    let mut submission = call!(ureq::post(format!("{base}/submissions"))
+    let mut submission = call!(http().post(format!("{base}/submissions"))
         .header("Authorization", &authorization)
         .send_empty());
     let submission_id = submission["id"]
@@ -761,14 +797,14 @@ fn windows_publish(
     submission["applicationPackages"] = json!(packages);
 
     let submission_url = format!("{base}/submissions/{submission_id}");
-    call!(ureq::put(&submission_url)
+    call!(http().put(&submission_url)
         .header("Authorization", &authorization)
         .header("Content-Type", "application/json")
         .send(serde_json::to_string(&submission).unwrap().as_bytes()));
 
     // 4. Upload the package to the submission's SAS URL.
     let data = fs::read(artifact).map_err(|e| format!("cannot read {artifact}: {e}"))?;
-    let mut upload = ureq::put(&upload_url)
+    let mut upload = http().put(&upload_url)
         .header("x-ms-blob-type", "BlockBlob")
         .header("Content-Type", "application/octet-stream")
         .send(data.as_slice())
@@ -779,7 +815,7 @@ fn windows_publish(
         .map_err(|e| format!("cannot read upload response: {e}"))?;
 
     // 5. Commit.
-    let commit = call!(ureq::post(format!("{submission_url}/commit"))
+    let commit = call!(http().post(format!("{submission_url}/commit"))
         .header("Authorization", &authorization)
         .send_empty());
     if commit["status"].as_str() == Some("CommitFailed") {
@@ -889,7 +925,11 @@ fn summary_lines(report: &Value) -> Vec<String> {
         let rendered = if value.is_null() {
             "none".to_string()
         } else {
-            value["id"].as_str().unwrap_or("-").to_string()
+            let id = value["id"].as_str().unwrap_or("-");
+            match value["train"].as_str() {
+                Some(train) if !train.is_empty() => format!("{id} ({train})"),
+                _ => id.to_string(),
+            }
         };
         lines.push(format!("{:<8} {}", format!("{label}:"), rendered));
     }
@@ -920,6 +960,10 @@ fn summary_lines(report: &Value) -> Vec<String> {
             than("declared"),
             than("store"),
         ));
+    }
+
+    if let Some(error) = report["compatibility_error"].as_str() {
+        lines.push(format!("compatibility error: {error}"));
     }
     lines
 }
@@ -989,14 +1033,14 @@ fn play_status(
     let authorization = format!("Bearer {token}");
     let base = format!("{api_endpoint}/androidpublisher/v3/applications/{package_name}");
 
-    let bundles = call!(ureq::get(format!("{base}/bundles"))
+    let bundles = call!(http().get(format!("{base}/bundles"))
         .header("Authorization", &authorization)
         .call());
     let build = latest_version_code(&bundles)
         .map(|code| json!({"id": code.to_string()}))
         .unwrap_or(Value::Null);
 
-    let tracks = call!(ureq::get(format!("{base}/tracks"))
+    let tracks = call!(http().get(format!("{base}/tracks"))
         .header("Authorization", &authorization)
         .call());
     let (review, release) = latest_track_releases(&tracks);
@@ -1057,13 +1101,25 @@ fn latest_appstore_versions(versions: &Value) -> (Value, Value) {
 
 fn latest_appstore_build(builds: &Value) -> Value {
     let empty = Vec::new();
-    let builds = builds["data"].as_array().unwrap_or(&empty);
-    if builds.is_empty() {
+    let items = builds["data"].as_array().unwrap_or(&empty);
+    if items.is_empty() {
         return Value::Null;
     }
-    let attributes = &builds[0]["attributes"];
+    let attributes = &items[0]["attributes"];
+
+    // The release train (marketing version) comes from the included
+    // preReleaseVersion resource.
+    let train = builds["included"]
+        .as_array()
+        .unwrap_or(&empty)
+        .iter()
+        .find(|item| item["type"] == "preReleaseVersions")
+        .and_then(|item| item["attributes"]["version"].as_str())
+        .unwrap_or("");
+
     json!({
         "id": attributes["version"].as_str().unwrap_or("-"),
+        "train": train,
         "uploaded": attributes["uploadedDate"].as_str().unwrap_or(""),
     })
 }
@@ -1079,21 +1135,26 @@ fn appstore_status(
         .map_err(|e| format!("cannot read {credentials}: {e}"))?;
     let authorization = format!("Bearer {}", appstore_jwt(issuer_id, key_id, &key)?);
 
-    let apps = call!(ureq::get(format!("{api_endpoint}/v1/apps?filter[bundleId]={bundle_id}"))
-        .header("Authorization", &authorization)
-        .call());
+    let apps = call!(
+        http().get(format!("{api_endpoint}/v1/apps?filter[bundleId]={bundle_id}"))
+            .header("Authorization", &authorization)
+            .call(),
+        "querying apps: "
+    );
     let app_id = apps["data"][0]["id"]
         .as_str()
         .ok_or_else(|| format!("no App Store Connect app for bundle id {bundle_id}: {apps}"))?;
 
-    let versions = call!(ureq::get(format!("{api_endpoint}/v1/apps/{app_id}/appStoreVersions?limit=200"))
+    let versions = call!(http().get(format!("{api_endpoint}/v1/apps/{app_id}/appStoreVersions?limit=200"))
         .header("Authorization", &authorization)
         .call());
     let (review, release) = latest_appstore_versions(&versions);
 
-    let builds = call!(ureq::get(format!("{api_endpoint}/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=1"))
-        .header("Authorization", &authorization)
-        .call());
+    let builds = call!(http().get(format!(
+        "{api_endpoint}/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=1&include=preReleaseVersion"
+    ))
+    .header("Authorization", &authorization)
+    .call());
 
     Ok((latest_appstore_build(&builds), review, release))
 }
@@ -1169,7 +1230,7 @@ fn microsoft_status(
     .map_err(|e| format!("invalid credentials JSON: {e}"))?;
     let token = azure_token(&credentials_json, token_endpoint)?;
 
-    let submissions = call!(ureq::get(format!(
+    let submissions = call!(http().get(format!(
         "{api_endpoint}/v1.0/my/applications/{application_id}/submissions"
     ))
     .header("Authorization", format!("Bearer {token}"))
@@ -1320,20 +1381,26 @@ fn appstore_capabilities(
         .map_err(|e| format!("cannot read {credentials}: {e}"))?;
     let authorization = format!("Bearer {}", appstore_jwt(issuer_id, key_id, &key)?);
 
-    let ids = call!(ureq::get(format!(
-        "{api_endpoint}/v1/bundleIds?filter[identifier]={bundle_id}"
-    ))
-    .header("Authorization", &authorization)
-    .call());
+    let ids = call!(
+        http().get(format!(
+            "{api_endpoint}/v1/bundleIds?filter[identifier]={bundle_id}"
+        ))
+            .header("Authorization", &authorization)
+            .call(),
+        "querying bundle capabilities: "
+    );
     let resource = ids["data"][0]["id"]
         .as_str()
         .ok_or_else(|| format!("no bundle id {bundle_id}: {ids}"))?;
 
-    let capabilities = call!(ureq::get(format!(
-        "{api_endpoint}/v1/bundleIds/{resource}/bundleIdCapabilities"
-    ))
-    .header("Authorization", &authorization)
-    .call());
+    let capabilities = call!(
+        http().get(format!(
+            "{api_endpoint}/v1/bundleIds/{resource}/bundleIdCapabilities"
+        ))
+            .header("Authorization", &authorization)
+            .call(),
+        "querying bundle capabilities: "
+    );
 
     let empty = Vec::new();
     let mut names = Vec::new();
@@ -1467,6 +1534,7 @@ fn status(args: &[String]) -> Result<(), String> {
     let mut latest_review = Value::Null;
     let mut latest_release = Value::Null;
     let mut compatibility = Vec::new();
+    let mut compatibility_error = String::new();
     if store == "play" && !credentials.is_empty() {
         if identity.is_empty() {
             return Err("cannot query the Play Store without an application id".to_string());
@@ -1531,9 +1599,14 @@ fn status(args: &[String]) -> Result<(), String> {
         };
         if let Some(profile) = declared_entitlements {
             let declared = entitlement_capabilities(&entitlement_keys(&profile));
-            let configured =
-                appstore_capabilities(&identity, &credentials, &issuer, &key_id_value, endpoint)?;
-            compatibility = compatibility_entries(&declared, &configured);
+            match appstore_capabilities(&identity, &credentials, &issuer, &key_id_value, endpoint) {
+                Ok(configured) => compatibility = compatibility_entries(&declared, &configured),
+                // The status itself succeeded, so a failure here means the key
+                // cannot query the capability endpoints (individual API keys
+                // are not allowed to use provisioning endpoints). Report it
+                // instead of failing the whole status.
+                Err(error) => compatibility_error = error,
+            }
         }
     }
 
@@ -1545,6 +1618,11 @@ fn status(args: &[String]) -> Result<(), String> {
         "latest_review": latest_review,
         "latest_release": latest_release,
         "compatibility": compatibility,
+        "compatibility_error": if compatibility_error.is_empty() {
+            Value::Null
+        } else {
+            json!(compatibility_error)
+        },
     });
     fs::write(&output, serde_json::to_string_pretty(&report).unwrap() + "\n")
         .map_err(|e| format!("cannot write {output}: {e}"))
@@ -1565,12 +1643,45 @@ fn summary(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn token(args: &[String]) -> Result<(), String> {
+    let mut key = String::new();
+    let mut key_id = String::new();
+    let mut issuer_id = String::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--key" if i + 1 < args.len() => {
+                key = args[i + 1].clone();
+                i += 2;
+            }
+            "--key-id" if i + 1 < args.len() => {
+                key_id = args[i + 1].clone();
+                i += 2;
+            }
+            "--issuer" if i + 1 < args.len() => {
+                issuer_id = args[i + 1].clone();
+                i += 2;
+            }
+            other => return Err(format!("unexpected argument: {other}")),
+        }
+    }
+
+    if key.is_empty() || key_id.is_empty() {
+        return Err("token requires --key and --key-id".to_string());
+    }
+    let pem = fs::read_to_string(&key).map_err(|e| format!("cannot read {key}: {e}"))?;
+    println!("{}", appstore_jwt(&issuer_id, &key_id, &pem)?);
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("plan") => plan(&args[1..]),
         Some("publish") => publish(&args[1..]),
         Some("status") => status(&args[1..]),
+        Some("token") => token(&args[1..]),
         Some("summary") => summary(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
@@ -1936,7 +2047,8 @@ mod tests {
                     {"id":"v1","attributes":{"versionString":"1.1.0","appStoreState":"READY_FOR_SALE"}}
                 ]}"#
                 .to_string(),
-                r#"{"data":[{"id":"b1","attributes":{"version":"43","uploadedDate":"2026-12-17"}}]}"#
+                r#"{"data":[{"id":"b1","attributes":{"version":"43","uploadedDate":"2026-12-17"}}],
+                    "included":[{"type":"preReleaseVersions","id":"p1","attributes":{"version":"1.2.0"}}]}"#
                     .to_string(),
             ];
             let mut requests = Vec::new();
@@ -1969,14 +2081,17 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(build, json!({"id": "43", "uploaded": "2026-12-17"}));
+        assert_eq!(build, json!({"id": "43", "train": "1.2.0", "uploaded": "2026-12-17"}));
         assert_eq!(review, json!({"id": "1.2.0", "status": "IN_REVIEW"}));
         assert_eq!(release, json!({"id": "1.1.0", "status": "READY_FOR_SALE"}));
 
         let requests = server.join().unwrap();
         assert_eq!(requests[0], "GET /v1/apps?filter[bundleId]=com.example.app");
         assert_eq!(requests[1], "GET /v1/apps/app-1/appStoreVersions?limit=200");
-        assert_eq!(requests[2], "GET /v1/builds?filter[app]=app-1&sort=-uploadedDate&limit=1");
+        assert_eq!(
+            requests[2],
+            "GET /v1/builds?filter[app]=app-1&sort=-uploadedDate&limit=1&include=preReleaseVersion",
+        );
     }
 
     #[test]
@@ -2137,6 +2252,43 @@ mod tests {
     }
 
     #[test]
+    fn http_errors_include_the_response_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = read_request(&mut stream);
+            let body = r#"{"errors":[{"status":"401","code":"NOT_AUTHORIZED","title":"Authentication credentials are missing or invalid."}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body,
+            )
+            .unwrap();
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_http_error_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = dir.join("key.p8");
+        fs::write(&key, include_str!("../testdata/test_key_ec.pem")).unwrap();
+
+        let error = appstore_capabilities(
+            "com.example.app",
+            key.to_str().unwrap(),
+            "issuer",
+            "keyid",
+            &format!("http://{address}"),
+        )
+        .unwrap_err();
+
+        assert!(error.contains("401"), "{error}");
+        assert!(error.contains("NOT_AUTHORIZED"), "{error}");
+        server.join().unwrap();
+    }
+
+    #[test]
     fn appstore_status_entitlements_flow() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -2223,6 +2375,81 @@ mod tests {
 
         let requests = server.join().unwrap();
         assert_eq!(requests[3], "GET /v1/bundleIds?filter[identifier]=com.example.app");
+    }
+
+    #[test]
+    fn appstore_capability_error_is_reported() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = [
+                r#"{"data":[{"id":"app-1"}]}"#.to_string(),
+                r#"{"data":[]}"#.to_string(),
+                r#"{"data":[]}"#.to_string(),
+            ];
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = read_request(&mut stream);
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+
+            // Individual API keys cannot query provisioning endpoints.
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = read_request(&mut stream);
+            let body = r#"{"errors":[{"status":"401","code":"NOT_AUTHORIZED"}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body,
+            )
+            .unwrap();
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_capability_error_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = dir.join("key.p8");
+        fs::write(&key, include_str!("../testdata/test_key_ec.pem")).unwrap();
+        let entitlements = dir.join("app.entitlements");
+        fs::write(
+            &entitlements,
+            r#"<plist version="1.0"><dict><key>aps-environment</key><string>development</string></dict></plist>"#,
+        )
+        .unwrap();
+        let out = dir.join("status.json");
+
+        status(&[
+            "--store".to_string(),
+            "appstore".to_string(),
+            "--identity".to_string(),
+            "com.example.app".to_string(),
+            "--credentials".to_string(),
+            key.to_str().unwrap().to_string(),
+            "--issuer-id".to_string(),
+            "issuer".to_string(),
+            "--key-id".to_string(),
+            "keyid".to_string(),
+            "--entitlements".to_string(),
+            entitlements.to_str().unwrap().to_string(),
+            "--api-endpoint".to_string(),
+            format!("http://{address}"),
+            "--output".to_string(),
+            out.to_str().unwrap().to_string(),
+        ])
+        .unwrap();
+
+        let report: Value = serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
+        let error = report["compatibility_error"].as_str().unwrap();
+        assert!(error.contains("bundle capabilities"), "{error}");
+        assert!(error.contains("401"), "{error}");
+        server.join().unwrap();
     }
 
     #[test]
