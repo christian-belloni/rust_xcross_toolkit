@@ -109,6 +109,11 @@ Current helper tools:
   bindgen crate hub (`MODULE.bazel`), `binary_repository.bzl`, or
   `tools/uniffi_bindgen/{Cargo.toml,Cargo.lock,src}`. Previous assets are copied
   under the new version names. `force_binaries=true` overrides.
+- **Review the documentation before every release.** Check the README version
+  snippet, the version pins in the root `AGENTS.md`, the hand-written guides in
+  `docs/` (and the generated pages) against the code being released, and
+  `CHANGELOG.md`. Propose a plan of the updates first and get it approved
+  before bumping the version.
 - Release steps: bump `MODULE.bazel` version, `CHANGELOG.md`, README snippet,
   commit `Release X`, tag `vX`, push, then cancel/dispatch as above.
 - Beware running `git commit` in parallel with file edits: a commit can absorb
