@@ -204,7 +204,7 @@ in [docs/credentials.md](docs/credentials.md).
 ## Repository layout
 
 ```
-rust_xcross_toolkit/   public UniFFI rules and private implementation
+rust_xcross_toolkit/uniffi/    UniFFI rules, adapters and the uniffi toolchain extension
 rust_xcross_toolkit/packaging/  packaging rules: windows, android, apple
 rust_xcross_toolkit/signing/    signing rules: windows, android, apple notarization
 rust_xcross_toolkit/store/      store credentials, uploads and status
