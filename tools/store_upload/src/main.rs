@@ -1171,6 +1171,152 @@ fn microsoft_status(
     Ok(microsoft_latest(&submissions))
 }
 
+fn plist_keys(data: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(data);
+    let mut keys = Vec::new();
+    let mut rest = text.as_ref();
+    while let Some(start) = rest.find("<key>") {
+        rest = &rest[start + 5..];
+        match rest.find("</key>") {
+            Some(end) => {
+                keys.push(rest[..end].to_string());
+                rest = &rest[end..];
+            }
+            None => break,
+        }
+    }
+    keys
+}
+
+fn entitlement_keys(profile: &[u8]) -> Vec<String> {
+    plist_keys(profile)
+        .into_iter()
+        .filter(|key| key.starts_with("com.apple.") || key == "aps-environment")
+        .collect()
+}
+
+fn entitlement_capabilities(keys: &[String]) -> Vec<String> {
+    let mut capabilities = Vec::new();
+    for key in keys {
+        let capability = if key == "com.apple.security.application-groups" {
+            "APP_GROUPS"
+        } else if key == "aps-environment" {
+            "PUSH_NOTIFICATIONS"
+        } else if key.starts_with("com.apple.developer.icloud") {
+            "ICLOUD"
+        } else if key == "com.apple.developer.associated-domains" {
+            "ASSOCIATED_DOMAINS"
+        } else if key == "com.apple.developer.healthkit" {
+            "HEALTHKIT"
+        } else if key == "com.apple.developer.homekit" {
+            "HOMEKIT"
+        } else if key == "com.apple.developer.in-app-payments" {
+            "APPLE_PAY"
+        } else if key == "com.apple.developer.siri" {
+            "SIRI"
+        } else {
+            continue
+        };
+        if !capabilities.contains(&capability.to_string()) {
+            capabilities.push(capability.to_string());
+        }
+    }
+    capabilities
+}
+
+fn compatibility_entries(declared: &[String], configured: &[String]) -> Vec<Value> {
+    declared
+        .iter()
+        .map(|name| {
+            let enabled = configured.contains(name);
+            json!({
+                "name": name,
+                "declared": [name],
+                "store": if enabled { vec![name.clone()] } else { Vec::<String>::new() },
+                "ok": enabled,
+            })
+        })
+        .collect()
+}
+
+fn msix_capabilities(manifest: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(manifest);
+    let mut names = Vec::new();
+    for marker in [
+        "<Capability Name=\"",
+        "<rescap:Capability Name=\"",
+        "<DeviceCapability Name=\"",
+    ] {
+        let mut rest = text.as_ref();
+        while let Some(start) = rest.find(marker) {
+            rest = &rest[start + marker.len()..];
+            if let Some(end) = rest.find('"') {
+                let name = rest[..end].to_string();
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    names
+}
+
+fn zip_entry<F>(path: &str, predicate: F) -> Result<Option<Vec<u8>>, String>
+where
+    F: Fn(&str) -> bool,
+{
+    let file = fs::File::open(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| format!("{path} is not a zip archive: {e}"))?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+        let name = entry.name().map_err(|e| e.to_string())?;
+        if !predicate(name.as_ref()) {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        return Ok(Some(bytes));
+    }
+    Ok(None)
+}
+
+fn appstore_capabilities(
+    bundle_id: &str,
+    credentials: &str,
+    issuer_id: &str,
+    key_id: &str,
+    api_endpoint: &str,
+) -> Result<Vec<String>, String> {
+    let key = fs::read_to_string(credentials)
+        .map_err(|e| format!("cannot read {credentials}: {e}"))?;
+    let authorization = format!("Bearer {}", appstore_jwt(issuer_id, key_id, &key)?);
+
+    let ids = call!(ureq::get(format!(
+        "{api_endpoint}/v1/bundleIds?filter[identifier]={bundle_id}"
+    ))
+    .header("Authorization", &authorization)
+    .call());
+    let resource = ids["data"][0]["id"]
+        .as_str()
+        .ok_or_else(|| format!("no bundle id {bundle_id}: {ids}"))?;
+
+    let capabilities = call!(ureq::get(format!(
+        "{api_endpoint}/v1/bundleIds/{resource}/bundleIdCapabilities"
+    ))
+    .header("Authorization", &authorization)
+    .call());
+
+    let empty = Vec::new();
+    let mut names = Vec::new();
+    for item in capabilities["data"].as_array().unwrap_or(&empty) {
+        if let Some(name) = item["attributes"]["capabilityType"].as_str() {
+            names.push(name.to_string());
+        }
+    }
+    Ok(names)
+}
+
 fn status(args: &[String]) -> Result<(), String> {
     let mut store = None;
     let mut artifact = None;
@@ -1265,6 +1411,7 @@ fn status(args: &[String]) -> Result<(), String> {
     let mut latest_build = Value::Null;
     let mut latest_review = Value::Null;
     let mut latest_release = Value::Null;
+    let mut compatibility = Vec::new();
     if store == "play" && !credentials.is_empty() {
         if identity.is_empty() {
             return Err("cannot query the Play Store without an application id".to_string());
@@ -1299,16 +1446,28 @@ fn status(args: &[String]) -> Result<(), String> {
         if identity.is_empty() {
             return Err("cannot query the App Store without a bundle id".to_string());
         }
-        let (build, review, release) = appstore_status(
-            &identity,
-            &credentials,
-            &value_or_env(&issuer_id, &issuer_env)?,
-            &value_or_env(&key_id, &key_id_env)?,
-            if api_endpoint.is_empty() { APPSTORE_API } else { &api_endpoint },
-        )?;
+        let issuer = value_or_env(&issuer_id, &issuer_env)?;
+        let key_id_value = value_or_env(&key_id, &key_id_env)?;
+        let endpoint = if api_endpoint.is_empty() {
+            APPSTORE_API
+        } else {
+            &api_endpoint
+        };
+
+        let (build, review, release) =
+            appstore_status(&identity, &credentials, &issuer, &key_id_value, endpoint)?;
         latest_build = build;
         latest_review = review;
         latest_release = release;
+
+        if let Some(profile) = zip_entry(&artifact, |name| {
+            name.starts_with("Payload/") && name.ends_with("embedded.mobileprovision")
+        })? {
+            let declared = entitlement_capabilities(&entitlement_keys(&profile));
+            let configured =
+                appstore_capabilities(&identity, &credentials, &issuer, &key_id_value, endpoint)?;
+            compatibility = compatibility_entries(&declared, &configured);
+        }
     }
 
     let report = json!({
@@ -1323,7 +1482,7 @@ fn status(args: &[String]) -> Result<(), String> {
         "latest_build": latest_build,
         "latest_review": latest_review,
         "latest_release": latest_release,
-        "compatibility": [],
+        "compatibility": compatibility,
     });
     fs::write(&output, serde_json::to_string_pretty(&report).unwrap() + "\n")
         .map_err(|e| format!("cannot write {output}: {e}"))
@@ -1753,6 +1912,95 @@ mod tests {
         let requests = server.join().unwrap();
         assert_eq!(requests[0], "POST /token");
         assert_eq!(requests[1], "GET /v1.0/my/applications/app-1/submissions");
+    }
+
+    #[test]
+    fn entitlement_capabilities_map() {
+        let profile = br#"<dict>
+            <key>application-identifier</key><string>x</string>
+            <key>com.apple.security.application-groups</key><array><string>group.x</string></array>
+            <key>aps-environment</key><string>production</string>
+            <key>com.apple.developer.icloud-container-identifiers</key><array></array>
+        </dict>"#;
+        assert_eq!(
+            entitlement_capabilities(&entitlement_keys(profile)),
+            vec!["APP_GROUPS", "PUSH_NOTIFICATIONS", "ICLOUD"],
+        );
+    }
+
+    #[test]
+    fn compatibility_marks_missing_capabilities() {
+        let entries = compatibility_entries(
+            &["APP_GROUPS".to_string(), "SIRI".to_string()],
+            &["APP_GROUPS".to_string()],
+        );
+        assert_eq!(entries[0]["ok"], json!(true));
+        assert_eq!(entries[1]["ok"], json!(false));
+        assert_eq!(entries[1]["store"], json!([]));
+    }
+
+    #[test]
+    fn msix_manifest_capabilities() {
+        let manifest = br#"<Capabilities>
+            <Capability Name="internetClient" />
+            <rescap:Capability Name="runFullTrust" />
+            <DeviceCapability Name="microphone" />
+        </Capabilities>"#;
+        assert_eq!(
+            msix_capabilities(manifest),
+            vec!["internetClient", "runFullTrust", "microphone"],
+        );
+    }
+
+    #[test]
+    fn appstore_capabilities_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = vec![
+                r#"{"data":[{"id":"bundle-1"}]}"#.to_string(),
+                r#"{"data":[
+                    {"attributes":{"capabilityType":"APP_GROUPS"}},
+                    {"attributes":{"capabilityType":"PUSH_NOTIFICATIONS"}}
+                ]}"#
+                .to_string(),
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, _) = read_request(&mut stream);
+                requests.push(format!("{method} {path}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_capabilities_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = dir.join("key.p8");
+        fs::write(&key, include_str!("../testdata/test_key_ec.pem")).unwrap();
+
+        let capabilities = appstore_capabilities(
+            "com.example.app",
+            key.to_str().unwrap(),
+            "issuer",
+            "keyid",
+            &format!("http://{address}"),
+        )
+        .unwrap();
+
+        assert_eq!(capabilities, vec!["APP_GROUPS", "PUSH_NOTIFICATIONS"]);
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0], "GET /v1/bundleIds?filter[identifier]=com.example.app");
+        assert_eq!(requests[1], "GET /v1/bundleIds/bundle-1/bundleIdCapabilities");
     }
 
     #[test]
