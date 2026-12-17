@@ -3,8 +3,8 @@
 load("@bazel_lib//lib:copy_file.bzl", "COPY_FILE_TOOLCHAINS", "copy_file_action")
 load("@rules_cc//cc:defs.bzl", "cc_import")
 load("@rules_swift//swift:swift.bzl", "swift_interop_hint", "swift_library")
-load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
-load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_files")
+load("//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
+load("//rust_xcross_toolkit/uniffi/private:extract.bzl", "uniffi_files")
 
 def _ffi_module_impl(ctx):
     info = ctx.attr.library[UniffiInfo]

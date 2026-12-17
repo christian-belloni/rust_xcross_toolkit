@@ -1,5 +1,5 @@
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
-load("//rust_xcross_toolkit:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
+load("//rust_xcross_toolkit/uniffi:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
 
 package(default_visibility = ["//visibility:public"])
 

@@ -6,7 +6,7 @@ import sys
 
 # Inputs of the uniffi-bindgen binary (MODULE.bazel is handled separately).
 PATHS = [
-    "rust_xcross_toolkit/private/binary_repository.bzl",
+    "rust_xcross_toolkit/uniffi/private/binary_repository.bzl",
     "tools/uniffi_bindgen/Cargo.lock",
     "tools/uniffi_bindgen/Cargo.toml",
     "tools/uniffi_bindgen/src",
@@ -14,7 +14,7 @@ PATHS = [
 
 # binary_repository.bzl only wires the binary into a toolchain; load target
 # renames don't change the binary, so it is compared without load statements.
-LOAD_INSENSITIVE = ["rust_xcross_toolkit/private/binary_repository.bzl"]
+LOAD_INSENSITIVE = ["rust_xcross_toolkit/uniffi/private/binary_repository.bzl"]
 
 
 def _git(args, directory):

@@ -2,12 +2,12 @@ load("@rules_android//rules:rules.bzl", "android_application", "android_binary")
 load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
 load("//rust_xcross_toolkit/packaging:android.bzl", "android_bundle", "android_package")
 load("//rust_xcross_toolkit/signing:android.bzl", "android_signing_config", "sign_android")
 load("//rust_xcross_toolkit/store:credentials.bzl", "play_credentials")
 load("//rust_xcross_toolkit/store:status.bzl", "play_status")
 load("//rust_xcross_toolkit/store:upload.bzl", "play_upload")
+load("//rust_xcross_toolkit/uniffi:defs.bzl", "uniffi_android_library", "uniffi_library")
 
 package(default_visibility = ["//visibility:public"])
 

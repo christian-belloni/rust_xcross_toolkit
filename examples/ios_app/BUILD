@@ -1,11 +1,11 @@
 load("@rules_apple//apple:ios.bzl", "ios_application", "ios_ui_test")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
-load("//rust_xcross_toolkit:defs.bzl", "uniffi_library", "uniffi_swift_library")
 load("//rust_xcross_toolkit/packaging:apple.bzl", "ios_package")
 load("//rust_xcross_toolkit/store:credentials.bzl", "appstore_credentials")
 load("//rust_xcross_toolkit/store:status.bzl", "appstore_status")
 load("//rust_xcross_toolkit/store:upload.bzl", "appstore_upload")
+load("//rust_xcross_toolkit/uniffi:defs.bzl", "uniffi_library", "uniffi_swift_library")
 
 package(default_visibility = ["//visibility:public"])
 

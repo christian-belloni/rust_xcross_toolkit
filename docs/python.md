@@ -7,7 +7,7 @@ Python adapters for UniFFI generated bindings.
 ## uniffi_python_library
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit:python.bzl", "uniffi_python_library")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:python.bzl", "uniffi_python_library")
 
 uniffi_python_library(<a href="#uniffi_python_library-name">name</a>, <a href="#uniffi_python_library-library">library</a>, <a href="#uniffi_python_library-deps">deps</a>, <a href="#uniffi_python_library-kwargs">**kwargs</a>)
 </pre>

@@ -1,6 +1,6 @@
 """A lightweight stand-in for uniffi_bindgen used by the performance canary."""
 
-load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
+load("//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
 
 def _fake_uniffi_impl(ctx):
     dep_infos = [dep[UniffiInfo] for dep in ctx.attr.deps]

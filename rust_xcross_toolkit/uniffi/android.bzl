@@ -3,7 +3,7 @@
 load("@rules_android//rules:rules.bzl", "android_library")
 load("@rules_cc//cc:defs.bzl", "cc_import")
 load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
-load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_files")
+load("//rust_xcross_toolkit/uniffi/private:extract.bzl", "uniffi_files")
 
 def uniffi_android_library(
         name,

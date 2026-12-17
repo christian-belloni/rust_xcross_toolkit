@@ -3,10 +3,10 @@
 load("@bazel_lib//lib:copy_file.bzl", "COPY_FILE_TOOLCHAINS")
 load("@rules_rs//rs:rust_shared_library.bzl", "rust_shared_library")
 load("@rules_rs//rs:rust_static_library.bzl", "rust_static_library")
-load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
-load("//rust_xcross_toolkit/private:config.bzl", "stage_crate_root", "write_global_config")
-load("//rust_xcross_toolkit/private:crate_names.bzl", "CrateNamesInfo", "uniffi_crate_names_aspect")
-load("//rust_xcross_toolkit/private:generate.bzl", "library_from_target", "run_bindgen", "static_library_from_target")
+load("//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
+load("//rust_xcross_toolkit/uniffi/private:config.bzl", "stage_crate_root", "write_global_config")
+load("//rust_xcross_toolkit/uniffi/private:crate_names.bzl", "CrateNamesInfo", "uniffi_crate_names_aspect")
+load("//rust_xcross_toolkit/uniffi/private:generate.bzl", "library_from_target", "run_bindgen", "static_library_from_target")
 load("//toolchains:uniffi_toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
 
 _SUPPORTED_LANGUAGES = ["kotlin", "python", "ruby", "swift"]

@@ -4,7 +4,6 @@ load("//rust_xcross_toolkit/packaging:providers.bzl", "AppPackageInfo")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 load("//toolchains:packaging_toolchain.bzl", "MSIX_TOOLCHAIN_TYPE")
 
-
 def _sign_msix_impl(ctx):
     package = ctx.attr.package[AppPackageInfo]
     signing = ctx.attr.signing[SigningInfo]

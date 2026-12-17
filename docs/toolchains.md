@@ -42,7 +42,7 @@ To skip compiling the CLI, download a prebuilt `uniffi-bindgen` for the host
 platform from the toolkit's GitHub releases:
 
 ```starlark
-uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")
+uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
 uniffi.toolchain(version = "<toolkit version>")
 use_repo(uniffi, "uniffi_bindgen_toolchain")
 

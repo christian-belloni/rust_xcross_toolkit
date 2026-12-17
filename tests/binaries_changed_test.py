@@ -121,14 +121,14 @@ class BinariesChangedTest(unittest.TestCase):
 
     def test_no_rebuild_for_load_rename(self):
         self.write(
-            "rust_xcross_toolkit/private/binary_repository.bzl",
+            "rust_xcross_toolkit/uniffi/private/binary_repository.bzl",
             'load("@rust_xcross_toolkit//toolchains:toolchain.bzl", "declare_uniffi_toolchain")\n',
         )
         self.commit("one")
         self.git("tag", "v1")
 
         self.overwrite(
-            "rust_xcross_toolkit/private/binary_repository.bzl",
+            "rust_xcross_toolkit/uniffi/private/binary_repository.bzl",
             'load("@rust_xcross_toolkit//toolchains:uniffi_toolchain.bzl", "declare_uniffi_toolchain")\n',
         )
         self.commit("two")
@@ -137,11 +137,11 @@ class BinariesChangedTest(unittest.TestCase):
         self.assertFalse(changed("v1", "v2", self.dir))
 
     def test_rebuild_for_binary_repository_change(self):
-        self.write("rust_xcross_toolkit/private/binary_repository.bzl", "one\n")
+        self.write("rust_xcross_toolkit/uniffi/private/binary_repository.bzl", "one\n")
         self.commit("one")
         self.git("tag", "v1")
 
-        self.overwrite("rust_xcross_toolkit/private/binary_repository.bzl", "two\n")
+        self.overwrite("rust_xcross_toolkit/uniffi/private/binary_repository.bzl", "two\n")
         self.commit("two")
         self.git("tag", "v2")
 

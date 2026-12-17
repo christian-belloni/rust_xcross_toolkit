@@ -2,7 +2,7 @@
 
 load("@bazel_lib//lib:copy_file.bzl", "COPY_FILE_TOOLCHAINS", "copy_file_action")
 load("@rules_python//python:defs.bzl", "py_library")
-load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
+load("//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
 
 def _uniffi_python_module_impl(ctx):
     info = ctx.attr.library[UniffiInfo]

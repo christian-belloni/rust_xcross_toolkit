@@ -5,7 +5,7 @@ provider field into labels that native rules (``cc_import``, ``kt_jvm_library``,
 ...) can consume.
 """
 
-load("//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
+load("//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
 
 _MODULE_FILE_SUFFIXES = {
     "ffi_header": "FFI.h",

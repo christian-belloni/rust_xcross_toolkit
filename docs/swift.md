@@ -7,7 +7,7 @@ Swift adapters for UniFFI generated bindings.
 ## uniffi_swift_library
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit:swift.bzl", "uniffi_swift_library")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:swift.bzl", "uniffi_swift_library")
 
 uniffi_swift_library(<a href="#uniffi_swift_library-name">name</a>, <a href="#uniffi_swift_library-library">library</a>, <a href="#uniffi_swift_library-deps">deps</a>, <a href="#uniffi_swift_library-module_name">module_name</a>, <a href="#uniffi_swift_library-modules">modules</a>, <a href="#uniffi_swift_library-kwargs">**kwargs</a>)
 </pre>

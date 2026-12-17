@@ -67,7 +67,7 @@ declare_android_packaging_toolchain(
 ### UniFFI bindings
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:defs.bzl", "uniffi_kotlin_library", "uniffi_library", "uniffi_swift_library")
 
 uniffi_library(
     name = "math",

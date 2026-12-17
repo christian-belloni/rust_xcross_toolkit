@@ -561,4 +561,3 @@ appinstaller = rule(
     },
     doc = "Generates an App Installer file for a package.",
 )
-

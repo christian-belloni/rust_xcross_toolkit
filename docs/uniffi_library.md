@@ -7,7 +7,7 @@ The core `uniffi_bindgen` rule and the `uniffi_library` macro.
 ## uniffi_bindgen
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit:uniffi_library.bzl", "uniffi_bindgen")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:uniffi_library.bzl", "uniffi_bindgen")
 
 uniffi_bindgen(<a href="#uniffi_bindgen-name">name</a>, <a href="#uniffi_bindgen-deps">deps</a>, <a href="#uniffi_bindgen-crate_name">crate_name</a>, <a href="#uniffi_bindgen-crate_names">crate_names</a>, <a href="#uniffi_bindgen-languages">languages</a>, <a href="#uniffi_bindgen-library">library</a>, <a href="#uniffi_bindgen-static_library">static_library</a>, <a href="#uniffi_bindgen-udl">udl</a>,
                <a href="#uniffi_bindgen-uniffi_toml">uniffi_toml</a>)
@@ -42,7 +42,7 @@ avoid building the crate twice.
 ## uniffi_library
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit:uniffi_library.bzl", "uniffi_library")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:uniffi_library.bzl", "uniffi_library")
 
 uniffi_library(<a href="#uniffi_library-name">name</a>, <a href="#uniffi_library-crate_name">crate_name</a>, <a href="#uniffi_library-srcs">srcs</a>, <a href="#uniffi_library-languages">languages</a>, <a href="#uniffi_library-deps">deps</a>, <a href="#uniffi_library-uniffi_deps">uniffi_deps</a>, <a href="#uniffi_library-uniffi_crates">uniffi_crates</a>, <a href="#uniffi_library-uniffi_toml">uniffi_toml</a>,
                <a href="#uniffi_library-udl">udl</a>, <a href="#uniffi_library-static">static</a>, <a href="#uniffi_library-visibility">visibility</a>, <a href="#uniffi_library-shared_kwargs">shared_kwargs</a>, <a href="#uniffi_library-static_kwargs">static_kwargs</a>, <a href="#uniffi_library-kwargs">**kwargs</a>)

@@ -7,7 +7,7 @@ Providers exposed by rust_xcross_toolkit.
 ## UniffiInfo
 
 <pre>
-load("@rust_xcross_toolkit//rust_xcross_toolkit:providers.bzl", "UniffiInfo")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
 
 UniffiInfo(<a href="#UniffiInfo-crate_name">crate_name</a>, <a href="#UniffiInfo-crate_names">crate_names</a>, <a href="#UniffiInfo-crate_root_files">crate_root_files</a>, <a href="#UniffiInfo-crate_roots">crate_roots</a>, <a href="#UniffiInfo-ffi_header">ffi_header</a>, <a href="#UniffiInfo-ffi_modulemap">ffi_modulemap</a>,
            <a href="#UniffiInfo-kotlin_srcs">kotlin_srcs</a>, <a href="#UniffiInfo-python_srcs">python_srcs</a>, <a href="#UniffiInfo-ruby_srcs">ruby_srcs</a>, <a href="#UniffiInfo-shared_library">shared_library</a>, <a href="#UniffiInfo-static_library">static_library</a>, <a href="#UniffiInfo-swift_srcs">swift_srcs</a>)

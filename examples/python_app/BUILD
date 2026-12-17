@@ -1,5 +1,5 @@
 load("@rules_python//python:defs.bzl", "py_test")
-load("//rust_xcross_toolkit:defs.bzl", "uniffi_library", "uniffi_python_library")
+load("//rust_xcross_toolkit/uniffi:defs.bzl", "uniffi_library", "uniffi_python_library")
 
 package(default_visibility = ["//visibility:public"])
 

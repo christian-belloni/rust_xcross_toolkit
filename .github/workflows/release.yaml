@@ -113,7 +113,7 @@ jobs:
             echo "Or skip compiling the CLI and use a prebuilt \`uniffi-bindgen\` for your platform:"
             echo
             echo '```starlark'
-            echo 'uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")'
+            echo 'uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")'
             echo "uniffi.toolchain(version = \"${version}\")"
             echo 'use_repo(uniffi, "uniffi_bindgen_toolchain")'
             echo

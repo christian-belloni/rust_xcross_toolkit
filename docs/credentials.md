@@ -60,7 +60,7 @@ subject must match the package publisher (`publisher` attribute).
 
 **Wiring:**
 ```starlark
-signing = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "signing")
+signing = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/signing:extensions.bzl", "signing")
 signing.certificate(name = "signing_certificate")
 use_repo(signing, "signing_certificate")
 

@@ -7,7 +7,7 @@ the native shared library into the APK.
 ```starlark
 load("@rules_android//rules:rules.bzl", "android_binary")
 load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
-load("@rust_xcross_toolkit//rust_xcross_toolkit:defs.bzl", "uniffi_android_library", "uniffi_library")
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:defs.bzl", "uniffi_android_library", "uniffi_library")
 
 uniffi_library(
     name = "hello_world_rust",

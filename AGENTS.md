@@ -45,7 +45,7 @@ register_toolchains(
 - To use prebuilt `uniffi-bindgen` binaries instead of compiling the CLI:
 
 ```starlark
-uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit:extensions.bzl", "uniffi")
+uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
 uniffi.toolchain(version = "0.7.0")
 use_repo(uniffi, "uniffi_bindgen_toolchain")
 register_toolchains("@uniffi_bindgen_toolchain//:default")
@@ -54,7 +54,7 @@ register_toolchains("@uniffi_bindgen_toolchain//:default")
 ## UniFFI bindings
 
 ```starlark
-load("@rust_xcross_toolkit//rust_xcross_toolkit:defs.bzl",
+load("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:defs.bzl",
      "uniffi_android_library", "uniffi_kotlin_library", "uniffi_library",
      "uniffi_python_library", "uniffi_swift_library")
 

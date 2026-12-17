@@ -1,7 +1,7 @@
 """Kotlin adapters for UniFFI generated bindings."""
 
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
-load("//rust_xcross_toolkit/private:extract.bzl", "uniffi_files")
+load("//rust_xcross_toolkit/uniffi/private:extract.bzl", "uniffi_files")
 
 def uniffi_kotlin_library(
         name,
