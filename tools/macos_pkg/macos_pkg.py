@@ -8,6 +8,7 @@ importing the certificate into a temporary keychain.
 import argparse
 import os
 import plistlib
+import stat
 import subprocess
 import tempfile
 import zipfile
@@ -35,10 +36,24 @@ def find_tool(name):
 
 
 def extract(archive, destination):
-    """Extracts the archive into destination and returns the .app name."""
+    """Extracts the archive into destination and returns the .app name.
+
+    Preserves Unix modes and symlinks, which `zipfile.extractall` drops.
+    """
     with zipfile.ZipFile(archive) as bundle:
         app = find_app(bundle.namelist())
-        bundle.extractall(destination)
+        for info in bundle.infolist():
+            mode = info.external_attr >> 16
+            path = os.path.join(destination, info.filename)
+            if stat.S_ISLNK(mode):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                if os.path.lexists(path):
+                    os.remove(path)
+                os.symlink(bundle.read(info).decode(), path)
+                continue
+            extracted = bundle.extract(info, destination)
+            if mode:
+                os.chmod(extracted, mode & 0o777)
     return app
 
 

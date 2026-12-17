@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import stat
 import subprocess
 import tempfile
 import zipfile
@@ -33,7 +34,18 @@ def prepare(archive, staging):
     """Extracts the app into staging and adds an /Applications link."""
     with zipfile.ZipFile(archive) as bundle:
         app = find_app(bundle.namelist())
-        bundle.extractall(staging)
+        for info in bundle.infolist():
+            mode = info.external_attr >> 16
+            path = os.path.join(staging, info.filename)
+            if stat.S_ISLNK(mode):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                if os.path.lexists(path):
+                    os.remove(path)
+                os.symlink(bundle.read(info).decode(), path)
+                continue
+            extracted = bundle.extract(info, staging)
+            if mode:
+                os.chmod(extracted, mode & 0o777)
     os.symlink("/Applications", os.path.join(staging, "Applications"))
     return app
 

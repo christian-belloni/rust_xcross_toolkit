@@ -3,9 +3,11 @@ import plistlib
 import sys
 import tempfile
 import unittest
+import zipfile
 
 from tools.macos_pkg.macos_pkg import (
     bundle_metadata,
+    extract,
     find_app,
     find_tool,
     import_command,
@@ -19,6 +21,31 @@ from tools.macos_pkg.macos_pkg import (
     sign_order,
     signature_details,
 )
+
+
+class ExtractTest(unittest.TestCase):
+    def test_preserves_modes_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = os.path.join(directory, "app.zip")
+            with zipfile.ZipFile(archive, "w") as bundle:
+                binary = zipfile.ZipInfo("Hello.app/Contents/MacOS/Hello")
+                binary.external_attr = 0o100755 << 16
+                bundle.writestr(binary, b"#!/bin/sh\n")
+
+                link = zipfile.ZipInfo("Hello.app/Contents/MacOS/Current")
+                link.external_attr = 0o120777 << 16
+                bundle.writestr(link, b"Hello")
+
+            destination = os.path.join(directory, "out")
+            os.makedirs(destination)
+            self.assertEqual(extract(archive, destination), "Hello.app")
+
+            extracted = os.path.join(destination, "Hello.app/Contents/MacOS/Hello")
+            self.assertTrue(os.access(extracted, os.X_OK), extracted)
+
+            current = os.path.join(destination, "Hello.app/Contents/MacOS/Current")
+            self.assertTrue(os.path.islink(current), current)
+            self.assertEqual(os.readlink(current), "Hello")
 
 
 class FindAppTest(unittest.TestCase):
