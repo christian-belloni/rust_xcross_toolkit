@@ -6,6 +6,7 @@ from tools.notarytool.notarize import (
     notarization_result,
     notarytool_argv,
     notarytool_info_argv,
+    progress_line,
     resolved,
     stapler_argv,
 )
@@ -73,6 +74,10 @@ class NotarizeTest(unittest.TestCase):
             ("Accepted", "abc"),
         )
         self.assertEqual(notarization_result("{}"), ("", ""))
+
+    def test_progress_line(self):
+        self.assertEqual(progress_line("abc", ""), "notarization abc: submitted")
+        self.assertEqual(progress_line("abc", "In Progress"), "notarization abc: In Progress")
 
     @unittest.skipUnless(hasattr(os, "symlink"), "symlinks are required")
     def test_resolved_follows_symlinks(self):

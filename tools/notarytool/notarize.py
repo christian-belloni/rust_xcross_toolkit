@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 
@@ -73,6 +74,10 @@ def write_json(path, value):
         f.write("\n")
 
 
+def progress_line(submission, status):
+    return "notarization {}: {}".format(submission, status or "submitted")
+
+
 def _run(argv, what):
     result = subprocess.run(argv, capture_output=True, text=True)
     if result.returncode != 0:
@@ -128,10 +133,7 @@ def wait(args):
     deadline = time.time() + args.timeout
 
     while status == "In Progress" or not status:
-        print(
-            "notarization {}: {}".format(submission, status or "submitted"),
-            file=sys.stderr,
-        )
+        print(progress_line(submission, status), file=sys.stderr)
         if time.time() > deadline:
             raise SystemExit("timed out waiting for notarization {}".format(submission))
         time.sleep(args.poll_interval)
@@ -142,7 +144,7 @@ def wait(args):
             )
         )
 
-    print("notarization {}: {}".format(submission, status), file=sys.stderr)
+    print(progress_line(submission, status), file=sys.stderr)
     if status != "Accepted":
         raise SystemExit(
             "notarization {} finished with {}; see 'notarytool log {}'".format(
