@@ -122,10 +122,12 @@ Current helper tools:
 
 ## Known issues / next steps
 
-- **v0.6.0 is published** (source archive + reused binaries, via a tests-skipped
-  rerun), but the test-gated run failed on `macos-latest` and the iOS simulator
-  job (both 15m01s, likely timeouts) plus the parked Windows leg. Those jobs
-  still need triage.
+- **v0.6.9 is published** (source archive + reused binaries). Releases since
+  0.6.1 are cut with `skip_tests=true` while iterating, and the tag-triggered CI
+  tests are disabled (re-enable the `v*` trigger in `ci.yaml`); earlier
+  test-gated runs failed on `macos-latest` and the iOS simulator job (both
+  15m01s, likely timeouts) plus the parked Windows leg. Those jobs still need
+  triage.
 - Windows test leg is parked: upstream `rules_rs` Windows bootstrap issue.
 - macOS packaging tools are host-provided; a cross-platform path
   (`rcodesign`, `xar`+`bomutils`, `hfsprogs`/`libdmg-hfsplus`) is planned but

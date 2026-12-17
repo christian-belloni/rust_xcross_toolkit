@@ -24,9 +24,10 @@ bazel run --config=android_arm64 //examples/android_app:play_status_summary
   provider (`json`, `store`, `identity`).
 - The store is inferred from `AppPackageInfo.metadata["artifact_kind"]`:
   `aab`/`apk` → `play`, `ipa`/`pkg`/`dmg` → `appstore`, `msix`/`msixbundle` →
-  `windows`. Override it with `store`; it is required when there is no artifact.
-- Credentials are optional. Without them the report is derived from the
-  artifact alone; with a `store_credentials` target the store APIs are queried.
+  `windows`. Override it with `store`.
+- Credentials are optional. Without them the report carries only the metadata
+  derived from the packaging providers; with a `store_credentials` target the
+  store APIs are queried.
 - `play_status`, `appstore_status` and `microsoft_store_status` are shortcuts
   for a fixed store; the Microsoft one also takes `application_id`.
 - The `_summary` target is tagged `manual`, so wildcard builds never build it.
@@ -52,9 +53,15 @@ Apple packages also forward the entitlements file used for signing, so the App
 Store capability check compares the app's requested entitlements against the
 store configuration without opening the IPA. The provisioning profile embedded
 in the IPA is only used when the `store_upload` tool is given an artifact
-directly.
+directly. If the capability query itself fails (individual API keys cannot use
+provisioning endpoints), the build still succeeds and `compatibility_error`
+records the reason; the summary prints it.
 
 `application_id` is required for Microsoft Store status.
+
+Report fields: `store`, `identity`, `artifact` (always null), `latest_build`
+(`id`, `train` for the App Store, `uploaded`), `latest_review`,
+`latest_release`, `compatibility` and `compatibility_error`.
 
 The JSON report is a uniform schema across stores. See `store_credentials.md`
 for the credential targets and the `status.bzl` docstrings for the exact

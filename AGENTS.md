@@ -110,8 +110,8 @@ Platform notes:
 - Certificates/keystores are injected by module extensions from environment
   variables (`signing` reads `$SIGNING_CERTIFICATE_PATH`), never committed.
 - Passwords are read from environment variables named by `password_env` (for
-  example `--action_env=SIGNING_CERT_PASSWORD`). They never appear in argv or
-  files.
+  example `--action_env=SIGNING_CERT_PASSWORD`) or from a file read at
+  execution time (`password_path`, preferred). They never appear in argv.
 - Signing and uploading actions are `no-cache`/`no-remote`.
 
 ## Store uploads
