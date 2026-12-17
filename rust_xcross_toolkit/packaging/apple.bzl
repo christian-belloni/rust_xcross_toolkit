@@ -85,63 +85,130 @@ ios_package = rule(
     doc = "Exposes the signed IPA from ios_application as AppPackageInfo.",
 )
 
+def _codesign_args(args, signing, inputs):
+    """Adds the normalized codesign wrapper arguments for a SigningInfo."""
+    args.add("--identity", signing.identity)
+    if signing.certificate:
+        args.add("--certificate", signing.certificate)
+        inputs.append(signing.certificate)
+    if signing.password_path:
+        args.add("--password-path", signing.password_path)
+    if signing.password_env:
+        args.add("--password-env", signing.password_env)
+    if signing.extra.get("keychain"):
+        args.add("--keychain", signing.extra["keychain"])
+    if signing.timestamp_url:
+        args.add("--timestamp-url", signing.timestamp_url)
+
 def _macos_pkg_impl(ctx):
     bundle = ctx.attr.application[AppleBundleInfo]
     archive = bundle.archive
+    toolchain = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE]
     out = ctx.actions.declare_file(ctx.label.name + ".pkg")
 
-    args = ctx.actions.args()
-    args.add("--archive", archive)
-    args.add("--output", out)
-    if ctx.attr.identifier:
-        args.add("--identifier", ctx.attr.identifier)
-    if ctx.attr.version:
-        args.add("--version", ctx.attr.version)
-    args.add("--install-location", ctx.attr.install_location)
-    args.add("--verify", ctx.attr.verify)
+    # 1. Unpack the .app payload from the rules_apple archive.
+    payload = ctx.actions.declare_directory(ctx.label.name + "/payload")
+    extract_args = ctx.actions.args()
+    extract_args.add("--archive", archive)
+    extract_args.add("--payload-dir", payload.path)
+    ctx.actions.run(
+        inputs = [archive],
+        executable = toolchain.pkg_pack,
+        arguments = [extract_args],
+        outputs = [payload],
+        mnemonic = "MacosPkgExtract",
+        use_default_shell_env = True,
+        progress_message = "Extracting macOS application for %{label}",
+    )
 
-    inputs = [archive]
-    execution_requirements = {}
-    if ctx.attr.signing:
-        signing = ctx.attr.signing[SigningInfo]
+    # 2. Optionally re-sign the payload through the toolchain's wrapper.
+    signed = payload
+    if ctx.attr.application_signing:
+        signing = ctx.attr.application_signing[SigningInfo]
+        if not signing.identity:
+            fail("macos_pkg '%s': application signing identity is required" % ctx.label.name)
+        signed = ctx.actions.declare_directory(ctx.label.name + "/payload_signed")
+        sign_args = ctx.actions.args()
+        sign_args.add("--input", payload.path)
+        sign_args.add("--output", signed.path)
+        sign_inputs = [payload]
+        _codesign_args(sign_args, signing, sign_inputs)
+        ctx.actions.run(
+            inputs = sign_inputs,
+            executable = toolchain.codesign,
+            arguments = [sign_args],
+            outputs = [signed],
+            mnemonic = "MacosCodesignPayload",
+            use_default_shell_env = True,
+            execution_requirements = {"no-cache": "1", "no-remote": "1"},
+            progress_message = "Signing macOS application for %{label}",
+        )
+
+    # 3. Verify through the same wrapper, so either backend works.
+    verify_inputs = []
+    if ctx.attr.verify != "none":
+        stamp = ctx.actions.declare_file(ctx.label.name + "/verified.stamp")
+        verify_args = ctx.actions.args()
+        verify_args.add("--input", signed.path)
+        verify_args.add("--verify", ctx.attr.verify)
+        verify_args.add("--stamp", stamp.path)
+        ctx.actions.run(
+            inputs = [signed],
+            executable = toolchain.codesign,
+            arguments = [verify_args],
+            outputs = [stamp],
+            mnemonic = "MacosCodesignVerify",
+            use_default_shell_env = True,
+            progress_message = "Verifying macOS application signature for %{label}",
+        )
+
+        # The stamp is not a rule output, so wire it into the next action to
+        # make sure verification actually runs.
+        verify_inputs = [stamp]
+
+    # 4. Assemble the product archive; signing the .pkg is a separate action.
+    product_signing = ctx.attr.signing
+    unsigned = out
+    if product_signing:
+        unsigned = ctx.actions.declare_file(ctx.label.name + "/unsigned.pkg")
+    assemble_args = ctx.actions.args()
+    assemble_args.add("--payload-dir", signed.path)
+    assemble_args.add("--output", unsigned.path)
+    if ctx.attr.identifier:
+        assemble_args.add("--identifier", ctx.attr.identifier)
+    if ctx.attr.version:
+        assemble_args.add("--version", ctx.attr.version)
+    assemble_args.add("--install-location", ctx.attr.install_location)
+    ctx.actions.run(
+        inputs = [signed] + verify_inputs,
+        executable = toolchain.pkg_pack,
+        arguments = [assemble_args],
+        outputs = [unsigned],
+        mnemonic = "MacosPkgAssemble",
+        use_default_shell_env = True,
+        progress_message = "Assembling macOS installer for %{label}",
+    )
+
+    # 5. Optionally sign the product archive.
+    if product_signing:
+        signing = product_signing[SigningInfo]
         if not signing.identity:
             fail("macos_pkg '%s': signing identity is required" % ctx.label.name)
-        args.add("--sign-identity", signing.identity)
-        args.add("--password-env", signing.password_env)
-        if signing.certificate:
-            args.add("--certificate", signing.certificate)
-            inputs.append(signing.certificate)
-        if signing.password_path:
-            args.add("--password-path", signing.password_path)
-        if signing.extra.get("keychain"):
-            args.add("--keychain", signing.extra["keychain"])
-        execution_requirements = {"no-cache": "1", "no-remote": "1"}
-
-    if ctx.attr.application_signing:
-        app_signing = ctx.attr.application_signing[SigningInfo]
-        if not app_signing.identity:
-            fail("macos_pkg '%s': application signing identity is required" % ctx.label.name)
-        args.add("--app-sign-identity", app_signing.identity)
-        args.add("--app-password-env", app_signing.password_env)
-        if app_signing.certificate:
-            args.add("--app-certificate", app_signing.certificate)
-            inputs.append(app_signing.certificate)
-        if app_signing.password_path:
-            args.add("--app-password-path", app_signing.password_path)
-        if app_signing.extra.get("keychain"):
-            args.add("--keychain", app_signing.extra["keychain"])
-        execution_requirements = {"no-cache": "1", "no-remote": "1"}
-
-    ctx.actions.run(
-        inputs = inputs,
-        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].pkg_pack,
-        arguments = [args],
-        outputs = [out],
-        mnemonic = "MacosPkg",
-        use_default_shell_env = True,
-        execution_requirements = execution_requirements,
-        progress_message = "Building macOS installer for %{label}",
-    )
+        product_args = ctx.actions.args()
+        product_args.add("--input", unsigned.path)
+        product_args.add("--output", out.path)
+        product_inputs = [unsigned]
+        _codesign_args(product_args, signing, product_inputs)
+        ctx.actions.run(
+            inputs = product_inputs,
+            executable = toolchain.codesign,
+            arguments = [product_args],
+            outputs = [out],
+            mnemonic = "MacosCodesignPkg",
+            use_default_shell_env = True,
+            execution_requirements = {"no-cache": "1", "no-remote": "1"},
+            progress_message = "Signing macOS installer for %{label}",
+        )
 
     return [
         DefaultInfo(files = depset([out])),

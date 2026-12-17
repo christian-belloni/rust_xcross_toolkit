@@ -39,7 +39,7 @@ load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:apple.bzl", "sign_macos"
 sign_macos(<a href="#sign_macos-name">name</a>, <a href="#sign_macos-entitlements">entitlements</a>, <a href="#sign_macos-package">package</a>, <a href="#sign_macos-signing">signing</a>)
 </pre>
 
-Signs a macOS artifact with rcodesign (cross-platform).
+Signs a macOS artifact with the packaging toolchain's codesign wrapper.
 
 **ATTRIBUTES**
 

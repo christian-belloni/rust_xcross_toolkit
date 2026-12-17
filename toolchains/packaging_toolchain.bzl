@@ -108,15 +108,21 @@ MACOS_PACKAGING_TOOLCHAIN_TYPE = Label("//toolchains:macos_packaging_toolchain_t
 
 def _macos_packaging_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
+        codesign = ctx.attr.codesign[DefaultInfo].files_to_run,
         dmg_pack = ctx.attr.dmg_pack[DefaultInfo].files_to_run,
         notarize = ctx.attr.notarize[DefaultInfo].files_to_run,
         pkg_pack = ctx.attr.pkg_pack[DefaultInfo].files_to_run,
-        rcodesign = ctx.attr.rcodesign[DefaultInfo].files_to_run,
     )]
 
 macos_packaging_toolchain = rule(
     implementation = _macos_packaging_toolchain_impl,
     attrs = {
+        "codesign": attr.label(
+            cfg = "exec",
+            default = Label("//tools/codesign:portable"),
+            doc = "Signing wrapper that normalizes Apple's codesign and rcodesign.",
+            executable = True,
+        ),
         "dmg_pack": attr.label(
             cfg = "exec",
             default = Label("//tools/macos_dmg:macos_dmg"),
@@ -135,31 +141,25 @@ macos_packaging_toolchain = rule(
             doc = "Tool that notarizes and staples .pkg/.dmg files.",
             executable = True,
         ),
-        "rcodesign": attr.label(
-            cfg = "exec",
-            default = Label("@rcodesign//:rcodesign"),
-            doc = "Cross-platform Apple signing tool (apple-codesign).",
-            executable = True,
-        ),
     },
     doc = "Provides the macOS packaging executables.",
 )
 
-def declare_macos_packaging_toolchain(name, **kwargs):
+def declare_macos_packaging_toolchain(name, exec_compatible_with = [], **kwargs):
     """Declares a `macos_packaging_toolchain` and its `toolchain()` target.
-
-    The toolchain is restricted to macOS execution because it relies on
-    pkgbuild/productbuild/hdiutil.
 
     Args:
         name: Name of the resulting `toolchain` target.
+        exec_compatible_with: Constraints on the execution platform; pass
+            `["@platforms//os:macos"]` for the native toolchain, or nothing
+            for a portable one.
         **kwargs: Forwarded to `macos_packaging_toolchain`.
     """
     impl_name = name + "_impl"
     macos_packaging_toolchain(name = impl_name, **kwargs)
     native.toolchain(
         name = name,
+        exec_compatible_with = exec_compatible_with,
         toolchain = ":" + impl_name,
         toolchain_type = MACOS_PACKAGING_TOOLCHAIN_TYPE,
-        exec_compatible_with = ["@platforms//os:macos"],
     )

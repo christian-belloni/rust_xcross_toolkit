@@ -3,7 +3,8 @@ load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//rust_xcross_toolkit/packaging:apple.bzl", "macos_dmg", "macos_pkg")
-load("//rust_xcross_toolkit/signing:apple.bzl", "notarize")
+load("//rust_xcross_toolkit/signing:apple.bzl", "notarize", "sign_macos")
+load("//rust_xcross_toolkit/signing:config.bzl", "signing_config")
 load("//rust_xcross_toolkit/store:credentials.bzl", "appstore_credentials")
 load("//rust_xcross_toolkit/store:upload.bzl", "appstore_upload")
 
@@ -31,11 +32,36 @@ macos_pkg(
     tags = ["manual"],
 )
 
+# Throwaway code-signing certificate (examples/macos_app/signing/test.p12,
+# password in .bazelrc). Timestamping is disabled so the test needs no network.
+signing_config(
+    name = "app_signing",
+    certificate = "signing/test.p12",
+    identity = "Codesign Test",
+    password_env = "MACOS_SIGNING_PASSWORD",
+    timestamp_url = "none",
+)
+
+macos_pkg(
+    name = "app_pkg_signed",
+    application = ":app",
+    application_signing = ":app_signing",
+    tags = ["manual"],
+)
+
 macos_dmg(
     name = "app_dmg",
     application = ":app",
     tags = ["manual"],
     volume_name = "Hello",
+)
+
+# Signs the disk image through the toolchain's codesign wrapper.
+sign_macos(
+    name = "dmg_signed",
+    package = ":app_dmg",
+    signing = ":app_signing",
+    tags = ["manual"],
 )
 
 sh_test(
@@ -44,14 +70,18 @@ sh_test(
     data = [
         ":app_dmg",
         ":app_pkg",
+        ":app_pkg_signed",
         ":dmg_notarized",
+        ":dmg_signed",
         ":pkg_notarized",
     ],
     env = {
         "DMG": "$(rootpath :app_dmg)",
         "DMG_NOTARIZED": "$(rootpath :dmg_notarized)",
+        "DMG_SIGNED": "$(rootpath :dmg_signed)",
         "PKG": "$(rootpath :app_pkg)",
         "PKG_NOTARIZED": "$(rootpath :pkg_notarized)",
+        "PKG_SIGNED": "$(rootpath :app_pkg_signed)",
     },
     tags = ["manual"],
 )

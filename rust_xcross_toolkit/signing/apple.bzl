@@ -123,39 +123,45 @@ def _sign_macos_impl(ctx):
     package = ctx.attr.package[AppPackageInfo]
     signing = ctx.attr.signing[SigningInfo]
 
-    if not signing.certificate:
-        fail("sign_macos '%s' requires a certificate in the signing configuration" % ctx.label.name)
-    if not signing.password_path:
-        fail("sign_macos '%s': set password_path (rcodesign reads the password from a file)" % ctx.label.name)
+    if not signing.certificate and not signing.identity:
+        fail("sign_macos '%s' requires a certificate or identity in the signing configuration" % ctx.label.name)
 
     artifact = package.artifact
     extension = "." + artifact.extension if artifact.extension else ""
     out = ctx.actions.declare_file(ctx.label.name + extension)
 
     args = ctx.actions.args()
-    args.add("sign")
-    args.add("--p12-file", signing.certificate)
-    args.add("--p12-password-file", signing.password_path)
+    args.add("--input", artifact)
+    args.add("--output", out)
+    args.add("--identity", signing.identity)
+    inputs = [artifact]
+    if signing.certificate:
+        args.add("--certificate", signing.certificate)
+        inputs.append(signing.certificate)
+    if signing.password_path:
+        args.add("--password-path", signing.password_path)
+    if signing.password_env:
+        args.add("--password-env", signing.password_env)
+    if signing.extra.get("keychain"):
+        args.add("--keychain", signing.extra["keychain"])
+    if signing.timestamp_url:
+        args.add("--timestamp-url", signing.timestamp_url)
     if ctx.file.entitlements:
-        args.add("--entitlements-xml-file", ctx.file.entitlements)
-    args.add(artifact)
-    args.add(out)
-
-    inputs = [artifact, signing.certificate]
-    if ctx.file.entitlements:
+        args.add("--entitlements", ctx.file.entitlements)
         inputs.append(ctx.file.entitlements)
 
     ctx.actions.run(
         inputs = inputs,
-        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].rcodesign,
+        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].codesign,
         arguments = [args],
         outputs = [out],
-        mnemonic = "Rcodesign",
+        mnemonic = "MacosCodesign",
         # Certificates must not reach a remote or disk cache.
         execution_requirements = {
             "no-cache": "1",
             "no-remote": "1",
         },
+        use_default_shell_env = True,
         progress_message = "Signing %{label}",
     )
 
@@ -188,7 +194,7 @@ sign_macos = rule(
             providers = [SigningInfo],
         ),
     },
-    doc = "Signs a macOS artifact with rcodesign (cross-platform).",
+    doc = "Signs a macOS artifact with the packaging toolchain's codesign wrapper.",
     toolchains = [MACOS_PACKAGING_TOOLCHAIN_TYPE],
 )
 

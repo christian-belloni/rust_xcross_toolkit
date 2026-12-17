@@ -7,14 +7,25 @@ and [packaging_toolchain.md](packaging_toolchain.md).
 
 ## Setup
 
-Register the packaging toolchain from the **root** module:
+The toolkit registers its packaging toolchains, so consumers normally register
+nothing:
+
+- `default_macos_packaging` signs with Apple's `codesign`; it is restricted to
+  macOS execution.
+- `portable_macos_packaging` signs with the prebuilt `rcodesign`
+  (apple-codesign) and has no execution constraint, so signing works on any
+  host. It is registered after the native one, so macOS prefers `codesign`.
+
+Register one explicitly from the **root** module to override them:
 
 ```starlark
 register_toolchains("@rust_xcross_toolkit//toolchains:default_macos_packaging")
 ```
 
-The packaging executables (`pkgbuild`, `productbuild`, `hdiutil`, the
-notarization wrapper) are resolved through `xcrun --find`, falling back to
+Both expose the same normalized `codesign` wrapper (see
+`tools/codesign`), so rules never see the difference between the two
+backends. The packaging executables (`pkgbuild`, `productbuild`, `hdiutil`,
+the notarization wrapper) are resolved through `xcrun --find`, falling back to
 system paths for OS tools, so packaging runs on a macOS host.
 
 ## Build flags
@@ -69,6 +80,8 @@ macos_dmg(
 - `macos_pkg` can sign the final product archive and re-sign the payload
   inside-out with `application_signing` (hardened runtime, timestamp,
   preserved entitlements), and can verify the result (`verify`).
+- Payload signing, product signing and verification each run as their own
+  action through the toolchain's `codesign` wrapper.
 - DMG creation mounts a temporary volume, which the sandbox forbids - hence
   the unsandboxed strategy for the `MacosDmg` action.
 
@@ -88,6 +101,13 @@ signing_config(
 )
 
 macos_pkg(name = "app_pkg", application = ":app", signing = ":signing")
+```
+
+`sign_macos` (from `//rust_xcross_toolkit/signing:apple.bzl`) signs any
+packaged artifact through the same wrapper:
+
+```starlark
+sign_macos(name = "pkg_signed", package = ":app_pkg", signing = ":signing")
 ```
 
 See [credentials.md](credentials.md) for the certificate sources.

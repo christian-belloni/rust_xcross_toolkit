@@ -8,11 +8,12 @@ Instructions for contributing to the helper tools in `tools/`.
 | :-- | :-- | :-- |
 | `uniffi_bindgen` | Rust | the `uniffi-bindgen` CLI |
 | `store_upload` | Rust | store upload plans + Play/App Store/Microsoft Store publishers |
+| `codesign` | Python | normalizes Apple `codesign` and `rcodesign` behind one interface |
 | `msix_pack` | Python | assembles `.msix` archives (block map included) |
 | `msix_bundle_pack` | Python | assembles `.msixbundle` archives |
 | `msix_sign` | Java | signs MSIX with jsign-core (optional signtool wrapper) |
 | `android_sign` | Java | jar-signs AABs |
-| `macos_pkg` / `macos_dmg` | Python | pkgbuild/productbuild and hdiutil wrappers |
+| `macos_pkg` / `macos_dmg` | Python | payload extraction + pkgbuild/productbuild, hdiutil wrappers |
 | `notarytool` | Python | notarize and staple macOS artifacts |
 | `ipa_verify` | Python | structural IPA check |
 

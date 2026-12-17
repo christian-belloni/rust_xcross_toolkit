@@ -10,17 +10,8 @@ from tools.macos_pkg.macos_pkg import (
     extract,
     find_app,
     find_tool,
-    import_command,
-    is_macho,
-    keychain_partition_command,
-    keychain_setup_commands,
-    notarization_problems,
-    password,
-    password_from_env,
+    payload_app,
     productbuild_argv,
-    resign_argv,
-    sign_order,
-    signature_details,
 )
 
 
@@ -58,6 +49,18 @@ class FindAppTest(unittest.TestCase):
             find_app(["readme.txt"])
 
 
+class PayloadAppTest(unittest.TestCase):
+    def test_found(self):
+        with tempfile.TemporaryDirectory() as directory:
+            os.makedirs(os.path.join(directory, "Hello.app"))
+            self.assertEqual(payload_app(directory), "Hello.app")
+
+    def test_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(SystemExit):
+                payload_app(directory)
+
+
 class FindToolTest(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "xcrun is macOS-only")
     def test_resolves_pkgbuild(self):
@@ -84,125 +87,12 @@ class BundleMetadataTest(unittest.TestCase):
             )
 
 
-class SigningCommandsTest(unittest.TestCase):
-    def test_password_from_env(self):
-        self.assertEqual(password_from_env("", {}), "")
-        self.assertEqual(password_from_env("PW", {"PW": "secret"}), "secret")
-        with self.assertRaises(SystemExit):
-            password_from_env("MISSING", {})
-
-    def test_password_file(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "pw")
-            with open(path, "w") as f:
-                f.write("secret\n")
-            self.assertEqual(password(path, "MISSING", {}), "secret")
-
-    def test_password_falls_back_to_env(self):
-        self.assertEqual(password("", "PW", {"PW": "secret"}), "secret")
-
-    def test_keychain_commands(self):
-        setup = keychain_setup_commands("/usr/bin/security", "k.keychain-db", "kp")
-        self.assertEqual(
-            setup[0],
-            ["/usr/bin/security", "create-keychain", "-p", "kp", "k.keychain-db"],
-        )
-        self.assertEqual(setup[2][:3], ["/usr/bin/security", "unlock-keychain", "-p"])
-
-        command = import_command("/usr/bin/security", "k.keychain-db", "cert.pfx", "cert-password")
-        self.assertEqual(command[:2], ["/usr/bin/security", "import"])
-        self.assertIn("cert.pfx", command)
-        self.assertIn("cert-password", command)
-        self.assertIn("-T", command)
-
-        self.assertEqual(
-            keychain_partition_command("/usr/bin/security", "k.keychain-db", "kp"),
-            [
-                "/usr/bin/security", "set-key-partition-list",
-                "-S", "apple-tool:,apple:",
-                "-k", "kp", "k.keychain-db",
-            ],
-        )
-
+class ProductbuildTest(unittest.TestCase):
     def test_productbuild(self):
         self.assertEqual(
-            productbuild_argv("/usr/bin/productbuild", "in.pkg", "out.pkg", "", ""),
+            productbuild_argv("/usr/bin/productbuild", "in.pkg", "out.pkg"),
             ["/usr/bin/productbuild", "--package", "in.pkg", "out.pkg"],
         )
-        self.assertEqual(
-            productbuild_argv("/usr/bin/productbuild", "in.pkg", "out.pkg", "Developer ID Installer", "k"),
-            [
-                "/usr/bin/productbuild", "--package", "in.pkg",
-                "--sign", "Developer ID Installer",
-                "--keychain", "k",
-                "out.pkg",
-            ],
-        )
-
-
-class SignatureDetailsTest(unittest.TestCase):
-    def test_parses_developer_id(self):
-        details = signature_details(
-            "Authority=Developer ID Application: Example\n"
-            "Timestamp=Dec 16, 2026\n"
-            "Runtime Version=15.0\n"
-        )
-        self.assertEqual(details["authority"], "Developer ID Application: Example")
-        self.assertEqual(details["timestamp"], "Dec 16, 2026")
-        self.assertTrue(details["runtime"])
-        self.assertEqual(notarization_problems(details), [])
-
-    def test_reports_problems(self):
-        problems = notarization_problems(signature_details("Authority=Apple Development: x\n"))
-        self.assertEqual(len(problems), 3)
-
-    def test_is_macho(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "bin")
-            with open(path, "wb") as f:
-                f.write(b"\xcf\xfa\xed\xfe")
-            self.assertTrue(is_macho(path))
-            with open(path, "wb") as f:
-                f.write(b"#!/bin/sh\n")
-            self.assertFalse(is_macho(path))
-
-
-class ResignTest(unittest.TestCase):
-    def test_resign_argv(self):
-        self.assertEqual(
-            resign_argv("/usr/bin/codesign", "Developer ID Application", "k", "App.app", ""),
-            [
-                "/usr/bin/codesign", "--force",
-                "--options", "runtime",
-                "--timestamp",
-                "--sign", "Developer ID Application",
-                "--keychain", "k",
-                "App.app",
-            ],
-        )
-        self.assertIn(
-            "--entitlements",
-            resign_argv("/usr/bin/codesign", "id", "", "App.app", "e.plist"),
-        )
-
-    def test_sign_order_is_inside_out(self):
-        with tempfile.TemporaryDirectory() as directory:
-            app = os.path.join(directory, "App.app")
-            framework = os.path.join(app, "Contents", "Frameworks", "F.framework")
-            extension = os.path.join(app, "Contents", "PlugIns", "Ext.appex")
-            for path in [
-                os.path.join(framework, "F"),
-                os.path.join(extension, "Ext"),
-                os.path.join(app, "Contents", "MacOS", "App"),
-            ]:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "wb") as f:
-                    f.write(b"\xcf\xfa\xed\xfe")
-
-            order = sign_order(app)
-            self.assertEqual(order[-1], app)
-            self.assertLess(order.index(os.path.join(framework, "F")), order.index(framework))
-            self.assertLess(order.index(extension), order.index(app))
 
 
 if __name__ == "__main__":

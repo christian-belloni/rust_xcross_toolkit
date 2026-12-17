@@ -216,6 +216,10 @@ register_toolchains("//toolchains:default_android_packaging")
 
 register_toolchains("//toolchains:default_macos_packaging")
 
+# Portable signing fallback (rcodesign) for hosts where the native toolchain
+# is not compatible. Registered after the native one, so macOS prefers it.
+register_toolchains("//toolchains:portable_macos_packaging")
+
 register_toolchains("//toolchains:default_store_upload")
 
 # Prebuilt rcodesign for cross-platform Apple signing and notarization.

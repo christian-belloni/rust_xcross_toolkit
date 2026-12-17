@@ -40,6 +40,9 @@ build --tool_java_runtime_version=25
 build --action_env=ANDROID_KEYSTORE_PASSWORD=android
 build --action_env=ANDROID_KEY_PASSWORD=android
 
+# Test-only macOS signing password (examples/macos_app/signing/test.p12).
+build --action_env=MACOS_SIGNING_PASSWORD=test
+
 # Android APK example / emulator test. `android_binary` transitions its native
 # deps to these platforms, so the test target itself stays in host config.
 build:android_arm64 --android_platforms=@rules_android//:arm64-v8a

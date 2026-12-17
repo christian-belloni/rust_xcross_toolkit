@@ -56,6 +56,17 @@ declare_msix_toolchain(
 
 declare_android_packaging_toolchain(name = "default_android_packaging")
 
-declare_macos_packaging_toolchain(name = "default_macos_packaging")
+declare_macos_packaging_toolchain(
+    name = "default_macos_packaging",
+    codesign = "//tools/codesign:native",
+    exec_compatible_with = ["@platforms//os:macos"],
+)
+
+# Portable fallback: rcodesign signs on any host, so no exec constraint. The
+# pkg/dmg tools still need macOS at execution time; signing does not.
+declare_macos_packaging_toolchain(
+    name = "portable_macos_packaging",
+    codesign = "//tools/codesign:portable",
+)
 
 declare_store_upload_toolchain(name = "default_store_upload")

@@ -53,19 +53,40 @@ def _rcodesign_binary_repository_impl(rctx):
 
     path = _binary_path(rctx, triple, binary)
 
+    # Expose the binary at a stable path: runfiles lookups (the codesign
+    # wrapper) must not depend on the archive layout. A subdirectory keeps the
+    # file name free to differ from the "rcodesign" filegroup target.
+    stable = "bin/" + binary
+    result = rctx.execute(["mkdir", "-p", "bin"])
+    if result.return_code != 0:
+        fail("Failed to create the bin directory: %s" % result.stderr)
+    if path != stable:
+        if windows:
+            result = rctx.execute([
+                "cmd",
+                "/c",
+                "copy",
+                path.replace("/", "\\"),
+                stable.replace("/", "\\"),
+            ])
+            if result.return_code != 0:
+                fail("Failed to copy the rcodesign binary: %s" % result.stderr)
+        else:
+            rctx.symlink(path, stable)
+
     # Extracted archives lose the executable bit on some platforms.
     if not windows:
-        result = rctx.execute(["chmod", "+x", path])
+        result = rctx.execute(["chmod", "+x", stable])
         if result.return_code != 0:
             fail("Failed to chmod the rcodesign binary: %s" % result.stderr)
 
     rctx.file("BUILD.bazel", """
 filegroup(
     name = "rcodesign",
-    srcs = ["{path}"],
+    srcs = ["{stable}"],
     visibility = ["//visibility:public"],
 )
-""".format(path = path))
+""".format(stable = stable))
 
 rcodesign_binary_repository = repository_rule(
     implementation = _rcodesign_binary_repository_impl,

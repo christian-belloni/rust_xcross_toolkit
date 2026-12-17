@@ -260,6 +260,7 @@ These are throwaway values, never use them for real distribution:
 | :-- | :-- |
 | `examples/windows_app/signing/test.pfx` | subject `CN=Example`, empty password |
 | `examples/android_app/signing/test.keystore` | alias `upload`, password `android` (set in `.bazelrc`) |
+| `examples/macos_app/signing/test.p12` | subject `CN=Codesign Test`, password `test` (set in `.bazelrc` as `MACOS_SIGNING_PASSWORD`) |
 | `tools/store_upload/testdata/test_key*.pem` | JWT test keys |
 
 ## Security notes

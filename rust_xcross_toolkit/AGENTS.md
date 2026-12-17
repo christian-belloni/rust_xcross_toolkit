@@ -126,9 +126,11 @@ Current helper tools:
   15m01s, likely timeouts) plus the parked Windows leg. Those jobs still need
   triage.
 - Windows test leg is parked: upstream `rules_rs` Windows bootstrap issue.
-- macOS packaging tools are host-provided; a cross-platform path
-  (`rcodesign`, `xar`+`bomutils`, `hfsprogs`/`libdmg-hfsplus`) is planned but
-  not implemented.
+- macOS packaging tools are host-provided (pkgbuild/productbuild/hdiutil);
+  Apple signing is portable through the `codesign` wrapper (`codesign` or
+  `rcodesign`). A cross-platform path for the packaging tools themselves
+  (`xar`+`bomutils`, `hfsprogs`/`libdmg-hfsplus`) is planned but not
+  implemented.
 - Store status compatibility is only computed for the App Store; Microsoft and
   Play sources are still open.
 - Store listing/metadata sync (fastlane-like) is not implemented; only upload
