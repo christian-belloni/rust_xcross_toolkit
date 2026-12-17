@@ -1391,26 +1391,38 @@ fn status(args: &[String]) -> Result<(), String> {
     }
 
     let store = store.ok_or("--store is required")?;
-    let artifact = artifact.ok_or("--artifact is required")?;
     let output = output.ok_or("--output is required")?;
 
     if !STORES.contains(&store.as_str()) {
         return Err(format!("unknown store {store}; expected one of {STORES:?}"));
     }
-    let kind = artifact_kind(&artifact);
-    let accepted = allowed(&store, KINDS).unwrap_or(&[]);
-    if !accepted.contains(&kind) {
-        return Err(format!("{store} accepts {accepted:?}, got {kind} ({artifact})"));
-    }
 
-    if identity.is_empty() && store == "play" {
-        identity = android_package_name_from(&artifact)?;
-    }
+    // The artifact is optional: without it the report only carries metadata
+    // (identity, application id), which is all the store APIs need.
+    let mut artifact_report = Value::Null;
+    if let Some(artifact) = &artifact {
+        let kind = artifact_kind(artifact);
+        let accepted = allowed(&store, KINDS).unwrap_or(&[]);
+        if !accepted.contains(&kind) {
+            return Err(format!("{store} accepts {accepted:?}, got {kind} ({artifact})"));
+        }
 
-    let size = fs::metadata(&artifact)
-        .map_err(|e| format!("cannot stat {artifact}: {e}"))?
-        .len();
-    let digest = sha256(&artifact)?;
+        if identity.is_empty() && store == "play" {
+            identity = android_package_name_from(artifact)?;
+        }
+
+        let size = fs::metadata(artifact)
+            .map_err(|e| format!("cannot stat {artifact}: {e}"))?
+            .len();
+        let digest = sha256(artifact)?;
+
+        artifact_report = json!({
+            "kind": kind,
+            "path": artifact,
+            "sha256": digest,
+            "size": size,
+        });
+    }
 
     let mut latest_build = Value::Null;
     let mut latest_review = Value::Null;
@@ -1464,9 +1476,14 @@ fn status(args: &[String]) -> Result<(), String> {
         latest_review = review;
         latest_release = release;
 
-        if let Some(profile) = zip_entry(&artifact, |name| {
-            name.starts_with("Payload/") && name.ends_with("embedded.mobileprovision")
-        })? {
+        // The capability check reads the profile embedded in the IPA.
+        let profile = match &artifact {
+            Some(artifact) => zip_entry(artifact, |name| {
+                name.starts_with("Payload/") && name.ends_with("embedded.mobileprovision")
+            })?,
+            None => None,
+        };
+        if let Some(profile) = profile {
             let declared = entitlement_capabilities(&entitlement_keys(&profile));
             let configured =
                 appstore_capabilities(&identity, &credentials, &issuer, &key_id_value, endpoint)?;
@@ -1477,12 +1494,7 @@ fn status(args: &[String]) -> Result<(), String> {
     let report = json!({
         "store": store,
         "identity": identity,
-        "artifact": {
-            "kind": kind,
-            "path": artifact,
-            "sha256": digest,
-            "size": size,
-        },
+        "artifact": artifact_report,
         "latest_build": latest_build,
         "latest_review": latest_review,
         "latest_release": latest_release,
@@ -1821,6 +1833,27 @@ mod tests {
 
         assert_eq!(claims(appstore_jwt("issuer-id", "key-id", key).unwrap())["iss"], "issuer-id");
         assert!(claims(appstore_jwt("", "key-id", key).unwrap()).get("iss").is_none());
+    }
+
+    #[test]
+    fn status_without_an_artifact() {
+        let dir = std::env::temp_dir().join(format!("store_upload_status_meta_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("status.json");
+
+        status(&[
+            "--store".to_string(),
+            "play".to_string(),
+            "--identity".to_string(),
+            "com.example.app".to_string(),
+            "--output".to_string(),
+            out.to_str().unwrap().to_string(),
+        ])
+        .unwrap();
+
+        let report: Value = serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
+        assert_eq!(report["identity"], "com.example.app");
+        assert!(report["artifact"].is_null());
     }
 
     #[test]

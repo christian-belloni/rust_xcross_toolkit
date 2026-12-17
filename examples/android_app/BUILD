@@ -179,6 +179,40 @@ py_test(
     tags = ["manual"],
 )
 
+# Queries by identity without building the app: no artifact in the action.
+play_status(
+    name = "play_status_metadata",
+    identity = "com.example.helloworld",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "play_status_metadata_test",
+    srcs = ["play_status_metadata_test.py"],
+    args = ["$(rootpath :play_status_metadata)"],
+    data = [":play_status_metadata"],
+    main = "play_status_metadata_test.py",
+    tags = ["manual"],
+)
+
+# Reads only the artifact metadata, so the AAB is not built.
+play_status(
+    name = "play_status_metadata_only",
+    artifact = ":hello_aab_package",
+    artifact_details = False,
+    identity = "com.example.helloworld",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "play_status_metadata_only_test",
+    srcs = ["play_status_metadata_test.py"],
+    args = ["$(rootpath :play_status_metadata_only)"],
+    data = [":play_status_metadata_only"],
+    main = "play_status_metadata_test.py",
+    tags = ["manual"],
+)
+
 # Publishes to the real Play Store; requires PLAY_SERVICE_ACCOUNT and network.
 sh_test(
     name = "play_publish_test",
