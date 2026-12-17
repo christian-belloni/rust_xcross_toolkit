@@ -114,10 +114,10 @@ Current helper tools:
 
 ## Known issues / next steps
 
-- **v0.6.0 release is incomplete**: the test-gated release run had failures on
-  `macos-latest` and the iOS simulator job (both 15m01s, likely timeouts) and the
-  parked Windows leg, so `Publish archive` was skipped; only the reused binaries
-  were attached. Triage those jobs (or re-run them), then re-run the release.
+- **v0.6.0 is published** (source archive + reused binaries, via a tests-skipped
+  rerun), but the test-gated run failed on `macos-latest` and the iOS simulator
+  job (both 15m01s, likely timeouts) plus the parked Windows leg. Those jobs
+  still need triage.
 - Windows test leg is parked: upstream `rules_rs` Windows bootstrap issue.
 - macOS packaging tools are host-provided; a cross-platform path
   (`rcodesign`, `xar`+`bomutils`, `hfsprogs`/`libdmg-hfsplus`) is planned but
