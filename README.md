@@ -126,9 +126,14 @@ Rules by platform:
 Every packaging rule returns `AppPackageInfo`, so downstream rules can consume
 `artifact` and `metadata` uniformly.
 
+Packaging executables come from platform toolchains, which must be registered
+by your root module (see [`AGENTS.md`](AGENTS.md) for the full list).
+
 Credential acquisition (certificates, keystores, store API keys) is documented
-in [docs/credentials.md](docs/credentials.md). The Windows packaging guide is
-[deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md).
+in [docs/credentials.md](docs/credentials.md). Platform guides live in
+[deploy/windows/README.md](rust_xcross_toolkit/deploy/windows/README.md),
+[docs/android_packaging_guide.md](docs/android_packaging_guide.md) and
+[docs/apple_packaging_guide.md](docs/apple_packaging_guide.md).
 
 ## How it works
 
@@ -151,17 +156,17 @@ in [docs/credentials.md](docs/credentials.md). The Windows packaging guide is
 ## Repository layout
 
 ```
-rust_xcross_toolkit/deploy/  application packaging rules (Windows MSIX)
-rust_xcross_toolkit/   public rules and private implementation
+rust_xcross_toolkit/   public UniFFI rules and private implementation
+rust_xcross_toolkit/deploy/  packaging rules: windows, android, apple, store
 toolchains/            uniffi_toolchain definition
-tools/uniffi_bindgen/  the uniffi-bindgen CLI crate
-tools/msix_pack/      MSIX archive assembler
+tools/                 helper binaries (bindgen, store_upload, packagers, signers)
 examples/hello_world/  Swift and Kotlin end-to-end example
-examples/android_app/  Android APK + emulator test
+examples/android_app/  Android APK/AAB + emulator test
 examples/ios_app/      iOS app + UI test
 examples/python_app/   Python test
 examples/multi_crate/  two Rust crates with external types and features
 examples/windows_app/  Windows MSIX packaging example
+examples/macos_app/    macOS pkg/dmg + notarization example
 e2e/consumer/          downstream-consumption check
 tests/                 smoke tests
 ```

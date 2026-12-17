@@ -26,7 +26,10 @@ nav:
       - Shared providers: providers.md
       - Deployment providers: deploy_providers.md
       - Swift adapter: swift.md
+      - Kotlin adapter: kotlin.md
+      - Android adapter: android.md
       - Python adapter: python.md
+      - Signing config: deploy_signing_config.md
       - UniFFI toolchain: toolchain.md
   - Windows packaging:
       - Guide: windows-packaging.md
@@ -36,10 +39,12 @@ nav:
       - Signing: deploy_signing.md
       - Toolchain: deploy_msix_toolchain.md
   - Android packaging:
+      - Guide: android_packaging_guide.md
       - android_package / android_bundle: android_packaging.md
       - Signing: android_signing.md
       - Toolchain: android_packaging_toolchain.md
   - Apple packaging:
+      - Guide: apple_packaging_guide.md
       - ios_package: apple_packaging.md
       - macos_pkg / macos_dmg: apple_macos.md
       - Notarization: apple_notarization.md
@@ -48,3 +53,4 @@ nav:
       - store_upload: store_upload.md
       - Providers: store_providers.md
       - Toolchain: store_toolchain.md
+      - Status: store_status.md

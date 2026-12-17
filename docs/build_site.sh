@@ -19,7 +19,10 @@ import pathlib
 replacements = {
     "docs/credentials.md": "credentials.md",
     "docs/toolchains.md": "toolchains.md",
+    "docs/android_packaging_guide.md": "android_packaging_guide.md",
+    "docs/apple_packaging_guide.md": "apple_packaging_guide.md",
     "rust_xcross_toolkit/deploy/windows/README.md": "windows-packaging.md",
+    "AGENTS.md": "https://github.com/christian-belloni/rust_xcross_toolkit/blob/master/AGENTS.md",
     "LICENSE": "https://github.com/christian-belloni/rust_xcross_toolkit/blob/master/LICENSE",
 }
 
