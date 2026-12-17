@@ -33,7 +33,7 @@ jobs:
       previous_tag: ${{ steps.detect.outputs.previous_tag }}
       rebuild: ${{ steps.detect.outputs.rebuild }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Detect changes
@@ -64,7 +64,7 @@ jobs:
     if: ${{ always() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Tags are needed for `git archive` on manual dispatch.
           fetch-depth: 0
@@ -164,7 +164,7 @@ jobs:
             triple: x86_64-pc-windows-gnullvm
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Binaries must correspond to the released tag, not the dispatched ref.
           ref: ${{ inputs.tag_name || github.ref_name }}
@@ -195,7 +195,7 @@ jobs:
           files+=(LICENSE)
           # List the files: archiving `.` would include the archive being written.
           tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: uniffi-bindgen-${{ matrix.triple }}
           path: dist/*.tar.gz
@@ -208,7 +208,7 @@ jobs:
     if: ${{ always() && needs.detect_changes.result == 'success' && (needs.binaries.result == 'success' || needs.binaries.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: ${{ needs.detect_changes.outputs.rebuild == 'true' }}
         with:
           merge-multiple: true
@@ -236,7 +236,7 @@ jobs:
           done
       - name: Attach to release
         if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/*.tar.gz
           overwrite_files: true

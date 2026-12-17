@@ -17,7 +17,7 @@ jobs:
     # Parked: the Windows toolchain is blocked upstream in rules_rs.
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
@@ -54,7 +54,7 @@ jobs:
     # Parked until the hosted simulator run is stable.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
@@ -93,7 +93,7 @@ jobs:
     # Parked until the emulator run is stable.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
@@ -124,7 +124,7 @@ jobs:
     name: Downstream consumer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
@@ -141,6 +141,6 @@ jobs:
     name: Lint workflows
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yaml
