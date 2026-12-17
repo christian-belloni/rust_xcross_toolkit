@@ -50,40 +50,86 @@ notary_credentials = rule(
 def _notarize_impl(ctx):
     package = ctx.attr.package[AppPackageInfo]
     credentials = ctx.attr.credentials[NotaryCredentialsInfo]
+    tool = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].notarize
 
     artifact = package.artifact
     extension = ".dmg" if artifact.basename.endswith(".dmg") else ".pkg"
     out = ctx.actions.declare_file(ctx.label.name + extension)
+    submission = ctx.actions.declare_file(ctx.label.name + "/submission.json")
+    status = ctx.actions.declare_file(ctx.label.name + "/status.json")
 
-    args = ctx.actions.args()
-    args.add("--input", artifact)
-    args.add("--output", out)
-    inputs = [artifact]
+    execution_requirements = {
+        "no-cache": "1",
+        "no-remote": "1",
+    }
+
+    auth = []
+    auth_inputs = []
     if credentials.keychain_profile:
-        args.add("--keychain-profile", credentials.keychain_profile)
+        auth = ["--keychain-profile", credentials.keychain_profile]
     else:
-        args.add("--key", credentials.api_key)
-        args.add("--key-id", credentials.key_id)
+        auth = ["--key", credentials.api_key, "--key-id", credentials.key_id]
+        auth_inputs.append(credentials.api_key)
         if credentials.issuer_id:
-            args.add("--issuer", credentials.issuer_id)
-        inputs.append(credentials.api_key)
-    if ctx.attr.staple:
-        args.add("--staple")
-    if ctx.attr.dry_run:
-        args.add("--dry-run")
+            auth += ["--issuer", credentials.issuer_id]
 
+    # 1. Upload the artifact.
+    submit_args = ctx.actions.args()
+    submit_args.add("submit")
+    submit_args.add("--input", artifact)
+    submit_args.add("--output", submission)
+    submit_args.add_all(auth)
+    if ctx.attr.dry_run:
+        submit_args.add("--dry-run")
     ctx.actions.run(
-        inputs = inputs,
-        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].notarize,
-        arguments = [args],
-        outputs = [out],
-        mnemonic = "MacosNotarize",
-        execution_requirements = {
-            "no-cache": "1",
-            "no-remote": "1",
-        },
+        inputs = [artifact] + auth_inputs,
+        executable = tool,
+        arguments = [submit_args],
+        outputs = [submission],
+        mnemonic = "MacosNotarizeSubmit",
+        execution_requirements = execution_requirements,
         use_default_shell_env = True,
-        progress_message = "Notarizing %{label}",
+        progress_message = "Submitting %{label} to the notary service",
+    )
+
+    # 2. Wait for the notary service.
+    wait_args = ctx.actions.args()
+    wait_args.add("wait")
+    wait_args.add("--submission", submission)
+    wait_args.add("--output", status)
+    wait_args.add_all(auth)
+    if ctx.attr.dry_run:
+        wait_args.add("--dry-run")
+    ctx.actions.run(
+        inputs = [submission] + auth_inputs,
+        executable = tool,
+        arguments = [wait_args],
+        outputs = [status],
+        mnemonic = "MacosNotarizeWait",
+        execution_requirements = execution_requirements,
+        use_default_shell_env = True,
+        progress_message = "Waiting for notarization of %{label}",
+    )
+
+    # 3. Staple the ticket.
+    staple_args = ctx.actions.args()
+    staple_args.add("staple")
+    staple_args.add("--input", artifact)
+    staple_args.add("--output", out)
+    staple_args.add("--status", status)
+    if not ctx.attr.staple:
+        staple_args.add("--no-staple")
+    if ctx.attr.dry_run:
+        staple_args.add("--dry-run")
+    ctx.actions.run(
+        inputs = [artifact, status],
+        executable = tool,
+        arguments = [staple_args],
+        outputs = [out],
+        mnemonic = "MacosNotarizeStaple",
+        execution_requirements = execution_requirements,
+        use_default_shell_env = True,
+        progress_message = "Stapling notarization ticket to %{label}",
     )
 
     metadata = dict(package.metadata)
@@ -91,6 +137,10 @@ def _notarize_impl(ctx):
 
     return [
         DefaultInfo(files = depset([out])),
+        OutputGroupInfo(
+            status = depset([status]),
+            submission = depset([submission]),
+        ),
         AppPackageInfo(artifact = out, metadata = metadata, platform = "macos"),
     ]
 
