@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.6 (2026-12-17)
+
+- `store_status` can query a store by identity without building the app: `artifact` is optional and `artifact_details = False` reads only the artifact metadata
+- The status tool accepts a missing `--artifact` and reports `"artifact": null`, skipping size, digest and the App Store capability check
+
 ## 0.6.5 (2026-12-17)
 
 - App Store Connect credentials are unified: `appstore_credentials` replaces `notary_credentials` and serves both `notarize` and `appstore_upload`
