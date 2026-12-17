@@ -1,6 +1,10 @@
 # Use platform specific configuration on every platform.
 common --enable_platform_specific_config
 
+# This repository builds uniffi-bindgen from source: the prebuilt binaries for
+# the current version don't exist until the release is published.
+common --extra_toolchains=//toolchains:source_built_uniffi_toolchain
+
 # Keep the action environment hermetic.
 build --incompatible_strict_action_env
 

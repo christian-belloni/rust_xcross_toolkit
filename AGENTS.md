@@ -30,21 +30,20 @@ archive_override(
     urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.7.0/rust_xcross_toolkit-0.7.0.tar.gz"],
 )
 
-register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
 ```
 
-- A `rules_rs` Rust toolchain must also be registered.
-- The toolkit registers its own packaging and store toolchains. For Android
-  packaging an `@androidsdk` repository (with its toolchains registered) must be
-  visible from the root module - the packaging toolchain reads
-  `apksigner`/`zipalign` from the Android SDK toolchain.
-- To use prebuilt `uniffi-bindgen` binaries instead of compiling the CLI:
+- No toolchain registration is needed: the toolkit registers a prebuilt
+  `uniffi-bindgen` toolchain, plus its packaging and store toolchains.
+  Registrations from the root module take precedence.
+- A `rules_rs` Rust toolchain is still needed to build the toolkit's Rust tools
+  (and the CLI when you use the source-built toolchain).
+- For Android packaging an `@androidsdk` repository (with its toolchains
+  registered) must be visible from the root module - the packaging toolchain
+  reads `apksigner`/`zipalign` from the Android SDK toolchain.
+- On hosts without a prebuilt binary, register the source-built CLI instead:
 
 ```starlark
-uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
-uniffi.toolchain(version = "0.7.0")
-use_repo(uniffi, "uniffi_bindgen_toolchain")
-register_toolchains("@uniffi_bindgen_toolchain//:default")
+register_toolchains("@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain")
 ```
 
 ## UniFFI bindings

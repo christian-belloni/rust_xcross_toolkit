@@ -28,21 +28,18 @@ archive_override(
 )
 ```
 
-Then register the UniFFI toolchain from your **root** module:
+No toolchain registration is needed: the toolkit registers a prebuilt
+`uniffi-bindgen` toolchain for the current release, plus its packaging and store
+toolchains.
 
-```starlark
-register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
-```
-
-- The `uniffi-bindgen` CLI is built from source through `rules_rs`, so you also
-  need a registered Rust toolchain (the usual `rules_rs` setup). No crate hub
-  declaration is needed: the toolkit declares its own and the toolchain
-  resolves it from the toolkit's module. To use prebuilt `uniffi-bindgen`
-  binaries instead, see [docs/toolchains.md](docs/toolchains.md).
-- The toolkit registers its own packaging and store toolchains. For Android
-  packaging, an `@androidsdk` repository (with its toolchains registered) must
-  be visible from your root module - the packaging toolchain takes
-  `apksigner`/`zipalign` from the Android SDK toolchain.
+- To build the CLI from source instead (for example on a host without a
+  prebuilt binary), register
+  `@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain` and a Rust
+  toolchain (the usual `rules_rs` setup). See
+  [docs/toolchains.md](docs/toolchains.md).
+- For Android packaging, an `@androidsdk` repository (with its toolchains
+  registered) must be visible from your root module - the packaging toolchain
+  takes `apksigner`/`zipalign` from the Android SDK toolchain.
 
 ## Usage
 

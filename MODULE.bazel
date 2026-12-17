@@ -210,8 +210,6 @@ use_repo(maven_android, "uniffi_android_maven")
 # ---------------------------------------------------------------------------
 # Our own UniFFI toolchain.
 # ---------------------------------------------------------------------------
-register_toolchains("//toolchains:default_uniffi")
-
 register_toolchains("//toolchains:default_msix")
 
 register_toolchains("//toolchains:default_android_packaging")
@@ -220,8 +218,12 @@ register_toolchains("//toolchains:default_macos_packaging")
 
 register_toolchains("//toolchains:default_store_upload")
 
-# Prebuilt uniffi-bindgen binaries. Dev-only: CI selects this toolchain with
-# --extra_toolchains to avoid compiling the CLI for every test.
-uniffi = use_extension("//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi", dev_dependency = True)
-uniffi.toolchain(version = "0.2.0")
+# Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
+# defaults to this module's version; .bazelrc overrides the toolchain with the
+# source-built one in this repository (the binaries don't exist before a
+# release).
+uniffi = use_extension("//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
+uniffi.toolchain()
 use_repo(uniffi, "uniffi_bindgen_toolchain")
+
+register_toolchains("@uniffi_bindgen_toolchain//:default")

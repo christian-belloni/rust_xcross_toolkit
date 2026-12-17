@@ -11,9 +11,9 @@ register_toolchains("@uniffi_bindgen_toolchain//:default")
 ```
 
 This downloads a prebuilt binary for the host platform instead of compiling the
-CLI from source, so no Rust toolchain is needed. Use the source toolchain
-`@rust_xcross_toolkit//toolchains:default_uniffi` when a prebuilt binary is not
-available for your platform.
+CLI from source, so no Rust toolchain is needed. Register
+`@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain` when a prebuilt
+binary is not available for your platform.
 """
 
 load("//rust_xcross_toolkit/uniffi/private:binary_repository.bzl", "uniffi_bindgen_binary_repository")
@@ -37,7 +37,7 @@ _toolchain_tag = tag_class(
             doc = "Optional archive URL, keyed by host triple.",
         ),
         "version": attr.string(
-            doc = "Toolkit release version, e.g. 0.2.0.",
+            doc = "Toolkit release version; defaults to the declaring module's version.",
         ),
     },
     doc = "Downloads a prebuilt uniffi-bindgen toolchain for the host.",
@@ -52,7 +52,7 @@ def _uniffi_extension_impl(mctx):
                 triple = tag.triple,
                 url_template = tag.url_template,
                 urls = tag.urls,
-                version = tag.version,
+                version = tag.version or module.version,
             )
 
 uniffi = module_extension(

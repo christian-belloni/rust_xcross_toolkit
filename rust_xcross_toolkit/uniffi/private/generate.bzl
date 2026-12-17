@@ -62,10 +62,12 @@ def _output_dir(ctx, language):
     """Execroot-relative output directory for `language`.
 
     Actions run from the execroot, so `--out-dir` must include the output
-    configuration and package prefix, while `declare_file` paths are
-    package-relative.
+    configuration, the external repository (when the rule is loaded from one)
+    and the package prefix, while `declare_file` paths are package-relative.
     """
     prefix = ctx.bin_dir.path
+    if ctx.label.workspace_root:
+        prefix += "/" + ctx.label.workspace_root
     if ctx.label.package:
         prefix += "/" + ctx.label.package
     return prefix + "/" + ctx.label.name + "/" + language

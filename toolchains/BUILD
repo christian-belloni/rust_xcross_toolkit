@@ -38,8 +38,10 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
+# Not registered: .bazelrc selects it with --extra_toolchains for this
+# repository, while consumers get the prebuilt toolchain by default.
 declare_uniffi_toolchain(
-    name = "default_uniffi",
+    name = "source_built_uniffi_toolchain",
     uniffi_bindgen = "//tools/uniffi_bindgen:uniffi_bindgen",
 )
 

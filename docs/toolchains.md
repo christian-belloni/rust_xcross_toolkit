@@ -9,7 +9,9 @@ supported platforms. The generated API reference is in
 
 ```
 //toolchains:uniffi_toolchain_type        the toolchain type
-  └─ //toolchains:default_uniffi         toolchain instance (registered in MODULE.bazel)
+  ├─ @uniffi_bindgen_toolchain//:default  prebuilt toolchain (registered by the toolkit)
+  │    └─ uniffi_toolchain               provides ToolchainInfo(uniffi_bindgen = <downloaded executable>)
+  └─ //toolchains:source_built_uniffi_toolchain   source-built toolchain
        └─ uniffi_toolchain               provides ToolchainInfo(uniffi_bindgen = <executable>)
             └─ //tools/uniffi_bindgen:uniffi_bindgen   rust_binary, exec configuration
                  └─ @rust_xcross_toolkit_uniffi_bindgen_crates//...   crate hub
@@ -19,50 +21,43 @@ supported platforms. The generated API reference is in
   `uniffi_bindgen`, configured for the **exec** platform.
 - `uniffi_bindgen` actions read it with
   `ctx.toolchains[UNIFFI_TOOLCHAIN_TYPE].uniffi_bindgen`.
-- `//toolchains:default_uniffi` is the instance declared in this repository; a
-  downstream project can register it or define its own. Alternatively the
-  `uniffi` module extension downloads a prebuilt binary (see below).
 
 ## Setup
 
-Toolchain registration only takes effect in the **root** module, so consumers
-add:
+The toolkit registers a prebuilt `uniffi-bindgen` toolchain for the current
+release, so consumers register nothing. Registrations from the root module
+still take precedence.
 
-```starlark
-register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
-```
-
-A Rust toolchain must also be registered (the usual `rules_rs` setup) because the
-CLI is compiled from source. No crate hub declaration is needed: the toolkit
-declares its own hub and resolves it through its module's repo mapping.
+This repository builds the CLI from source: `.bazelrc` passes
+`--extra_toolchains=//toolchains:source_built_uniffi_toolchain`, because the
+current version's binaries don't exist until the release is published.
 
 ### Prebuilt binaries
 
-To skip compiling the CLI, download a prebuilt `uniffi-bindgen` for the host
-platform from the toolkit's GitHub releases:
+The `uniffi` module extension downloads the prebuilt `uniffi-bindgen` for the
+host platform from the toolkit's GitHub releases:
 
-```starlark
-uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
-uniffi.toolchain(version = "<toolkit version>")
-use_repo(uniffi, "uniffi_bindgen_toolchain")
+- `version` defaults to the toolkit module's version. Override it (or the URL
+  and checksum per host triple, e.g. for a mirror) with your own extension
+  instance - use a distinct `name` if you also declare a toolchain:
 
-register_toolchains("@uniffi_bindgen_toolchain//:default")
-```
+  ```starlark
+  uniffi = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
+  uniffi.toolchain(
+      name = "my_uniffi_toolchain",
+      version = "<toolkit version>",
+      urls = {"aarch64-apple-darwin": "https://example.com/uniffi-bindgen-<version>-aarch64-apple-darwin.tar.gz"},
+      sha256s = {"aarch64-apple-darwin": "..."},
+  )
+  use_repo(uniffi, "my_uniffi_toolchain")
+  register_toolchains("@my_uniffi_toolchain//:default")
+  ```
 
-`version` is the toolkit release whose binaries you want (the current release
-is in `MODULE.bazel` / the GitHub releases page). No Rust toolchain is needed
-for the CLI in this mode. Binaries are published
-for the platforms in the release matrix (see `.github/workflows/release.yaml`);
-on other platforms use the source toolchain. The URL and checksum can be
-overridden per host triple, e.g. for a mirror or strict pinning:
-
-```starlark
-uniffi.toolchain(
-    version = "<toolkit version>",
-    urls = {"aarch64-apple-darwin": "https://example.com/uniffi-bindgen-<version>-aarch64-apple-darwin.tar.gz"},
-    sha256s = {"aarch64-apple-darwin": "..."},
-)
-```
+Binaries are published for the platforms in the release matrix (see
+`.github/workflows/release.yaml`); on other platforms register the source-built
+toolchain instead (it needs a Rust toolchain, the usual `rules_rs` setup). No
+crate hub declaration is needed for it either: the toolkit declares its own hub
+and resolves it through its module's repo mapping.
 
 ## How the CLI is built
 
@@ -96,7 +91,7 @@ contract-version error. Two options:
 
 1. Use a matching `uniffi` version in your library.
 2. Define your own `uniffi_toolchain` pointing at a `uniffi-bindgen` binary built
-   against your version, and register that instead of `//toolchains:default_uniffi`:
+   against your version and register it (root registrations take precedence):
 
    ```starlark
    load("@rust_xcross_toolkit//toolchains:uniffi_toolchain.bzl", "declare_uniffi_toolchain")
