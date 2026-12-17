@@ -997,6 +997,100 @@ fn play_status(
     Ok((build, review, release))
 }
 
+fn value_or_env(value: &str, env: &str) -> Result<String, String> {
+    if env.is_empty() {
+        Ok(value.to_string())
+    } else {
+        std::env::var(env).map_err(|_| format!("environment variable {env} is not set"))
+    }
+}
+
+fn version_key(value: &str) -> Vec<i64> {
+    value
+        .split('.')
+        .map(|part| part.parse::<i64>().unwrap_or(0))
+        .collect()
+}
+
+fn latest_appstore_versions(versions: &Value) -> (Value, Value) {
+    let mut review: Option<(Vec<i64>, Value)> = None;
+    let mut release: Option<(Vec<i64>, Value)> = None;
+
+    let empty = Vec::new();
+    for version in versions["data"].as_array().unwrap_or(&empty) {
+        let attributes = &version["attributes"];
+        let string = attributes["versionString"].as_str().unwrap_or("");
+        let state = attributes["appStoreState"].as_str().unwrap_or("");
+        let key = version_key(string);
+        let value = json!({"id": string, "status": state});
+
+        let mut newer = |current: &Option<(Vec<i64>, Value)>| {
+            current.as_ref().map(|(k, _)| key > *k).unwrap_or(true)
+        };
+        match state {
+            "IN_REVIEW" | "WAITING_FOR_REVIEW" => {
+                if newer(&review) {
+                    review = Some((key, value));
+                }
+            }
+            "READY_FOR_SALE" => {
+                if newer(&release) {
+                    release = Some((key, value));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    (
+        review.map(|(_, value)| value).unwrap_or(Value::Null),
+        release.map(|(_, value)| value).unwrap_or(Value::Null),
+    )
+}
+
+fn latest_appstore_build(builds: &Value) -> Value {
+    let empty = Vec::new();
+    let builds = builds["data"].as_array().unwrap_or(&empty);
+    if builds.is_empty() {
+        return Value::Null;
+    }
+    let attributes = &builds[0]["attributes"];
+    json!({
+        "id": attributes["version"].as_str().unwrap_or("-"),
+        "uploaded": attributes["uploadedDate"].as_str().unwrap_or(""),
+    })
+}
+
+fn appstore_status(
+    bundle_id: &str,
+    credentials: &str,
+    issuer_id: &str,
+    key_id: &str,
+    api_endpoint: &str,
+) -> Result<(Value, Value, Value), String> {
+    let key = fs::read_to_string(credentials)
+        .map_err(|e| format!("cannot read {credentials}: {e}"))?;
+    let authorization = format!("Bearer {}", appstore_jwt(issuer_id, key_id, &key)?);
+
+    let apps = call!(ureq::get(format!("{api_endpoint}/v1/apps?filter[bundleId]={bundle_id}"))
+        .header("Authorization", &authorization)
+        .call());
+    let app_id = apps["data"][0]["id"]
+        .as_str()
+        .ok_or_else(|| format!("no App Store Connect app for bundle id {bundle_id}: {apps}"))?;
+
+    let versions = call!(ureq::get(format!("{api_endpoint}/v1/apps/{app_id}/appStoreVersions?limit=200"))
+        .header("Authorization", &authorization)
+        .call());
+    let (review, release) = latest_appstore_versions(&versions);
+
+    let builds = call!(ureq::get(format!("{api_endpoint}/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=1"))
+        .header("Authorization", &authorization)
+        .call());
+
+    Ok((latest_appstore_build(&builds), review, release))
+}
+
 fn status(args: &[String]) -> Result<(), String> {
     let mut store = None;
     let mut artifact = None;
@@ -1005,6 +1099,10 @@ fn status(args: &[String]) -> Result<(), String> {
     let mut credentials = String::new();
     let mut api_endpoint = String::new();
     let mut token_endpoint = String::new();
+    let mut issuer_id = String::new();
+    let mut issuer_env = String::new();
+    let mut key_id = String::new();
+    let mut key_id_env = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -1035,6 +1133,22 @@ fn status(args: &[String]) -> Result<(), String> {
             }
             "--token-endpoint" if i + 1 < args.len() => {
                 token_endpoint = args[i + 1].clone();
+                i += 2;
+            }
+            "--issuer-id" if i + 1 < args.len() => {
+                issuer_id = args[i + 1].clone();
+                i += 2;
+            }
+            "--issuer-env" if i + 1 < args.len() => {
+                issuer_env = args[i + 1].clone();
+                i += 2;
+            }
+            "--key-id" if i + 1 < args.len() => {
+                key_id = args[i + 1].clone();
+                i += 2;
+            }
+            "--key-id-env" if i + 1 < args.len() => {
+                key_id_env = args[i + 1].clone();
                 i += 2;
             }
             other => return Err(format!("unexpected argument: {other}")),
@@ -1075,6 +1189,22 @@ fn status(args: &[String]) -> Result<(), String> {
             &credentials,
             if api_endpoint.is_empty() { PLAY_API } else { &api_endpoint },
             &token_endpoint,
+        )?;
+        latest_build = build;
+        latest_review = review;
+        latest_release = release;
+    }
+
+    if store == "appstore" && !credentials.is_empty() {
+        if identity.is_empty() {
+            return Err("cannot query the App Store without a bundle id".to_string());
+        }
+        let (build, review, release) = appstore_status(
+            &identity,
+            &credentials,
+            &value_or_env(&issuer_id, &issuer_env)?,
+            &value_or_env(&key_id, &key_id_env)?,
+            if api_endpoint.is_empty() { APPSTORE_API } else { &api_endpoint },
         )?;
         latest_build = build;
         latest_review = review;
@@ -1399,6 +1529,68 @@ mod tests {
         assert_eq!(requests[0], "POST /token");
         assert_eq!(requests[1], "GET /androidpublisher/v3/applications/com.example.app/bundles");
         assert_eq!(requests[2], "GET /androidpublisher/v3/applications/com.example.app/tracks");
+    }
+
+    #[test]
+    fn appstore_status_flow() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        let server = thread::spawn(move || {
+            let responses = vec![
+                r#"{"data":[{"id":"app-1"}]}"#.to_string(),
+                r#"{"data":[
+                    {"id":"v2","attributes":{"versionString":"1.2.0","appStoreState":"IN_REVIEW"}},
+                    {"id":"v1","attributes":{"versionString":"1.1.0","appStoreState":"READY_FOR_SALE"}}
+                ]}"#
+                .to_string(),
+                r#"{"data":[{"id":"b1","attributes":{"version":"43","uploadedDate":"2026-12-17"}}]}"#
+                    .to_string(),
+            ];
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (method, path, _) = read_request(&mut stream);
+                requests.push(format!("{method} {path}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response,
+                )
+                .unwrap();
+            }
+            requests
+        });
+
+        let dir = std::env::temp_dir().join(format!("store_upload_appstore_status_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = dir.join("key.p8");
+        fs::write(&key, include_str!("../testdata/test_key_ec.pem")).unwrap();
+
+        let (build, review, release) = appstore_status(
+            "com.example.app",
+            key.to_str().unwrap(),
+            "issuer-id",
+            "key-id",
+            &format!("http://{address}"),
+        )
+        .unwrap();
+
+        assert_eq!(build, json!({"id": "43", "uploaded": "2026-12-17"}));
+        assert_eq!(review, json!({"id": "1.2.0", "status": "IN_REVIEW"}));
+        assert_eq!(release, json!({"id": "1.1.0", "status": "READY_FOR_SALE"}));
+
+        let requests = server.join().unwrap();
+        assert_eq!(requests[0], "GET /v1/apps?filter[bundleId]=com.example.app");
+        assert_eq!(requests[1], "GET /v1/apps/app-1/appStoreVersions?limit=200");
+        assert_eq!(requests[2], "GET /v1/builds?filter[app]=app-1&sort=-uploadedDate&limit=1");
+    }
+
+    #[test]
+    fn version_keys_compare_numerically() {
+        assert!(version_key("1.10.0") > version_key("1.9.0"));
+        assert_eq!(version_key("2"), vec![2]);
     }
 
     #[test]

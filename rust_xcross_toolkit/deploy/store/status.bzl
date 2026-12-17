@@ -45,10 +45,14 @@ def _store_status_impl(ctx):
     inputs = [package.artifact]
     if ctx.attr.credentials:
         credentials = ctx.attr.credentials[StoreCredentialsInfo]
-        service_account = credentials.files.get("service_account")
-        if service_account:
-            args.add("--credentials", service_account)
-            inputs.append(service_account)
+        key = credentials.files.get("service_account") or credentials.files.get("api_key")
+        if key:
+            args.add("--credentials", key)
+            inputs.append(key)
+        if credentials.env.get("issuer_id"):
+            args.add("--issuer-env", credentials.env["issuer_id"])
+        if credentials.env.get("key_id"):
+            args.add("--key-id-env", credentials.env["key_id"])
 
     ctx.actions.run(
         inputs = inputs,
