@@ -1,6 +1,6 @@
 module(
     name = "rust_xcross_toolkit",
-    version = "0.5.19",
+    version = "0.5.20",
     bazel_compatibility = [">=8.7.0"],
 )
 

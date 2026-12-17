@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.20 (2026-12-17)
+
+- Fixed a crash in the notarization wait step (missing `sys` import)
+
 ## 0.5.19 (2026-12-17)
 
 - Notarization is split into submit, wait and staple actions with distinct progress messages

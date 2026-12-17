@@ -17,13 +17,13 @@ Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christi
 Add the module to your `MODULE.bazel` and register the UniFFI toolchain:
 
 ```starlark
-bazel_dep(name = "rust_xcross_toolkit", version = "0.5.19")
+bazel_dep(name = "rust_xcross_toolkit", version = "0.5.20")
 
 # Not on the Bazel Central Registry yet: fetch the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-0.5.19",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.5.19/rust_xcross_toolkit-0.5.19.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-0.5.20",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.5.20/rust_xcross_toolkit-0.5.20.tar.gz"],
 )
 
 register_toolchains("@rust_xcross_toolkit//toolchains:default_uniffi")
