@@ -7,8 +7,11 @@ exports_files([
 ])
 
 _DEPS = [
+    "@notary_crates//chrono",
+    "@notary_crates//hmac",
     "@notary_crates//jsonwebtoken",
     "@notary_crates//serde_json",
+    "@notary_crates//sha2",
     "@notary_crates//tempfile",
     "@notary_crates//ureq",
 ]

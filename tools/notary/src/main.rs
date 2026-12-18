@@ -8,14 +8,20 @@
 
 use std::env;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use chrono::Utc;
+use hmac::{Hmac, KeyInit, Mac};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+// The S3 region Apple's notary service uses for uploads.
+const S3_REGION: &str = "us-west-2";
 
 const USAGE: &str = "\
 usage:
@@ -45,6 +51,7 @@ struct Args {
     status: String,
     staple_tool: String,
     api_endpoint: String,
+    s3_endpoint: String,
     timeout: u64,
     poll_interval: u64,
     dry_run: bool,
@@ -91,6 +98,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--status" => args.status = value.clone(),
             "--staple-tool" => args.staple_tool = value.clone(),
             "--api-endpoint" => args.api_endpoint = value.trim_end_matches('/').to_string(),
+            "--s3-endpoint" => args.s3_endpoint = value.trim_end_matches('/').to_string(),
             "--timeout" => args.timeout = value.parse().map_err(|_| format!("invalid --timeout: {value}"))?,
             "--poll-interval" => args.poll_interval = value.parse().map_err(|_| format!("invalid --poll-interval: {value}"))?,
             other => return Err(format!("unknown argument: {other}")),
@@ -177,30 +185,143 @@ fn write_json(path: &str, value: &Value) -> Result<(), String> {
     fs::write(path, text).map_err(|e| format!("cannot write {path}: {e}"))
 }
 
-fn multipart_boundary() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.subsec_nanos())
-        .unwrap_or(0);
-    format!("----rust-xcross-toolkit-{}-{nanos}", std::process::id())
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn multipart_body(boundary: &str, input: &str) -> Result<tempfile::NamedTempFile, String> {
-    let filename = Path::new(input)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("artifact");
-    let mut body = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
-    write!(
-        body,
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-    )
-    .map_err(|e| e.to_string())?;
-    let mut file = fs::File::open(input).map_err(|e| format!("cannot open {input}: {e}"))?;
-    std::io::copy(&mut file, &mut body).map_err(|e| e.to_string())?;
-    write!(body, "\r\n--{boundary}--\r\n").map_err(|e| e.to_string())?;
-    body.flush().map_err(|e| e.to_string())?;
-    Ok(body)
+fn sha256_hex(data: &[u8]) -> String {
+    hex(&Sha256::digest(data))
+}
+
+fn sha256_file(path: &str) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    loop {
+        let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
+    mac.update(data);
+    mac.finalize().into_bytes().into()
+}
+
+fn signing_key(secret: &str, date: &str) -> [u8; 32] {
+    let date_key = hmac_sha256(format!("AWS4{secret}").as_bytes(), date.as_bytes());
+    let region_key = hmac_sha256(&date_key, S3_REGION.as_bytes());
+    let service_key = hmac_sha256(&region_key, b"s3");
+    hmac_sha256(&service_key, b"aws4_request")
+}
+
+fn uri_encode_path(path: &str) -> String {
+    let mut out = String::new();
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn create_submission(args: &Args, digest: &str, name: &str) -> Result<Value, String> {
+    let token = jwt(args)?;
+    let mut response = http()
+        .post(format!("{}/notary/v2/submissions", args.api_endpoint))
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/json")
+        .send(
+            serde_json::to_string(&json!({
+                "notifications": [],
+                "sha256": digest,
+                "submissionName": name,
+            }))
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("request failed: {e}"))?;
+    read_json_response(&mut response)
+}
+
+/// Uploads the artifact to the S3 location the notary service assigned to it.
+fn upload_s3(args: &Args, submission: &Value, path: &str, payload_hash: &str) -> Result<(), String> {
+    let attributes = &submission["data"]["attributes"];
+    let text = |key: &str| attributes[key].as_str().unwrap_or("").to_string();
+    let bucket = text("bucket");
+    let object = text("object");
+    let access_key = text("awsAccessKeyId");
+    let secret_key = text("awsSecretAccessKey");
+    let session_token = text("awsSessionToken");
+    if bucket.is_empty() || object.is_empty() || access_key.is_empty() {
+        return Err(format!(
+            "the notary service returned no upload location: {submission}"
+        ));
+    }
+
+    let endpoint = if args.s3_endpoint.is_empty() {
+        format!("https://{bucket}.s3.{S3_REGION}.amazonaws.com")
+    } else {
+        args.s3_endpoint.clone()
+    };
+    let uri = format!("/{}", uri_encode_path(object.trim_start_matches('/')));
+    let url = format!("{endpoint}{uri}");
+    let host = url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(&url)
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .to_string();
+
+    // AWS signature version 4 for a single PUT request.
+    let now = Utc::now();
+    let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+    let date = now.format("%Y%m%d").to_string();
+    let signed_headers = "host;x-amz-content-sha256;x-amz-date;x-amz-security-token";
+    let canonical_headers = format!(
+        "host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\nx-amz-security-token:{session_token}\n"
+    );
+    let canonical_request = format!(
+        "PUT\n{uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+    );
+    let scope = format!("{date}/{S3_REGION}/s3/aws4_request");
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
+        sha256_hex(canonical_request.as_bytes())
+    );
+    let signature = hex(&hmac_sha256(&signing_key(&secret_key, &date), string_to_sign.as_bytes()));
+    let authorization = format!(
+        "AWS4-HMAC-SHA256 Credential={access_key}/{scope}, SignedHeaders={signed_headers}, Signature={signature}"
+    );
+
+    let file = fs::File::open(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    let mut response = http()
+        .put(&url)
+        .header("x-amz-content-sha256", payload_hash)
+        .header("x-amz-date", amz_date)
+        .header("x-amz-security-token", session_token)
+        .header("Authorization", authorization)
+        .send(file)
+        .map_err(|e| format!("upload failed: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .unwrap_or_else(|_| "".to_string());
+        return Err(format!("upload failed: http status {}: {}", status.as_u16(), body.trim()));
+    }
+    Ok(())
 }
 
 fn submit(args: &Args) -> Result<(), String> {
@@ -208,30 +329,22 @@ fn submit(args: &Args) -> Result<(), String> {
         return write_json(&args.output, &json!({"id": "dry-run", "status": "In Progress"}));
     }
 
-    let token = jwt(args)?;
-    let boundary = multipart_boundary();
-    let body = multipart_body(&boundary, &args.input)?;
-    let reader = body.reopen().map_err(|e| e.to_string())?;
+    // Two phases: register the submission (with its digest) and upload the
+    // artifact to the S3 location Apple returns. Posting the file directly is
+    // rejected with 413 for real installers.
+    let digest = sha256_file(&args.input)?;
+    let name = Path::new(&args.input)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("artifact");
+    let submission = create_submission(args, &digest, name)?;
 
-    let mut response = http()
-        .post(format!("{}/notary/v2/submissions", args.api_endpoint))
-        .header("Authorization", format!("Bearer {token}"))
-        .header(
-            "Content-Type",
-            format!("multipart/form-data; boundary={boundary}"),
-        )
-        .send(reader)
-        .map_err(|e| format!("request failed: {e}"))?;
-    let value = read_json_response(&mut response)?;
-
-    let id = value["data"]["id"].as_str().unwrap_or("");
+    let id = submission["data"]["id"].as_str().unwrap_or("");
     if id.is_empty() {
-        return Err(format!("the notary service returned no submission id: {value}"));
+        return Err(format!("the notary service returned no submission id: {submission}"));
     }
-    let status = value["data"]["attributes"]["status"]
-        .as_str()
-        .unwrap_or("In Progress");
-    write_json(&args.output, &json!({"id": id, "status": status}))
+    upload_s3(args, &submission, &args.input, &digest)?;
+    write_json(&args.output, &json!({"id": id, "status": "In Progress"}))
 }
 
 fn submission_status(args: &Args, id: &str) -> Result<Value, String> {
@@ -362,7 +475,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Write};
     use std::net::{TcpListener, TcpStream};
     use std::thread;
 
@@ -370,11 +483,12 @@ mod tests {
         values.iter().map(|value| value.to_string()).collect()
     }
 
-    fn read_request(stream: &mut TcpStream) -> (String, String, Vec<u8>) {
+    fn read_request(stream: &mut TcpStream) -> (String, String, String, Vec<u8>) {
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         let mut request_line = String::new();
         reader.read_line(&mut request_line).unwrap();
 
+        let mut headers = String::new();
         let mut content_length = 0usize;
         loop {
             let mut line = String::new();
@@ -386,6 +500,7 @@ mod tests {
             if let Some(value) = lower.strip_prefix("content-length:") {
                 content_length = value.trim().parse().unwrap();
             }
+            headers.push_str(&lower);
         }
 
         let mut body = vec![0u8; content_length];
@@ -394,10 +509,12 @@ mod tests {
         let mut parts = request_line.split_whitespace();
         let method = parts.next().unwrap().to_string();
         let path = parts.next().unwrap().to_string();
-        (method, path, body)
+        (method, path, headers, body)
     }
 
-    fn serve(responses: Vec<&'static str>) -> (String, thread::JoinHandle<Vec<(String, String, Vec<u8>)>>) {
+    type Requests = Vec<(String, String, String, Vec<u8>)>;
+
+    fn serve(responses: Vec<&'static str>) -> (String, thread::JoinHandle<Requests>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
@@ -475,18 +592,21 @@ mod tests {
     }
 
     #[test]
-    fn multipart_body_wraps_the_file() {
+    fn hashes_files() {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("app.pkg");
         fs::write(&input, b"payload").unwrap();
+        // sha256("payload")
+        assert_eq!(
+            sha256_file(input.to_str().unwrap()).unwrap(),
+            "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5"
+        );
+    }
 
-        let body = multipart_body("BOUNDARY", input.to_str().unwrap()).unwrap();
-        let content = fs::read(body.path()).unwrap();
-        let text = String::from_utf8_lossy(&content);
-        assert!(text.starts_with("--BOUNDARY\r\n"));
-        assert!(text.contains("name=\"file\"; filename=\"app.pkg\""));
-        assert!(text.contains("payload"));
-        assert!(text.ends_with("--BOUNDARY--\r\n"));
+    #[test]
+    fn encodes_s3_paths() {
+        assert_eq!(uri_encode_path("key/object.pkg"), "key/object.pkg");
+        assert_eq!(uri_encode_path("a b+c"), "a%20b%2Bc");
     }
 
     #[test]
@@ -514,15 +634,18 @@ mod tests {
 
     #[test]
     fn submits_to_the_notary_api() {
-        let (endpoint, server) =
-            serve(vec![r#"{"data":{"id":"sub-1","attributes":{"status":"In Progress"}}}"#]);
+        let (endpoint, server) = serve(vec![
+            r#"{"data":{"id":"sub-1","attributes":{"awsAccessKeyId":"AKID","awsSecretAccessKey":"SECRET","awsSessionToken":"TOKEN","bucket":"bucket","object":"key/object.pkg"}},"meta":{}}"#,
+            "",
+        ]);
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("app.pkg");
         fs::write(&input, b"payload").unwrap();
         let output = directory.path().join("submission.json");
 
         submit(&Args {
-            api_endpoint: endpoint,
+            api_endpoint: endpoint.clone(),
+            s3_endpoint: endpoint,
             input: input.to_str().unwrap().to_string(),
             output: output.to_str().unwrap().to_string(),
             key: key_file(directory.path()),
@@ -534,7 +657,19 @@ mod tests {
         let requests = server.join().unwrap();
         assert_eq!(requests[0].0, "POST");
         assert_eq!(requests[0].1, "/notary/v2/submissions");
-        assert!(String::from_utf8_lossy(&requests[0].2).contains("payload"));
+        let body = String::from_utf8_lossy(&requests[0].3);
+        assert!(body.contains("\"submissionName\":\"app.pkg\""), "{body}");
+        assert!(body.contains("\"sha256\":"), "{body}");
+
+        assert_eq!(requests[1].0, "PUT");
+        assert_eq!(requests[1].1, "/key/object.pkg");
+        assert!(
+            requests[1].2.contains("authorization: aws4-hmac-sha256 credential=akid/"),
+            "{}",
+            requests[1].2
+        );
+        assert_eq!(requests[1].3, b"payload");
+
         assert_eq!(
             read_json(output.to_str().unwrap()).unwrap(),
             json!({"id": "sub-1", "status": "In Progress"})

@@ -150,6 +150,22 @@ if [ "$DRY_RUN" = 0 ]; then
         gh release view "$TAG" >/dev/null 2>&1 && break
         sleep 5
     done
+
+    # The registered uniffi toolchain is fetched by every build, so its archive
+    # must exist for the new version before building anything. Seed it from the
+    # previous release (this repository builds the CLI from source anyway).
+    existing=$(gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -c '^uniffi-bindgen-' || true)
+    previous=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+    if [ "$existing" = 0 ] && [ -n "$previous" ]; then
+        seed=$(mktemp -d)
+        gh release download "$previous" --pattern 'uniffi-bindgen-*.tar.gz' --dir "$seed" || true
+        previous_version="${previous#v}"
+        for file in "$seed"/*.tar.gz; do
+            [ -e "$file" ] || continue
+            mv "$file" "$seed/$(basename "${file/${previous_version}/${NEXT}}")"
+        done
+        gh release upload "$TAG" --clobber "$seed"/*.tar.gz || true
+    fi
 fi
 
 for tool in "${TOOLS[@]}"; do
