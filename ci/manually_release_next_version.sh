@@ -19,18 +19,31 @@
 #     toolchain, the same flags the release workflow uses).
 #
 # Usage: ci/manually_release_next_version.sh [--dry-run]
+#        ci/manually_release_next_version.sh --binaries-only <tag>
+#
+# --binaries-only retries the last step for an already published release
+# (e.g. after a build failure): it builds and attaches the binaries only.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 DRY_RUN=0
-if [ "${1:-}" = "--dry-run" ]; then
-    DRY_RUN=1
-elif [ $# -gt 0 ]; then
-    echo "usage: $0 [--dry-run]" >&2
-    exit 2
-fi
+BINARIES_ONLY=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY_RUN=1 ;;
+        --binaries-only)
+            BINARIES_ONLY="${2:?--binaries-only needs a tag}"
+            shift
+            ;;
+        *)
+            echo "usage: $0 [--dry-run] [--binaries-only <tag>]" >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
 
 run() {
     if [ "$DRY_RUN" = 1 ]; then
@@ -57,14 +70,19 @@ PLATFORMS=(
     "x86_64-pc-windows-gnullvm:--platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm --extra_toolchains=@llvm//toolchain:all --@rules_rust//rust/settings:experimental_use_cc_common_link=True"
 )
 
-# Next patch version, from MODULE.bazel.
-CURRENT=$(sed -n 's/^    version = "\([0-9]*\.[0-9]*\.[0-9]*\)",$/\1/p' MODULE.bazel | head -1)
-[ -n "$CURRENT" ] || { echo "cannot read the version from MODULE.bazel" >&2; exit 1; }
-NEXT=$(echo "$CURRENT" | awk -F. '{print $1"."$2"."$3+1}')
-TAG="v$NEXT"
-
-echo "Releasing $CURRENT -> $NEXT"
-if [ "$DRY_RUN" = 0 ]; then
+if [ -n "$BINARIES_ONLY" ]; then
+    TAG="$BINARIES_ONLY"
+    NEXT="${TAG#v}"
+    echo "Attaching binaries to $TAG"
+else
+    # Next patch version, from MODULE.bazel.
+    CURRENT=$(sed -n 's/^    version = "\([0-9]*\.[0-9]*\.[0-9]*\)",$/\1/p' MODULE.bazel | head -1)
+    [ -n "$CURRENT" ] || { echo "cannot read the version from MODULE.bazel" >&2; exit 1; }
+    NEXT=$(echo "$CURRENT" | awk -F. '{print $1"."$2"."$3+1}')
+    TAG="v$NEXT"
+    echo "Releasing $CURRENT -> $NEXT"
+fi
+if [ "$DRY_RUN" = 0 ] && [ -z "$BINARIES_ONLY" ]; then
     # Only the changelog entry may be pending: it is committed with the release.
     pending=$(git status --porcelain | grep -v '^ M CHANGELOG.md$' || true)
     if [ -n "$pending" ]; then
@@ -79,6 +97,9 @@ if [ "$DRY_RUN" = 0 ]; then
     [ -z "$(git rev-parse -q --verify "refs/tags/$TAG")" ] || { echo "$TAG already exists" >&2; exit 1; }
 fi
 
+if [ -n "$BINARIES_ONLY" ]; then
+    :
+else
 # 1. Bump every version reference.
 run python3 - "$CURRENT" "$NEXT" <<'PY'
 import sys
@@ -118,6 +139,7 @@ if [ "$DRY_RUN" = 0 ]; then
     fi
     gh workflow run release.yaml --ref master -f tag_name="$TAG" -f skip_tests=true -f skip_binaries=true
 fi
+fi # end of the release steps
 
 # 4. Build every binary and attach it once the release exists.
 DIST=$(mktemp -d)
@@ -148,7 +170,9 @@ for tool in "${TOOLS[@]}"; do
 
         files=()
         # The binary sits next to its BUILD target, with an .exe on Windows.
-        binary="bazel-bin/$(dirname "${target#//}")/$bin"
+        package="${target#//}"
+        package="${package%%:*}"
+        binary="bazel-bin/$package/$bin"
         if [ -f "${binary}.exe" ]; then
             cp "${binary}.exe" "$out/$bin.exe"
             files+=("$bin.exe")
