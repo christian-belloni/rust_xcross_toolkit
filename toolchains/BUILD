@@ -63,12 +63,13 @@ declare_macos_packaging_toolchain(
     exec_compatible_with = ["@platforms//os:macos"],
 )
 
-# Portable default: prebuilt pkg_pack from the toolkit's release assets.
-# Tagged manual so wildcard builds don't fetch the binaries (they only exist
-# once the release is published).
+# Portable default: prebuilt pkg_pack and dmg_pack from the toolkit's release
+# assets. Tagged manual so wildcard builds don't fetch the binaries (they only
+# exist once the release is published).
 declare_macos_packaging_toolchain(
     name = "portable_macos_packaging",
     codesign = "//tools/codesign:portable",
+    dmg_pack = "@dmg_pack_toolchain//:dmg_pack",
     pkg_pack = "@pkg_pack_toolchain//:pkg_pack",
     tags = ["manual"],
 )
@@ -77,6 +78,7 @@ declare_macos_packaging_toolchain(
 declare_macos_packaging_toolchain(
     name = "portable_source_built_toolchain",
     codesign = "//tools/codesign:portable",
+    dmg_pack = "//tools/dmg_pack:dmg_pack",
     pkg_pack = "//tools/pkg_pack:pkg_pack",
 )
 

@@ -31,8 +31,8 @@ archive_override(
 No toolchain registration is needed: the toolkit registers a prebuilt
 `uniffi-bindgen` toolchain for the current release, plus its packaging and store
 toolchains. For packaging, `default_macos_packaging` (native Apple `codesign`,
-macOS only) is preferred over `portable_macos_packaging` (prebuilt `rcodesign`
-and `pkg_pack`, any host).
+macOS only) is preferred over `portable_macos_packaging` (prebuilt `rcodesign`,
+`pkg_pack` and `dmg_pack`, any host).
 
 - To build the CLI from source instead (for example on a host without a
   prebuilt binary), register

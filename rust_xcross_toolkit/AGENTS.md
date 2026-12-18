@@ -91,7 +91,8 @@ Current helper tools:
 - `uniffi_bindgen` (Rust): the bindgen CLI.
 - `store_upload` (Rust): upload/publish plans and publishers for Play, App
   Store and Microsoft Store, plus read-only `status`/`summary` reports.
-- `macos_pkg`/`macos_dmg` (Python): `.app` zip → `.pkg`/`.dmg`.
+- `macos_pkg`/`macos_dmg` (Python): `.app` zip → `.pkg`/`.dmg` (native tools).
+- `pkg_pack`/`dmg_pack` (Rust): the portable `.pkg`/`.dmg` assemblers.
 - `notarytool` (Python): submit / wait / staple.
 - `msix_pack`, `msix_bundle_pack`, `msix_sign`, `android_sign`, `ipa_verify`.
 

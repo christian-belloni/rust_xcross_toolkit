@@ -11,6 +11,7 @@ Instructions for contributing to the helper tools in `tools/`.
 | `codesign` | Python | normalizes Apple `codesign` and `rcodesign` behind one interface |
 | `payload_tree` | Python | copies payload trees out of sandboxes (materializes symlinks) |
 | `pkg_pack` | Rust | portable `.pkg` assembly (XAR + BOM + odc-cpio payload) |
+| `dmg_pack` | Rust | portable `.dmg` assembly (HFS+ image + compressed UDIF) |
 | `msix_pack` | Python | assembles `.msix` archives (block map included) |
 | `msix_bundle_pack` | Python | assembles `.msixbundle` archives |
 | `msix_sign` | Java | signs MSIX with jsign-core (optional signtool wrapper) |

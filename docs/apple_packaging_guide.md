@@ -12,11 +12,11 @@ nothing:
 
 - `default_macos_packaging` signs with Apple's `codesign`; it is restricted to
   macOS execution.
-- `portable_macos_packaging` uses the prebuilt `rcodesign` for signing and the
-  prebuilt `pkg_pack` for package assembly, so it has no execution constraint
-  and works on any host. It is registered after the native one, so macOS
-  prefers `codesign`. `portable_source_built_toolchain` builds both tools from
-  source instead (used by this repository).
+- `portable_macos_packaging` uses the prebuilt `rcodesign`, `pkg_pack` and
+  `dmg_pack`, so it has no execution constraint and works on any host. It is
+  registered after the native one, so macOS prefers `codesign`.
+  `portable_source_built_toolchain` builds the tools from source instead (used
+  by this repository).
 
 Register one explicitly from the **root** module to override them:
 

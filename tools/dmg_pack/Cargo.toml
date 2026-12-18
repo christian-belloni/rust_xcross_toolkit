@@ -1,0 +1,15 @@
+[package]
+name = "dmg_pack"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "dmg_pack"
+path = "src/main.rs"
+
+[dependencies]
+fstool = "0.6.1"
+tempfile = "3.27.0"
+udif = "0.5.0"
+zip = "9.10.0"

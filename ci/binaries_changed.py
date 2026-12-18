@@ -8,6 +8,17 @@ import sys
 # the binary, and the files that only wire it into a toolchain (compared
 # without load statements).
 BINARIES = {
+    "dmg-pack": {
+        "crate_hub": "dmg_pack_crates",
+        "paths": [
+            "tools/dmg_pack/Cargo.lock",
+            "tools/dmg_pack/Cargo.toml",
+            "tools/dmg_pack/src",
+        ],
+        "load_insensitive": {
+            "toolchains/prebuilt_binaries.bzl": None,
+        },
+    },
     "pkg-pack": {
         "crate_hub": "pkg_pack_crates",
         "paths": [
@@ -16,7 +27,7 @@ BINARIES = {
             "tools/pkg_pack/src",
         ],
         "load_insensitive": {
-            "rust_xcross_toolkit/private/prebuilt_tools.bzl": None,
+            "toolchains/prebuilt_binaries.bzl": None,
         },
     },
     "store-upload": {

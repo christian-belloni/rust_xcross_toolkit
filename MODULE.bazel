@@ -121,6 +121,24 @@ crate.from_cargo(
 )
 use_repo(crate, "pkg_pack_crates")
 
+# Disk image assembly (portable dmg_pack).
+crate.from_cargo(
+    name = "dmg_pack_crates",
+    cargo_lock = "//tools/dmg_pack:Cargo.lock",
+    cargo_toml = "//tools/dmg_pack:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "dmg_pack_crates")
+
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
 # ---------------------------------------------------------------------------
@@ -252,10 +270,14 @@ prebuilt.tool(
     tool = "pkg_pack",
 )
 prebuilt.tool(
+    name = "dmg_pack_toolchain",
+    tool = "dmg_pack",
+)
+prebuilt.tool(
     name = "store_upload_toolchain",
     tool = "store_upload",
 )
-use_repo(prebuilt, "pkg_pack_toolchain", "store_upload_toolchain")
+use_repo(prebuilt, "dmg_pack_toolchain", "pkg_pack_toolchain", "store_upload_toolchain")
 
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the
