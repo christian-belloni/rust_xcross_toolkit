@@ -87,10 +87,11 @@ current, next_version = sys.argv[1], sys.argv[2]
 for path in ["MODULE.bazel", "README.md", "AGENTS.md"]:
     text = open(path).read()
     # Only the module version in MODULE.bazel, all snippet references elsewhere.
+    # The release URL carries both the tag and the file name: replace it first.
     limit = 1 if path == "MODULE.bazel" else -1
+    text = text.replace("releases/download/v%s/" % current, "releases/download/v%s/" % next_version)
     text = text.replace('version = "%s"' % current, 'version = "%s"' % next_version, limit)
     text = text.replace("rust_xcross_toolkit-%s" % current, "rust_xcross_toolkit-%s" % next_version)
-    text = text.replace("v%s/rust_xcross_toolkit-%s" % (current, current), "v%s/rust_xcross_toolkit-%s" % (next_version, next_version))
     open(path, "w").write(text)
 path = "rust_xcross_toolkit/AGENTS.md"
 text = open(path).read().replace("- **v%s is published**" % current, "- **v%s is published**" % next_version)

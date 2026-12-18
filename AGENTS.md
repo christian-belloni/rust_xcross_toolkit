@@ -27,7 +27,7 @@ bazel_dep(name = "rust_xcross_toolkit", version = "0.7.5")
 archive_override(
     module_name = "rust_xcross_toolkit",
     strip_prefix = "rust_xcross_toolkit-0.7.5",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.7.4/rust_xcross_toolkit-0.7.5.tar.gz"],
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.7.5/rust_xcross_toolkit-0.7.5.tar.gz"],
 )
 
 ```
