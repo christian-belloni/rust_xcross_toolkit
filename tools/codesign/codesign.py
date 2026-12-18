@@ -587,6 +587,32 @@ def _expanded_pkg_problems(path, pkgutil):
     return problems
 
 
+def _mounted_dmg_problems(path):
+    """Verifies the app inside a disk image by mounting it."""
+    hdiutil = find_tool("hdiutil")
+    problems = []
+    with tempfile.TemporaryDirectory() as work:
+        mountpoint = os.path.join(work, "mnt")
+        os.makedirs(mountpoint)
+        result = subprocess.run(
+            [hdiutil, "attach", "-nobrowse", "-readonly", "-mountpoint", mountpoint, path],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return ["cannot mount the disk image:\n" + result.stderr]
+        try:
+            for root in signable_roots(mountpoint):
+                problems += native_verify_problems(root, "notarization")
+        finally:
+            subprocess.run(
+                [hdiutil, "detach", mountpoint],
+                capture_output=True,
+                text=True,
+            )
+    return problems
+
+
 def native_verify_problems(path, level):
     """Returns the problems of verifying path with Apple's codesign."""
     problems = []
@@ -626,6 +652,8 @@ def native_verify_problems(path, level):
             problems.append("codesign verification failed:\n" + result.stderr)
 
     if level == "notarization":
+        if path.endswith(".dmg"):
+            problems += _mounted_dmg_problems(path)
         codesign = find_tool("codesign")
         for binary in macho_files(path):
             details = subprocess.run(
