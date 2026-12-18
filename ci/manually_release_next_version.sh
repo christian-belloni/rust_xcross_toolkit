@@ -185,17 +185,22 @@ for tool in "${TOOLS[@]}"; do
         bazel build -c opt "$target" $flags
 
         files=()
-        # The binary sits next to its BUILD target, with an .exe on Windows.
+        # The binary sits next to its BUILD target. The extension is decided by
+        # the target triple: the output base may also hold a previous Windows
+        # build's .exe next to the native binary.
         package="${target#//}"
         package="${package%%:*}"
         binary="bazel-bin/$package/$bin"
-        if [ -f "${binary}.exe" ]; then
-            cp "${binary}.exe" "$out/$name.exe"
-            files+=("$name.exe")
-        else
-            cp "$binary" "$out/$name"
-            files+=("$name")
-        fi
+        case "$triple" in
+            *windows*)
+                cp "${binary}.exe" "$out/$name.exe"
+                files+=("$name.exe")
+                ;;
+            *)
+                cp "$binary" "$out/$name"
+                files+=("$name")
+                ;;
+        esac
         cp LICENSE "$out/"
         files+=(LICENSE)
         tar -C "$out" -czf "$DIST/$asset-$NEXT-$triple.tar.gz" "${files[@]}"
