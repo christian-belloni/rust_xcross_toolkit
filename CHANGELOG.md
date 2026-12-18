@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.3 (2026-12-18)
+
+- `pkg_pack` (Rust) assembles `.pkg` product archives on any host (XAR + BOM + odc-cpio payload), so the portable macOS packaging toolchain no longer needs `pkgbuild`/`productbuild`
+- Prebuilt binaries are published for every Rust tool (`uniffi-bindgen`, `store_upload`, `pkg_pack`); change detection and the release jobs are per tool, so unchanged binaries are reused
+- `portable_macos_packaging` uses the prebuilt `pkg_pack`; `portable_source_built_toolchain` builds the tools from source
+- Sandboxed payload trees are materialized before packaging or signing, fixing `pkgbuild` archiving symlinks instead of files and rcodesign failing on read-only outputs
+- rcodesign verification accepts ad-hoc signatures (which `rcodesign verify` cannot check)
+
 ## 0.7.2 (2026-12-18)
 
 - Apple signing goes through a `codesign` toolchain wrapper: the macOS packaging toolchain is instantiable with native `codesign` or portable `rcodesign`, and both instances are registered
