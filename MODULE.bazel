@@ -139,6 +139,24 @@ crate.from_cargo(
 )
 use_repo(crate, "dmg_pack_crates")
 
+# Notarization client (portable notary).
+crate.from_cargo(
+    name = "notary_crates",
+    cargo_lock = "//tools/notary:Cargo.lock",
+    cargo_toml = "//tools/notary:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "notary_crates")
+
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
 # ---------------------------------------------------------------------------
@@ -244,16 +262,13 @@ maven_android.install(
 use_repo(maven_android, "uniffi_android_maven")
 
 # ---------------------------------------------------------------------------
-# Our own UniFFI toolchain.
+# Our own toolchains.
 # ---------------------------------------------------------------------------
-register_toolchains("//toolchains:default_msix")
-
-register_toolchains("//toolchains:default_android_packaging")
-
+# Both variants are registered: toolchain resolution picks the native one on
+# macOS and the portable one elsewhere. Register //toolchains/<variant>:all
+# from the root module to force one variant.
 register_toolchains("//toolchains/native:all")
 
-# Portable signing fallback (rcodesign) for hosts where the native toolchain
-# is not compatible. Registered after the native one, so macOS prefers it.
 register_toolchains("//toolchains/portable:all")
 
 
@@ -273,10 +288,14 @@ prebuilt.tool(
     tool = "dmg_pack",
 )
 prebuilt.tool(
+    name = "notary_toolchain",
+    tool = "notary",
+)
+prebuilt.tool(
     name = "store_upload_toolchain",
     tool = "store_upload",
 )
-use_repo(prebuilt, "dmg_pack_toolchain", "pkg_pack_toolchain", "store_upload_toolchain")
+use_repo(prebuilt, "dmg_pack_toolchain", "notary_toolchain", "pkg_pack_toolchain", "store_upload_toolchain")
 
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the

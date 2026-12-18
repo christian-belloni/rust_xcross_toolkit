@@ -139,6 +139,17 @@ def _rcodesign_key(args, work):
         raise SystemExit("--keychain-profile needs the native backend")
     if not args.key:
         raise SystemExit("--key is required")
+    if not args.key_id:
+        raise SystemExit("--key-id is required for portable notarization")
+    if not args.issuer:
+        # rcodesign always sends an iss claim; Apple rejects it when empty, so
+        # individual App Store Connect keys cannot authenticate this way.
+        print(
+            "warning: no --issuer: rcodesign sends an empty iss claim, which "
+            "Apple rejects for individual App Store Connect keys; use the "
+            "native notarytool backend for those",
+            file=sys.stderr,
+        )
     path = os.path.join(work, "api-key.json")
     subprocess.run(
         [

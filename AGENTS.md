@@ -48,7 +48,6 @@ archive_override(
 ```starlark
 register_toolchains("@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain")
 register_toolchains("@rust_xcross_toolkit//toolchains/portable_source_built:all")
-register_toolchains("@rust_xcross_toolkit//toolchains/portable_source_built:source_built_store_upload")
 ```
 
 ## UniFFI bindings

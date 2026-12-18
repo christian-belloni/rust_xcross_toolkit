@@ -1,8 +1,4 @@
-load(
-    ":packaging_toolchain.bzl",
-    "declare_android_packaging_toolchain",
-    "declare_msix_toolchain",
-)
+load(":packaging_toolchain.bzl", "declare_msix_toolchain")
 load(":uniffi_toolchain.bzl", "declare_uniffi_toolchain")
 
 # The toolchains are registered by consumers (see the subpackages), so they are
@@ -47,14 +43,3 @@ declare_uniffi_toolchain(
     name = "source_built_uniffi_toolchain",
     uniffi_bindgen = "//tools/uniffi_bindgen:uniffi_bindgen",
 )
-
-declare_msix_toolchain(name = "default_msix")
-
-# Optional, non-hermetic signtool-backed signer. Register this instead of
-# default_msix (e.g. via --extra_toolchains) if you need signtool.
-declare_msix_toolchain(
-    name = "signtool_msix",
-    sign = "//tools/msix_sign:signtool_signer",
-)
-
-declare_android_packaging_toolchain(name = "default_android_packaging")

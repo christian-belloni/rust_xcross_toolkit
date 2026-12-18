@@ -32,7 +32,7 @@ Provides the Android packaging executables (SDK tools from @androidsdk).
 <pre>
 load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "macos_packaging_toolchain")
 
-macos_packaging_toolchain(<a href="#macos_packaging_toolchain-name">name</a>, <a href="#macos_packaging_toolchain-codesign">codesign</a>, <a href="#macos_packaging_toolchain-dmg_pack">dmg_pack</a>, <a href="#macos_packaging_toolchain-notarize">notarize</a>, <a href="#macos_packaging_toolchain-pkg_pack">pkg_pack</a>)
+macos_packaging_toolchain(<a href="#macos_packaging_toolchain-name">name</a>, <a href="#macos_packaging_toolchain-codesign">codesign</a>, <a href="#macos_packaging_toolchain-dmg_pack">dmg_pack</a>, <a href="#macos_packaging_toolchain-notarize">notarize</a>, <a href="#macos_packaging_toolchain-pkg_pack">pkg_pack</a>, <a href="#macos_packaging_toolchain-staple">staple</a>)
 </pre>
 
 Provides the macOS packaging executables.
@@ -47,6 +47,7 @@ Provides the macOS packaging executables.
 | <a id="macos_packaging_toolchain-dmg_pack"></a>dmg_pack |  Tool that builds .dmg disk images.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/macos_dmg"`  |
 | <a id="macos_packaging_toolchain-notarize"></a>notarize |  Tool that notarizes and staples .pkg/.dmg files.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/notarytool:native"`  |
 | <a id="macos_packaging_toolchain-pkg_pack"></a>pkg_pack |  Tool that builds .pkg installers.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/macos_pkg"`  |
+| <a id="macos_packaging_toolchain-staple"></a>staple |  Optional tool that staples notarization tickets (e.g. rcodesign).   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 
 
 <a id="msix_toolchain"></a>
@@ -123,7 +124,7 @@ Declares a `macos_packaging_toolchain` and its `toolchain()` target.
 <pre>
 load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "declare_msix_toolchain")
 
-declare_msix_toolchain(<a href="#declare_msix_toolchain-name">name</a>, <a href="#declare_msix_toolchain-kwargs">**kwargs</a>)
+declare_msix_toolchain(<a href="#declare_msix_toolchain-name">name</a>, <a href="#declare_msix_toolchain-exec_compatible_with">exec_compatible_with</a>, <a href="#declare_msix_toolchain-kwargs">**kwargs</a>)
 </pre>
 
 Declares a `msix_toolchain` together with its `toolchain()` target.
@@ -134,6 +135,7 @@ Declares a `msix_toolchain` together with its `toolchain()` target.
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
 | <a id="declare_msix_toolchain-name"></a>name |  Name of the resulting `toolchain` target.   |  none |
+| <a id="declare_msix_toolchain-exec_compatible_with"></a>exec_compatible_with |  Constraints on the execution platform; pass `["@platforms//os:windows"]` for the signtool-backed signer.   |  `[]` |
 | <a id="declare_msix_toolchain-kwargs"></a>kwargs |  Forwarded to `msix_toolchain`, e.g. `pack` or `bundle_pack`.   |  none |
 
 

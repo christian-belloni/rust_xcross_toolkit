@@ -19,6 +19,17 @@ BINARIES = {
             "toolchains/prebuilt_binaries.bzl": None,
         },
     },
+    "notary": {
+        "crate_hub": "notary_crates",
+        "paths": [
+            "tools/notary/Cargo.lock",
+            "tools/notary/Cargo.toml",
+            "tools/notary/src",
+        ],
+        "load_insensitive": {
+            "toolchains/prebuilt_binaries.bzl": None,
+        },
+    },
     "pkg-pack": {
         "crate_hub": "pkg_pack_crates",
         "paths": [

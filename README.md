@@ -42,9 +42,6 @@ macOS only) is preferred over `//toolchains/portable` (prebuilt `rcodesign`,
 - To build the packaging tools from source instead, register
   `@rust_xcross_toolkit//toolchains/portable_source_built:all` (also
   needs a Rust toolchain).
-- The store toolchain is prebuilt too; register
-  `@rust_xcross_toolkit//toolchains/portable_source_built:source_built_store_upload`
-  to build `store_upload` from source.
 - Register either toolchain from your root module to override the toolkit's
   defaults.
 - For Android packaging, an `@androidsdk` repository (with its toolchains

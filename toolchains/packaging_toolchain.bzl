@@ -34,17 +34,20 @@ msix_toolchain = rule(
     doc = "Provides the MSIX packaging executables.",
 )
 
-def declare_msix_toolchain(name, **kwargs):
+def declare_msix_toolchain(name, exec_compatible_with = [], **kwargs):
     """Declares a `msix_toolchain` together with its `toolchain()` target.
 
     Args:
         name: Name of the resulting `toolchain` target.
+        exec_compatible_with: Constraints on the execution platform; pass
+            `["@platforms//os:windows"]` for the signtool-backed signer.
         **kwargs: Forwarded to `msix_toolchain`, e.g. `pack` or `bundle_pack`.
     """
     impl_name = name + "_impl"
     msix_toolchain(name = impl_name, **kwargs)
     native.toolchain(
         name = name,
+        exec_compatible_with = exec_compatible_with,
         toolchain = ":" + impl_name,
         toolchain_type = MSIX_TOOLCHAIN_TYPE,
     )
@@ -106,12 +109,26 @@ def declare_android_packaging_toolchain(name, **kwargs):
 
 MACOS_PACKAGING_TOOLCHAIN_TYPE = Label("//toolchains:macos_packaging_toolchain_type")
 
+def _executable(target):
+    """Returns the executable file of a tool target (rule or filegroup)."""
+    if not target:
+        return None
+    default_info = target[DefaultInfo]
+    executable = default_info.files_to_run.executable if default_info.files_to_run else None
+    if executable:
+        return executable
+    files = default_info.files.to_list()
+    if len(files) != 1:
+        fail("expected exactly one file, got %d" % len(files))
+    return files[0]
+
 def _macos_packaging_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         codesign = ctx.attr.codesign[DefaultInfo].files_to_run,
         dmg_pack = ctx.attr.dmg_pack[DefaultInfo].files_to_run,
         notarize = ctx.attr.notarize[DefaultInfo].files_to_run,
         pkg_pack = ctx.attr.pkg_pack[DefaultInfo].files_to_run,
+        staple = _executable(ctx.attr.staple),
     )]
 
 macos_packaging_toolchain = rule(
@@ -139,6 +156,11 @@ macos_packaging_toolchain = rule(
             cfg = "exec",
             default = Label("//tools/notarytool:native"),
             doc = "Tool that notarizes and staples .pkg/.dmg files.",
+            executable = True,
+        ),
+        "staple": attr.label(
+            cfg = "exec",
+            doc = "Optional tool that staples notarization tickets (e.g. rcodesign).",
             executable = True,
         ),
     },

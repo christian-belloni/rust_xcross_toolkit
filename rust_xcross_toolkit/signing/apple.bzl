@@ -39,7 +39,8 @@ def _notarize_impl(ctx):
             ctx.label.name,
             credentials.store,
         ))
-    tool = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].notarize
+    packaging_toolchain = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE]
+    tool = packaging_toolchain.notarize
 
     artifact = package.artifact
     extension = ".dmg" if artifact.basename.endswith(".dmg") else ".pkg"
@@ -136,8 +137,12 @@ def _notarize_impl(ctx):
         staple_args.add("--no-staple")
     if ctx.attr.dry_run:
         staple_args.add("--dry-run")
+    staple_inputs = [artifact, status]
+    if packaging_toolchain.staple:
+        staple_args.add("--staple-tool", packaging_toolchain.staple)
+        staple_inputs.append(packaging_toolchain.staple)
     ctx.actions.run(
-        inputs = [artifact, status],
+        inputs = staple_inputs,
         executable = tool,
         arguments = [staple_args],
         outputs = [out],

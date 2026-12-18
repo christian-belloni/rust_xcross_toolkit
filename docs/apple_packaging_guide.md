@@ -151,10 +151,10 @@ notarize(
 
 - `dry_run = True` copies the artifact instead of submitting it, so tests run
   without Apple credentials (see `examples/macos_app`).
-- On the portable toolchain the notarization steps use `rcodesign`
-  (`notary-submit`, `notary-wait`, `staple`) instead of `notarytool`: pass the
-  App Store Connect key file (`--key`), key id and issuer. `keychain_profile`
-  needs the native backend.
+- On the portable toolchain the notarization steps use `notary` (Apple's
+  Notary API) and `rcodesign` for stapling instead of `notarytool`: pass the
+  App Store Connect key file (`--key`) and key id, plus the issuer for team
+  keys (individual keys omit it). `keychain_profile` needs the native backend.
 - `notarize` marks the artifact's dependency graph with the
   `//rust_xcross_toolkit/signing:notarizing` build setting, so packaging and
   signing rules can prepare it for notarization (e.g. rcodesign's hardening

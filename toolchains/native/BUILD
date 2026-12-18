@@ -1,9 +1,9 @@
-load("//toolchains:packaging_toolchain.bzl", "declare_macos_packaging_toolchain")
+load("//toolchains:packaging_toolchain.bzl", "declare_android_packaging_toolchain", "declare_macos_packaging_toolchain", "declare_msix_toolchain")
 load("//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 
 # The native macOS packaging toolchain: Apple's codesign and the host
 # pkgbuild/productbuild/hdiutil.
-# Register it with: register_toolchains("//toolchains/native:all")
+# Register everything with: register_toolchains("//toolchains/native:all")
 declare_macos_packaging_toolchain(
     name = "macos_packaging",
     codesign = "//tools/codesign:native",
@@ -11,7 +11,19 @@ declare_macos_packaging_toolchain(
 )
 
 declare_store_upload_toolchain(
-    name = "default_store_upload",
+    name = "store_upload",
     tags = ["manual"],
     upload = "@store_upload_toolchain//:store_upload",
+)
+
+# Portable on any host (the Android SDK toolchain).
+declare_android_packaging_toolchain(name = "android_packaging")
+
+# Optional, non-hermetic signtool-backed signer (Windows host tool). Exec-
+# constrained to Windows, so the portable jsign signer stays the default
+# elsewhere; register it explicitly to prefer it on Windows too.
+declare_msix_toolchain(
+    name = "msix",
+    exec_compatible_with = ["@platforms//os:windows"],
+    sign = "//tools/msix_sign:signtool_signer",
 )

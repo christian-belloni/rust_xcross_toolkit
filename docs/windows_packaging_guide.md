@@ -5,11 +5,11 @@ structurally valid (manifest, content types, block map) but not installable
 until signed.
 
 The packaging executables come from the `msix_toolchain`. This repository
-registers `//toolchains:default_msix`; downstream modules must register it
-too:
+registers it through `//toolchains/native:all` and `//toolchains/portable:all`;
+downstream modules get it from those too, or force a variant:
 
 ```starlark
-register_toolchains("@rust_xcross_toolkit//toolchains:default_msix")
+register_toolchains("@rust_xcross_toolkit//toolchains/native:all")
 ```
 
 ## `msix_bundle`
@@ -120,8 +120,10 @@ sign_msix(
 
 - The default toolchain uses the hermetic **jsign** signer (pure JVM).
 - `//tools/msix_sign:signtool_signer` is an optional, non-hermetic signer for
-  Windows. Register `//toolchains:signtool_msix`
-  (for example with `--extra_toolchains`) to use it.
+  Windows. `//toolchains/native:msix` uses it but is exec-constrained to
+  Windows, so the hermetic jsign signer stays the default elsewhere; register
+  it explicitly (for example with `--extra_toolchains`) to prefer it on
+  Windows too.
 - The password is read from the environment variable named by `password_env`;
   pass it with `--action_env=MSIX_CERT_PASSWORD`. An empty `password_env` means
   an empty password (used by the committed test certificate).
