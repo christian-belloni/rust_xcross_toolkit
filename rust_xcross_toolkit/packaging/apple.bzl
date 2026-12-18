@@ -8,6 +8,7 @@ pkgbuild, productbuild and hdiutil are macOS only, so the macOS toolchain is
 exec-constrained to macOS.
 """
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("//rust_xcross_toolkit/packaging:providers.bzl", "AppMetadataInfo", "AppPackageInfo")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
@@ -85,7 +86,7 @@ ios_package = rule(
     doc = "Exposes the signed IPA from ios_application as AppPackageInfo.",
 )
 
-def _codesign_args(args, signing, inputs):
+def _codesign_args(ctx, args, signing, inputs):
     """Adds the normalized codesign wrapper arguments for a SigningInfo."""
     args.add("--identity", signing.identity)
     if signing.certificate:
@@ -99,6 +100,67 @@ def _codesign_args(args, signing, inputs):
         args.add("--keychain", signing.extra["keychain"])
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
+    if ctx.attr._notarizing[BuildSettingInfo].value:
+        args.add("--notarization")
+
+def _extract_payload(ctx, toolchain, archive):
+    """Extracts the .app payload from the rules_apple archive."""
+    payload = ctx.actions.declare_directory(ctx.label.name + "/payload")
+    args = ctx.actions.args()
+    args.add("--archive", archive)
+    args.add("--payload-dir", payload.path)
+    ctx.actions.run(
+        inputs = [archive],
+        executable = toolchain.pkg_pack,
+        arguments = [args],
+        outputs = [payload],
+        mnemonic = "MacosPayloadExtract",
+        use_default_shell_env = True,
+        progress_message = "Extracting macOS application for %{label}",
+    )
+    return payload
+
+def _sign_payload(ctx, toolchain, payload, signing):
+    """Re-signs the payload through the toolchain's codesign wrapper."""
+    if not signing.identity:
+        fail("%s: application signing identity is required" % ctx.label.name)
+    signed = ctx.actions.declare_directory(ctx.label.name + "/payload_signed")
+    args = ctx.actions.args()
+    args.add("--input", payload.path)
+    args.add("--output", signed.path)
+    inputs = [payload]
+    _codesign_args(ctx, args, signing, inputs)
+    ctx.actions.run(
+        inputs = inputs,
+        executable = toolchain.codesign,
+        arguments = [args],
+        outputs = [signed],
+        mnemonic = "MacosCodesignPayload",
+        use_default_shell_env = True,
+        execution_requirements = {"no-cache": "1", "no-remote": "1"},
+        progress_message = "Signing macOS application for %{label}",
+    )
+    return signed
+
+def _verify_payload(ctx, toolchain, payload, verify):
+    """Verifies the payload through the wrapper and returns the stamp (or None)."""
+    if verify == "none":
+        return None
+    stamp = ctx.actions.declare_file(ctx.label.name + "/verified.stamp")
+    args = ctx.actions.args()
+    args.add("--input", payload.path)
+    args.add("--verify", verify)
+    args.add("--stamp", stamp.path)
+    ctx.actions.run(
+        inputs = [payload],
+        executable = toolchain.codesign,
+        arguments = [args],
+        outputs = [stamp],
+        mnemonic = "MacosCodesignVerify",
+        use_default_shell_env = True,
+        progress_message = "Verifying macOS application signature for %{label}",
+    )
+    return stamp
 
 def _macos_pkg_impl(ctx):
     bundle = ctx.attr.application[AppleBundleInfo]
@@ -107,63 +169,19 @@ def _macos_pkg_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".pkg")
 
     # 1. Unpack the .app payload from the rules_apple archive.
-    payload = ctx.actions.declare_directory(ctx.label.name + "/payload")
-    extract_args = ctx.actions.args()
-    extract_args.add("--archive", archive)
-    extract_args.add("--payload-dir", payload.path)
-    ctx.actions.run(
-        inputs = [archive],
-        executable = toolchain.pkg_pack,
-        arguments = [extract_args],
-        outputs = [payload],
-        mnemonic = "MacosPkgExtract",
-        use_default_shell_env = True,
-        progress_message = "Extracting macOS application for %{label}",
-    )
+    payload = _extract_payload(ctx, toolchain, archive)
 
-    # 2. Optionally re-sign the payload through the toolchain's wrapper.
+    # 2. Optionally re-sign the payload.
     signed = payload
     if ctx.attr.application_signing:
-        signing = ctx.attr.application_signing[SigningInfo]
-        if not signing.identity:
-            fail("macos_pkg '%s': application signing identity is required" % ctx.label.name)
-        signed = ctx.actions.declare_directory(ctx.label.name + "/payload_signed")
-        sign_args = ctx.actions.args()
-        sign_args.add("--input", payload.path)
-        sign_args.add("--output", signed.path)
-        sign_inputs = [payload]
-        _codesign_args(sign_args, signing, sign_inputs)
-        ctx.actions.run(
-            inputs = sign_inputs,
-            executable = toolchain.codesign,
-            arguments = [sign_args],
-            outputs = [signed],
-            mnemonic = "MacosCodesignPayload",
-            use_default_shell_env = True,
-            execution_requirements = {"no-cache": "1", "no-remote": "1"},
-            progress_message = "Signing macOS application for %{label}",
-        )
+        signed = _sign_payload(ctx, toolchain, payload, ctx.attr.application_signing[SigningInfo])
 
     # 3. Verify through the same wrapper, so either backend works.
+    # The stamp is not a rule output, so it is wired into the next action to
+    # make sure verification actually runs.
     verify_inputs = []
-    if ctx.attr.verify != "none":
-        stamp = ctx.actions.declare_file(ctx.label.name + "/verified.stamp")
-        verify_args = ctx.actions.args()
-        verify_args.add("--input", signed.path)
-        verify_args.add("--verify", ctx.attr.verify)
-        verify_args.add("--stamp", stamp.path)
-        ctx.actions.run(
-            inputs = [signed],
-            executable = toolchain.codesign,
-            arguments = [verify_args],
-            outputs = [stamp],
-            mnemonic = "MacosCodesignVerify",
-            use_default_shell_env = True,
-            progress_message = "Verifying macOS application signature for %{label}",
-        )
-
-        # The stamp is not a rule output, so wire it into the next action to
-        # make sure verification actually runs.
+    stamp = _verify_payload(ctx, toolchain, signed, ctx.attr.verify)
+    if stamp:
         verify_inputs = [stamp]
 
     # 4. Assemble the product archive; signing the .pkg is a separate action.
@@ -198,7 +216,7 @@ def _macos_pkg_impl(ctx):
         product_args.add("--input", unsigned.path)
         product_args.add("--output", out.path)
         product_inputs = [unsigned]
-        _codesign_args(product_args, signing, product_inputs)
+        _codesign_args(ctx, product_args, signing, product_inputs)
         ctx.actions.run(
             inputs = product_inputs,
             executable = toolchain.codesign,
@@ -259,23 +277,41 @@ macos_pkg = rule(
         "version": attr.string(
             doc = "Installer package version; defaults to the app's version.",
         ),
+        "_notarizing": attr.label(
+            default = Label("//rust_xcross_toolkit/signing:notarizing"),
+        ),
     },
     doc = "Builds a macOS installer package (.pkg) from a macos_application.",
     toolchains = [MACOS_PACKAGING_TOOLCHAIN_TYPE],
 )
 
 def _macos_dmg_impl(ctx):
-    archive = ctx.attr.application[AppleBundleInfo].archive
+    bundle = ctx.attr.application[AppleBundleInfo]
+    archive = bundle.archive
+    toolchain = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE]
     out = ctx.actions.declare_file(ctx.label.name + ".dmg")
 
     args = ctx.actions.args()
-    args.add("--archive", archive)
+    inputs = [archive]
+    if ctx.attr.application_signing:
+        # Same flow as macos_pkg: unpack, re-sign the payload, then package it.
+        payload = _extract_payload(ctx, toolchain, archive)
+        payload = _sign_payload(
+            ctx,
+            toolchain,
+            payload,
+            ctx.attr.application_signing[SigningInfo],
+        )
+        args.add("--payload-dir", payload.path)
+        inputs = [payload]
+    else:
+        args.add("--archive", archive)
     args.add("--output", out)
     args.add("--volume-name", ctx.attr.volume_name)
 
     ctx.actions.run(
-        inputs = [archive],
-        executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].dmg_pack,
+        inputs = inputs,
+        executable = toolchain.dmg_pack,
         arguments = [args],
         outputs = [out],
         mnemonic = "MacosDmg",
@@ -308,9 +344,16 @@ macos_dmg = rule(
             mandatory = True,
             providers = [AppleBundleInfo],
         ),
+        "application_signing": attr.label(
+            doc = "Optional Developer ID Application credentials to re-sign the payload.",
+            providers = [SigningInfo],
+        ),
         "volume_name": attr.string(
             default = "Install",
             doc = "Disk image volume name.",
+        ),
+        "_notarizing": attr.label(
+            default = Label("//rust_xcross_toolkit/signing:notarizing"),
         ),
     },
     doc = "Builds a macOS disk image (.dmg) from a macos_application.",

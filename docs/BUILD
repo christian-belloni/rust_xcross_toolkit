@@ -114,6 +114,7 @@ bzl_library(
         ":packaging_providers",
         ":packaging_toolchain",
         ":signing_providers",
+        "@bazel_skylib//rules:common_settings",
         "@rules_apple//apple:providers",
     ],
 )
@@ -153,6 +154,7 @@ bzl_library(
         ":packaging_toolchain",
         ":signing_providers",
         ":store_providers",
+        "@bazel_skylib//rules:common_settings",
     ],
 )
 

@@ -39,7 +39,7 @@ Exposes the signed IPA from ios_application as AppPackageInfo.
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit/packaging:apple.bzl", "macos_dmg")
 
-macos_dmg(<a href="#macos_dmg-name">name</a>, <a href="#macos_dmg-application">application</a>, <a href="#macos_dmg-volume_name">volume_name</a>)
+macos_dmg(<a href="#macos_dmg-name">name</a>, <a href="#macos_dmg-application">application</a>, <a href="#macos_dmg-application_signing">application_signing</a>, <a href="#macos_dmg-volume_name">volume_name</a>)
 </pre>
 
 Builds a macOS disk image (.dmg) from a macos_application.
@@ -51,6 +51,7 @@ Builds a macOS disk image (.dmg) from a macos_application.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="macos_dmg-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="macos_dmg-application"></a>application |  macos_application target.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="macos_dmg-application_signing"></a>application_signing |  Optional Developer ID Application credentials to re-sign the payload.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="macos_dmg-volume_name"></a>volume_name |  Disk image volume name.   | String | optional |  `"Install"`  |
 
 

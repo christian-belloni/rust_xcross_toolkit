@@ -10,6 +10,7 @@ from tools.codesign.codesign import (
     password,
     password_from_env,
     productsign_argv,
+    rcodesign_code_flags,
     rcodesign_details,
     rcodesign_sign_argv,
     resign_argv,
@@ -129,6 +130,18 @@ class RcodesignArgvTest(unittest.TestCase):
         self.assertIn("--timestamp-url", argv)
         self.assertEqual(argv[-1], "out")
 
+    def test_code_flags(self):
+        # Installer packages are product-signed, like productsign.
+        self.assertEqual(rcodesign_code_flags("App.pkg", True), [])
+        self.assertEqual(rcodesign_code_flags("App.pkg", False), [])
+        # The runtime flag mirrors codesign --options runtime.
+        self.assertEqual(
+            rcodesign_code_flags("App.app", False),
+            ["--code-signature-flags", "runtime"],
+        )
+        # Notarization mode hardens every nested Mach-O.
+        self.assertEqual(rcodesign_code_flags("App.app", True), ["--for-notarization"])
+
 
 class PasswordTest(unittest.TestCase):
     def test_password_from_env(self):
@@ -193,14 +206,22 @@ class SignatureDetailsTest(unittest.TestCase):
             "          flags: CodeSignatureFlags(RUNTIME)\n"
             "            attributes:\n"
             "            - 1.2.840.113549.1.9.3\n"
-            "            - 1.2.840.113549.1.9.16.2.14\n"
+            "            time_stamp_token:\n"
+            "              - subject: CN=Timestamp Signer ST01, O=Apple Inc., C=US\n"
             "          certificates:\n"
-            "          - subject: CN=Developer ID Application: Example (TEAM), O=Example\n"
+            "          - subject: CN=Developer ID Certification Authority, OU=Apple\n"
+            "          - subject: 'CN=Developer ID Application: Example (TEAM), O=Example'\n"
         )
         self.assertTrue(details["runtime"])
         self.assertTrue(details["timestamp"])
         self.assertEqual(details["authority"], "Developer ID Application: Example (TEAM)")
         self.assertEqual(notarization_problems(details), [])
+
+    def test_rcodesign_details_installer(self):
+        details = rcodesign_details(
+            "          - subject: 'CN=Developer ID Installer: Example (TEAM), O=Example'\n"
+        )
+        self.assertEqual(details["authority"], "Developer ID Installer: Example (TEAM)")
 
     def test_rcodesign_details_missing_everything(self):
         details = rcodesign_details("          flags: CodeSignatureFlags(0x0)\n")

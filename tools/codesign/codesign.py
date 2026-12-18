@@ -7,7 +7,7 @@ fixes the backend mode, so rules only ever see this CLI:
 
     codesign --input <path> --output <path> --identity <id>
              --certificate <p12> --password-path <file>
-             [--entitlements <plist>] [--verify]
+             [--entitlements <plist>] [--notarization] [--verify]
 
 Passwords are read at execution time from a file (`--password-path`, the
 preferred source) or from the environment variable named by
@@ -26,6 +26,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 
 _BUNDLE_SUFFIXES = (".app", ".appex", ".bundle", ".framework", ".xpc")
@@ -256,7 +257,8 @@ def notarization_problems(details):
     """Returns the notarization prerequisites a signature fails."""
     problems = []
     if not details["authority"].startswith("Developer ID Application"):
-        problems.append("not signed with a Developer ID Application certificate")
+        found = " (found: {})".format(details["authority"]) if details["authority"] else " (no signer certificate found)"
+        problems.append("not signed with a Developer ID Application certificate" + found)
     if not details["timestamp"]:
         problems.append("missing a secure timestamp")
     if not details["runtime"]:
@@ -264,23 +266,58 @@ def notarization_problems(details):
     return problems
 
 
+def _common_name(subject):
+    """Returns the CN of an X.509 subject, tolerating YAML quoting."""
+    for part in subject.split(","):
+        part = part.strip().strip("'\"")
+        if part.startswith("CN="):
+            return part[3:].strip("'\"")
+    return ""
+
+
+# Leaf certificate names, in preference order (the timestamp signer and the CA
+# certificates may appear before the code signer in rcodesign's output).
+_SIGNER_PREFIXES = (
+    "Developer ID Application",
+    "Developer ID Installer",
+    "Developer ID Kernel",
+    "Apple Development",
+    "Apple Distribution",
+    "Mac Developer",
+    "3rd Party Mac Developer",
+)
+
+
+def _signer(subjects):
+    """Picks the leaf signing certificate's subject from a chain."""
+    for prefix in _SIGNER_PREFIXES:
+        for subject in subjects:
+            if subject.startswith(prefix):
+                return subject
+    for subject in subjects:
+        if "Authority" not in subject and not subject.startswith("Apple Root"):
+            return subject
+    return ""
+
+
 def rcodesign_details(output):
     """Parses `rcodesign print-signature-info` output for notarization checks."""
     details = {"authority": "", "runtime": False, "timestamp": False}
+    subjects = []
     for line in output.splitlines():
         line = line.strip()
         if line.startswith("- "):
             line = line[2:]
-        if line.startswith("subject:") and "Developer ID Application" in line:
+        if line.startswith("subject:"):
             # Subjects look like "CN=Developer ID Application: X (TEAM), O=...".
-            for part in line.split(":", 1)[1].split(","):
-                part = part.strip()
-                if part.startswith("CN="):
-                    details["authority"] = part[3:]
+            cn = _common_name(line.split(":", 1)[1])
+            if cn:
+                subjects.append(cn)
         elif line.startswith("flags:") and "RUNTIME" in line:
             details["runtime"] = True
-        elif line == _APPLE_TIMESTAMP_OID:
+        elif line.startswith("time_stamp_token:") or line == _APPLE_TIMESTAMP_OID:
             details["timestamp"] = True
+    details["authority"] = _signer(subjects)
     return details
 
 
@@ -423,11 +460,38 @@ def native_sign(args):
             cleanup()
 
 
-def rcodesign_sign_argv(tool, path, output, certificate, password_path, entitlements, timestamp_url=""):
+def rcodesign_code_flags(path, notarization):
+    """Returns the rcodesign flags mirroring native codesign's options.
+
+    Native mode always signs with `--options runtime` (hardened runtime), so
+    the portable backend sets rcodesign's runtime flag explicitly. When the
+    artifact is headed for notarization, rcodesign's own notarization mode is
+    used instead: it enables the hardened runtime on every nested Mach-O
+    (plain flags only reach the main bundle and its executable) and enforces
+    the Developer ID certificate and timestamp checks early. Installer
+    packages are signed as products (like productsign) and take no code flags.
+    """
+    if path.endswith(".pkg"):
+        return []
+    if notarization:
+        return ["--for-notarization"]
+    return ["--code-signature-flags", "runtime"]
+
+
+def rcodesign_sign_argv(
+        tool,
+        path,
+        output,
+        certificate,
+        password_path,
+        entitlements,
+        timestamp_url = "",
+        code_flags = ()):
     """Builds a `rcodesign sign` invocation."""
     argv = [tool, "sign"]
     if certificate:
         argv += ["--p12-file", certificate, "--p12-password-file", password_path]
+    argv += list(code_flags)
     if entitlements:
         argv += ["--entitlements-xml-file", entitlements]
     if timestamp_url:
@@ -453,12 +517,18 @@ def password_file(args, work):
 
 
 def rcodesign_sign(args):
+    if not args.certificate:
+        raise SystemExit(
+            "the rcodesign backend requires --certificate (a .p12); "
+            "keychain identities are only supported by the native backend"
+        )
+    if args.notarization and args.timestamp_url == "none":
+        raise SystemExit(
+            "--notarization requires timestamping; remove --timestamp-url none"
+        )
     tool = find_rcodesign()
     with tempfile.TemporaryDirectory() as work:
-        if args.certificate:
-            password_path, cleanup_password = password_file(args, work)
-        else:
-            password_path, cleanup_password = "", lambda: None
+        password_path, cleanup_password = password_file(args, work)
         try:
             if os.path.isdir(args.input):
                 copy_input(args.input, args.output)
@@ -472,6 +542,7 @@ def rcodesign_sign(args):
                             password_path,
                             args.entitlements,
                             args.timestamp_url,
+                            rcodesign_code_flags(root, args.notarization),
                         ),
                         check=True,
                     )
@@ -485,6 +556,7 @@ def rcodesign_sign(args):
                         password_path,
                         args.entitlements,
                         args.timestamp_url,
+                        rcodesign_code_flags(args.input, args.notarization),
                     ),
                     check=True,
                 )
@@ -492,24 +564,66 @@ def rcodesign_sign(args):
             cleanup_password()
 
 
+def _expanded_pkg_problems(path, pkgutil):
+    """Checks the app inside an installer package when it can be expanded."""
+    problems = []
+    with tempfile.TemporaryDirectory() as work:
+        expanded = os.path.join(work, "expanded")
+        result = subprocess.run(
+            [pkgutil, "--expand-full", path, expanded],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            # The installer signature was already checked; don't block on
+            # layouts pkgutil cannot expand.
+            print(
+                "warning: cannot expand {}: {}".format(path, result.stderr.strip()),
+                file=sys.stderr,
+            )
+            return problems
+        for root in signable_roots(expanded):
+            problems += native_verify_problems(root, "notarization")
+    return problems
+
+
 def native_verify_problems(path, level):
     """Returns the problems of verifying path with Apple's codesign."""
     problems = []
+
     if path.endswith(".pkg"):
+        pkgutil = find_tool("pkgutil")
         result = subprocess.run(
-            [find_tool("pkgutil"), "--check-signature", path],
+            [pkgutil, "--check-signature", path],
             capture_output=True,
             text=True,
         )
-    else:
-        codesign = find_tool("codesign")
-        result = subprocess.run(
-            [codesign, "--verify", "--deep", "--strict", path],
-            capture_output=True,
-            text=True,
-        )
+        if result.returncode != 0:
+            problems.append("installer package verification failed:\n" + result.stdout)
+        elif level == "notarization" and "Developer ID Installer" not in result.stdout:
+            problems.append(
+                "installer package is not signed with a Developer ID Installer certificate:\n"
+                + result.stdout
+            )
+        if level == "notarization":
+            problems += _expanded_pkg_problems(path, pkgutil)
+        return problems
+
+    codesign = find_tool("codesign")
+    result = subprocess.run(
+        [codesign, "--verify", "--deep", "--strict", path],
+        capture_output=True,
+        text=True,
+    )
     if result.returncode != 0:
-        problems.append("codesign verification failed:\n" + result.stderr)
+        # An unsigned disk image is fine: notarization inspects its payload.
+        unsigned_dmg = (
+            level == "notarization" and
+            path.endswith(".dmg") and
+            "not signed at all" in result.stderr
+        )
+        if not unsigned_dmg:
+            problems.append("codesign verification failed:\n" + result.stderr)
 
     if level == "notarization":
         codesign = find_tool("codesign")
@@ -529,11 +643,8 @@ def rcodesign_verify_problems(path, level):
     tool = find_rcodesign()
     problems = []
 
-    # rcodesign only verifies Mach-O entities, not bundles: check every
-    # binary a bundle contains.
-    targets = [path]
-    if os.path.isdir(path):
-        targets = macho_files(path)
+    # rcodesign only verifies Mach-O entities, not bundles, XARs or DMGs.
+    targets = [path] if is_macho(path) else macho_files(path)
     for target in targets:
         result = subprocess.run(
             [tool, "verify", target],
@@ -543,16 +654,28 @@ def rcodesign_verify_problems(path, level):
         if result.returncode != 0:
             problems.append("{}: rcodesign verification failed:\n{}".format(target, result.stderr))
 
-    if level == "notarization":
-        for binary in macho_files(path):
-            info = subprocess.run(
-                [tool, "print-signature-info", binary],
-                capture_output=True,
-                text=True,
-            )
-            details = rcodesign_details(info.stdout)
-            for problem in notarization_problems(details):
-                problems.append("{}: {}".format(binary, problem))
+    if level != "notarization":
+        return problems
+
+    for binary in targets:
+        info = subprocess.run(
+            [tool, "print-signature-info", binary],
+            capture_output=True,
+            text=True,
+        )
+        for problem in notarization_problems(rcodesign_details(info.stdout)):
+            problems.append("{}: {}".format(binary, problem))
+
+    if path.endswith(".pkg"):
+        info = subprocess.run(
+            [tool, "print-signature-info", path],
+            capture_output=True,
+            text=True,
+        )
+        authority = rcodesign_details(info.stdout)["authority"]
+        if not authority.startswith("Developer ID Installer"):
+            found = " (found: {})".format(authority) if authority else " (no signer certificate found)"
+            problems.append("installer package is not signed with a Developer ID Installer certificate" + found)
     return problems
 
 
@@ -590,6 +713,7 @@ def main(default_mode=None, argv=None):
     parser.add_argument("--keychain", default="")
     parser.add_argument("--entitlements", default="")
     parser.add_argument("--timestamp-url", default="")
+    parser.add_argument("--notarization", action="store_true")
     parser.add_argument("--stamp", default="")
     parser.add_argument(
         "--verify",

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Builds a macOS disk image (.dmg) from an archive containing a .app."""
+"""Builds a macOS disk image (.dmg) from a .app archive or payload."""
 
 import argparse
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -10,7 +11,7 @@ import zipfile
 
 
 def find_app(names):
-    """Returns the top-level .app bundle name in a zip listing."""
+    """Returns the top-level .app bundle name in a listing."""
     apps = sorted(
         {name.split("/")[0] for name in names if name.split("/")[0].endswith(".app")}
     )
@@ -30,8 +31,8 @@ def find_tool(name):
     return result.stdout.strip()
 
 
-def prepare(archive, staging):
-    """Extracts the app into staging and adds an /Applications link."""
+def extract(archive, staging):
+    """Extracts the archive into staging and returns the .app name."""
     with zipfile.ZipFile(archive) as bundle:
         app = find_app(bundle.namelist())
         for info in bundle.infolist():
@@ -46,21 +47,44 @@ def prepare(archive, staging):
             extracted = bundle.extract(info, staging)
             if mode:
                 os.chmod(extracted, mode & 0o777)
-    os.symlink("/Applications", os.path.join(staging, "Applications"))
     return app
+
+
+def stage(payload, staging):
+    """Copies an extracted payload into staging and returns the .app name."""
+    for name in os.listdir(payload):
+        source = os.path.join(payload, name)
+        destination = os.path.join(staging, name)
+        if os.path.isdir(source) and not os.path.islink(source):
+            shutil.copytree(source, destination, symlinks=True, dirs_exist_ok=True)
+        else:
+            shutil.copy2(source, destination)
+    return find_app(os.listdir(staging))
+
+
+def link_applications(staging):
+    """Adds the /Applications shortcut users drag the app to."""
+    os.symlink("/Applications", os.path.join(staging, "Applications"))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--archive", required=True)
+    parser.add_argument("--archive", default="")
+    parser.add_argument("--payload-dir", default="")
     parser.add_argument("--output", required=True)
     parser.add_argument("--volume-name", default="Install")
     args = parser.parse_args()
+    if bool(args.archive) == bool(args.payload_dir):
+        parser.error("pass exactly one of --archive or --payload-dir")
 
     with tempfile.TemporaryDirectory() as work:
         staging = os.path.join(work, "staging")
         os.makedirs(staging)
-        app = prepare(args.archive, staging)
+        if args.payload_dir:
+            app = stage(args.payload_dir, staging)
+        else:
+            app = extract(args.archive, staging)
+        link_applications(staging)
 
         subprocess.run(
             [

@@ -4,13 +4,35 @@ Notarization is non-hermetic (network + Apple credentials), so the action is
 marked no-cache/no-remote and targets are expected to be manual.
 """
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//rust_xcross_toolkit/packaging:providers.bzl", "AppMetadataInfo", "AppPackageInfo")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 load("//toolchains:packaging_toolchain.bzl", "MACOS_PACKAGING_TOOLCHAIN_TYPE")
 
+def _notarization_transition_impl(settings, attr):
+    # A dry run submits nothing, so it keeps the current configuration (and a
+    # user-forced flag); a real submission marks the dependency graph.
+    if attr.dry_run:
+        return {"//rust_xcross_toolkit/signing:notarizing": settings["//rust_xcross_toolkit/signing:notarizing"]}
+    return {"//rust_xcross_toolkit/signing:notarizing": True}
+
+# Marks the artifact's dependency graph as notarization-bound, so packaging and
+# signing rules can enable notarization-specific behavior (e.g. rcodesign's
+# hardening mode) without knowing which rule consumes them.
+_notarization_transition = transition(
+    implementation = _notarization_transition_impl,
+    inputs = ["//rust_xcross_toolkit/signing:notarizing"],
+    outputs = ["//rust_xcross_toolkit/signing:notarizing"],
+)
+
+def _notarizing(ctx):
+    return ctx.attr._notarizing[BuildSettingInfo].value
+
 def _notarize_impl(ctx):
-    package = ctx.attr.package[AppPackageInfo]
+    # The package attr has an outgoing transition, so ctx.attr is a list.
+    package_target = ctx.attr.package[0]
+    package = package_target[AppPackageInfo]
     credentials = ctx.attr.credentials[StoreCredentialsInfo]
     if credentials.store != "appstore":
         fail("notarize '%s': credentials are for %s, not appstore" % (
@@ -24,6 +46,27 @@ def _notarize_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + extension)
     submission = ctx.actions.declare_file(ctx.label.name + "/submission.json")
     status = ctx.actions.declare_file(ctx.label.name + "/status.json")
+
+    # Fail locally when the artifact cannot be notarized, instead of waiting
+    # for Apple's rejection. Dry runs skip the check: they are explicitly not
+    # notarized and often use development certificates.
+    check = []
+    if not ctx.attr.dry_run:
+        ready = ctx.actions.declare_file(ctx.label.name + "/notarization_ready.stamp")
+        check_args = ctx.actions.args()
+        check_args.add("--input", artifact.path)
+        check_args.add("--verify", "notarization")
+        check_args.add("--stamp", ready.path)
+        ctx.actions.run(
+            inputs = [artifact],
+            executable = ctx.toolchains[MACOS_PACKAGING_TOOLCHAIN_TYPE].codesign,
+            arguments = [check_args],
+            outputs = [ready],
+            mnemonic = "MacosNotarizationCheck",
+            use_default_shell_env = True,
+            progress_message = "Checking notarization readiness of %{label}",
+        )
+        check = [ready]
 
     execution_requirements = {
         "no-cache": "1",
@@ -54,7 +97,7 @@ def _notarize_impl(ctx):
     if ctx.attr.dry_run:
         submit_args.add("--dry-run")
     ctx.actions.run(
-        inputs = [artifact] + auth_inputs,
+        inputs = [artifact] + check + auth_inputs,
         executable = tool,
         arguments = [submit_args],
         outputs = [submission],
@@ -115,8 +158,8 @@ def _notarize_impl(ctx):
         ),
         AppPackageInfo(artifact = out, metadata = metadata, platform = "macos"),
     ]
-    if AppMetadataInfo in ctx.attr.package:
-        providers.append(ctx.attr.package[AppMetadataInfo])
+    if AppMetadataInfo in package_target:
+        providers.append(package_target[AppMetadataInfo])
     return providers
 
 def _sign_macos_impl(ctx):
@@ -146,6 +189,8 @@ def _sign_macos_impl(ctx):
         args.add("--keychain", signing.extra["keychain"])
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
+    if _notarizing(ctx):
+        args.add("--notarization")
     if ctx.file.entitlements:
         args.add("--entitlements", ctx.file.entitlements)
         inputs.append(ctx.file.entitlements)
@@ -193,6 +238,9 @@ sign_macos = rule(
             mandatory = True,
             providers = [SigningInfo],
         ),
+        "_notarizing": attr.label(
+            default = Label("//rust_xcross_toolkit/signing:notarizing"),
+        ),
     },
     doc = "Signs a macOS artifact with the packaging toolchain's codesign wrapper.",
     toolchains = [MACOS_PACKAGING_TOOLCHAIN_TYPE],
@@ -211,7 +259,12 @@ notarize = rule(
             doc = "Copy the artifact without notarizing (tests without credentials).",
         ),
         "package": attr.label(
-            doc = ".pkg or .dmg to notarize.",
+            cfg = _notarization_transition,
+            doc = """.pkg or .dmg to notarize.
+
+Its dependency graph is built with `//rust_xcross_toolkit/signing:notarizing`
+set, so packaging and signing rules can prepare the artifact for notarization.
+""",
             mandatory = True,
             providers = [AppPackageInfo],
         ),

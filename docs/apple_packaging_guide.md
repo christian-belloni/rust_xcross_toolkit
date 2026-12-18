@@ -80,6 +80,8 @@ macos_dmg(
 - `macos_pkg` can sign the final product archive and re-sign the payload
   inside-out with `application_signing` (hardened runtime, timestamp,
   preserved entitlements), and can verify the result (`verify`).
+- `macos_dmg` accepts the same `application_signing` credentials to re-sign
+  the payload before the disk image is assembled.
 - Payload signing, product signing and verification each run as their own
   action through the toolchain's `codesign` wrapper.
 - DMG creation mounts a temporary volume, which the sandbox forbids - hence
@@ -110,6 +112,14 @@ packaged artifact through the same wrapper:
 sign_macos(name = "pkg_signed", package = ":app_pkg", signing = ":signing")
 ```
 
+The native backend can sign with a keychain identity alone; the portable
+`rcodesign` backend needs a certificate file (`.p12`) and its password, so
+prefer `certificate` + `password_path` (or `password_env`) when the portable
+toolchain may be selected. When timestamping is enabled, rcodesign signs in
+its notarization mode (hardened runtime on every nested binary, Developer ID
+certificate required); `timestamp_url = "none"` keeps signing hermetic for
+tests and still enables the hardened runtime.
+
 See [credentials.md](credentials.md) for the certificate sources.
 
 ## Notarization
@@ -135,6 +145,15 @@ notarize(
 
 - `dry_run = True` copies the artifact instead of submitting it, so tests run
   without Apple credentials (see `examples/macos_app`).
+- `notarize` marks the artifact's dependency graph with the
+  `//rust_xcross_toolkit/signing:notarizing` build setting, so packaging and
+  signing rules can prepare it for notarization (e.g. rcodesign's hardening
+  mode). It can also be forced with
+  `--//rust_xcross_toolkit/signing:notarizing`.
+- Before submitting (unless `dry_run`), the artifact is checked with the
+  toolchain's codesign wrapper at the `notarization` level, so obvious
+  problems (missing Developer ID certificate, timestamp or hardened runtime)
+  fail locally with a precise error instead of an Apple rejection.
 - Submission, status polling and stapling are separate actions with distinct
   progress messages.
 - `keychain_profile` selects credentials stored with

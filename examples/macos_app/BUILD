@@ -56,6 +56,15 @@ macos_dmg(
     volume_name = "Hello",
 )
 
+# Same payload re-signing as app_pkg_signed, before the disk image is built.
+macos_dmg(
+    name = "app_dmg_signed",
+    application = ":app",
+    application_signing = ":app_signing",
+    tags = ["manual"],
+    volume_name = "Hello",
+)
+
 # Signs the disk image through the toolchain's codesign wrapper.
 sign_macos(
     name = "dmg_signed",
@@ -69,6 +78,7 @@ sh_test(
     srcs = ["verify.sh"],
     data = [
         ":app_dmg",
+        ":app_dmg_signed",
         ":app_pkg",
         ":app_pkg_signed",
         ":dmg_notarized",
@@ -77,6 +87,7 @@ sh_test(
     ],
     env = {
         "DMG": "$(rootpath :app_dmg)",
+        "DMG_PAYLOAD_SIGNED": "$(rootpath :app_dmg_signed)",
         "DMG_NOTARIZED": "$(rootpath :dmg_notarized)",
         "DMG_SIGNED": "$(rootpath :dmg_signed)",
         "PKG": "$(rootpath :app_pkg)",

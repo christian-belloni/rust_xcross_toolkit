@@ -16,6 +16,7 @@ HDIUTIL=$(/usr/bin/xcrun --find hdiutil 2>/dev/null || echo /usr/bin/hdiutil)
 # ...and the dmg is a readable disk image (also after signing it).
 "$HDIUTIL" imageinfo "$DMG" >/dev/null
 "$HDIUTIL" imageinfo "$DMG_SIGNED" >/dev/null
+"$HDIUTIL" imageinfo "$DMG_PAYLOAD_SIGNED" >/dev/null
 
 # Dry-run notarization copies the artifacts unchanged.
 cmp "$PKG" "$PKG_NOTARIZED"
