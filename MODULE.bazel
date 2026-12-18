@@ -250,13 +250,12 @@ register_toolchains("//toolchains:default_msix")
 
 register_toolchains("//toolchains:default_android_packaging")
 
-register_toolchains("//toolchains:default_macos_packaging")
+register_toolchains("//toolchains/native:all")
 
 # Portable signing fallback (rcodesign) for hosts where the native toolchain
 # is not compatible. Registered after the native one, so macOS prefers it.
-register_toolchains("//toolchains:portable_macos_packaging")
+register_toolchains("//toolchains/portable:all")
 
-register_toolchains("//toolchains:default_store_upload")
 
 # Prebuilt rcodesign for cross-platform Apple signing and notarization.
 rcodesign = use_extension("//rust_xcross_toolkit/signing:extensions.bzl", "rcodesign")

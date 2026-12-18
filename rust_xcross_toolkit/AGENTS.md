@@ -59,6 +59,13 @@ bazel run --config=android_arm64 //examples/android_app:play_status_summary
 - **Every packaging rule returns `AppPackageInfo`** (`artifact`, `metadata`,
   `platform`); `metadata["artifact_kind"]` is the discriminator
   (`msix`, `msixbundle`, `aab`, `apk`, `ipa`, `pkg`, `dmg`).
+- **Toolchain splits are re-exported.** When a toolchain type gets variants
+  (e.g. `native`, `portable`, `portable_source_built`), declare each variant in
+  a subpackage of `//toolchains` with an alias literally named `all`, so
+  consumers register one with `register_toolchains("//toolchains/<variant>:all")`
+  (`register_toolchains` does not expand patterns in `MODULE.bazel`). Keep the
+  parent package's `default_visibility` at `//toolchains:__subpackages__`; the
+  variant packages re-export the toolchains publicly.
 - **Edition 2024** for Rust.
 - **Docs are generated.** After changing a rule docstring run `docs/update.sh`
   and commit the markdown. The site is built from `docs/` with MkDocs Material
@@ -93,7 +100,7 @@ Current helper tools:
   Store and Microsoft Store, plus read-only `status`/`summary` reports.
 - `macos_pkg`/`macos_dmg` (Python): `.app` zip → `.pkg`/`.dmg` (native tools).
 - `pkg_pack`/`dmg_pack` (Rust): the portable `.pkg`/`.dmg` assemblers.
-- `notarytool` (Python): submit / wait / staple.
+- `notarytool` (Python): submit / wait / staple (native notarytool or portable rcodesign).
 - `msix_pack`, `msix_bundle_pack`, `msix_sign`, `android_sign`, `ipa_verify`.
 
 ## CI and releases

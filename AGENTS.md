@@ -35,8 +35,8 @@ archive_override(
 - No toolchain registration is needed: the toolkit registers a prebuilt
   `uniffi-bindgen` toolchain, plus its packaging and store toolchains.
   Registrations from the root module take precedence.
-  `default_macos_packaging` (native codesign, macOS) is preferred over
-  `portable_macos_packaging` (prebuilt rcodesign + pkg_pack + dmg_pack, any host).
+  `//toolchains/native` (native codesign, macOS) is preferred over
+  `//toolchains/portable` (prebuilt rcodesign + pkg_pack + dmg_pack, any host).
 - A `rules_rs` Rust toolchain is still needed to build the toolkit's Rust tools
   (and the CLI when you use the source-built toolchain).
 - For Android packaging an `@androidsdk` repository (with its toolchains
@@ -47,8 +47,8 @@ archive_override(
 
 ```starlark
 register_toolchains("@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain")
-register_toolchains("@rust_xcross_toolkit//toolchains:portable_source_built_toolchain")
-register_toolchains("@rust_xcross_toolkit//toolchains:source_built_store_upload")
+register_toolchains("@rust_xcross_toolkit//toolchains/portable_source_built:all")
+register_toolchains("@rust_xcross_toolkit//toolchains/portable_source_built:source_built_store_upload")
 ```
 
 ## UniFFI bindings

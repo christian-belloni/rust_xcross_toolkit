@@ -1,11 +1,13 @@
 load(
     ":packaging_toolchain.bzl",
     "declare_android_packaging_toolchain",
-    "declare_macos_packaging_toolchain",
     "declare_msix_toolchain",
 )
-load(":store_toolchain.bzl", "declare_store_upload_toolchain")
 load(":uniffi_toolchain.bzl", "declare_uniffi_toolchain")
+
+# The toolchains are registered by consumers (see the subpackages), so they are
+# visible to the subpackages that re-export them.
+package(default_visibility = ["//toolchains:__subpackages__"])
 
 exports_files([
     "packaging_toolchain.bzl",
@@ -56,40 +58,3 @@ declare_msix_toolchain(
 )
 
 declare_android_packaging_toolchain(name = "default_android_packaging")
-
-declare_macos_packaging_toolchain(
-    name = "default_macos_packaging",
-    codesign = "//tools/codesign:native",
-    exec_compatible_with = ["@platforms//os:macos"],
-)
-
-# Portable default: prebuilt pkg_pack and dmg_pack from the toolkit's release
-# assets. Tagged manual so wildcard builds don't fetch the binaries (they only
-# exist once the release is published).
-declare_macos_packaging_toolchain(
-    name = "portable_macos_packaging",
-    codesign = "//tools/codesign:portable",
-    dmg_pack = "@dmg_pack_toolchain//:dmg_pack",
-    pkg_pack = "@pkg_pack_toolchain//:pkg_pack",
-    tags = ["manual"],
-)
-
-# Source-built variant, used by this repository's own builds (see .bazelrc).
-declare_macos_packaging_toolchain(
-    name = "portable_source_built_toolchain",
-    codesign = "//tools/codesign:portable",
-    dmg_pack = "//tools/dmg_pack:dmg_pack",
-    pkg_pack = "//tools/pkg_pack:pkg_pack",
-)
-
-declare_store_upload_toolchain(
-    name = "default_store_upload",
-    tags = ["manual"],
-    upload = "@store_upload_toolchain//:store_upload",
-)
-
-# Source-built variant, used by this repository's own builds (see .bazelrc).
-declare_store_upload_toolchain(
-    name = "source_built_store_upload",
-    upload = "//tools/store_upload:store_upload",
-)

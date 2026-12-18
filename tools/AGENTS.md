@@ -17,7 +17,7 @@ Instructions for contributing to the helper tools in `tools/`.
 | `msix_sign` | Java | signs MSIX with jsign-core (optional signtool wrapper) |
 | `android_sign` | Java | jar-signs AABs |
 | `macos_pkg` / `macos_dmg` | Python | payload extraction + pkgbuild/productbuild, hdiutil wrappers |
-| `notarytool` | Python | notarize and staple macOS artifacts |
+| `notarytool` | Python | notarize and staple macOS artifacts (native notarytool or portable rcodesign) |
 | `ipa_verify` | Python | structural IPA check |
 
 ## Rust tools

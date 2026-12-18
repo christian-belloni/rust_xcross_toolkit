@@ -7,11 +7,11 @@ common --extra_toolchains=//toolchains:source_built_uniffi_toolchain
 
 # Same for the prebuilt Rust packaging tools on hosts without the native
 # packaging toolchain (macOS keeps the native codesign toolchain).
-common:linux --extra_toolchains=//toolchains:portable_source_built_toolchain
-common:windows --extra_toolchains=//toolchains:portable_source_built_toolchain
+common:linux --extra_toolchains=//toolchains/portable_source_built:macos_packaging
+common:windows --extra_toolchains=//toolchains/portable_source_built:macos_packaging
 
 # The store toolchain is platform-independent, so build it from source everywhere.
-common --extra_toolchains=//toolchains:source_built_store_upload
+common --extra_toolchains=//toolchains/portable_source_built:source_built_store_upload
 
 # Keep the action environment hermetic.
 build --incompatible_strict_action_env

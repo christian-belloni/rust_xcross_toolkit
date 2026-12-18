@@ -1,3 +1,4 @@
+import argparse
 import os
 import tempfile
 import unittest
@@ -7,8 +8,12 @@ from tools.notarytool.notarize import (
     notarytool_argv,
     notarytool_info_argv,
     progress_line,
+    read_json,
     resolved,
     stapler_argv,
+    submission_id,
+    submit,
+    wait,
 )
 
 
@@ -87,6 +92,85 @@ class NotarizeTest(unittest.TestCase):
             link = os.path.join(directory, "link.dmg")
             os.symlink(real, link)
             self.assertEqual(resolved(link), os.path.realpath(real))
+
+    def test_submission_id(self):
+        self.assertEqual(
+            submission_id("created Notary API submission\ncreated submission ID: abc-123\n"),
+            "abc-123",
+        )
+        self.assertEqual(submission_id("no id here"), "")
+
+    def _fake_rcodesign(self, directory):
+        path = os.path.join(directory, "rcodesign")
+        with open(path, "w") as f:
+            f.write(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "case \"$1\" in\n"
+                "  encode-app-store-connect-api-key)\n"
+                "    echo '{\"issuer_id\": \"$2\", \"key_id\": \"$3\"}' > \"$6\"\n"
+                "    ;;\n"
+                "  notary-submit)\n"
+                "    echo 'created submission ID: test-id' >&2\n"
+                "    ;;\n"
+                "  notary-wait)\n"
+                "    exit \"${WAIT_EXIT:-0}\"\n"
+                "    ;;\n"
+                "  notary-log)\n"
+                "    echo 'rejected for testing'\n"
+                "    ;;\n"
+                "esac\n"
+            )
+        os.chmod(path, 0o755)
+        return path
+
+    def test_portable_submit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = self._fake_rcodesign(directory)
+            source = os.path.join(directory, "app.pkg")
+            open(source, "w").close()
+            output = os.path.join(directory, "submission.json")
+            submit(argparse.Namespace(
+                mode="rcodesign",
+                dry_run=False,
+                input=source,
+                output=output,
+                key="/key.p8",
+                key_id="KEY",
+                issuer="ISSUER",
+                keychain_profile="",
+                rcodesign=tool,
+            ))
+            self.assertEqual(read_json(output), {"id": "test-id", "status": "In Progress"})
+
+    def test_portable_wait(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = self._fake_rcodesign(directory)
+            submission = os.path.join(directory, "submission.json")
+            with open(submission, "w") as f:
+                f.write('{"id": "test-id", "status": "In Progress"}\n')
+            output = os.path.join(directory, "status.json")
+            args = argparse.Namespace(
+                mode="rcodesign",
+                dry_run=False,
+                submission=submission,
+                output=output,
+                key="/key.p8",
+                key_id="KEY",
+                issuer="ISSUER",
+                keychain_profile="",
+                rcodesign=tool,
+                timeout=60,
+            )
+            wait(args)
+            self.assertEqual(read_json(output), {"id": "test-id", "status": "Accepted"})
+
+            os.environ["WAIT_EXIT"] = "1"
+            try:
+                with self.assertRaises(SystemExit):
+                    wait(args)
+            finally:
+                del os.environ["WAIT_EXIT"]
 
 
 if __name__ == "__main__":

@@ -10,18 +10,22 @@ and [packaging_toolchain.md](packaging_toolchain.md).
 The toolkit registers its packaging toolchains, so consumers normally register
 nothing:
 
-- `default_macos_packaging` signs with Apple's `codesign`; it is restricted to
+- `//toolchains/native` signs with Apple's `codesign`; it is restricted to
   macOS execution.
-- `portable_macos_packaging` uses the prebuilt `rcodesign`, `pkg_pack` and
+- `//toolchains/portable` uses the prebuilt `rcodesign`, `pkg_pack` and
   `dmg_pack`, so it has no execution constraint and works on any host. It is
   registered after the native one, so macOS prefers `codesign`.
-  `portable_source_built_toolchain` builds the tools from source instead (used
-  by this repository).
+  `//toolchains/portable_source_built` builds the tools from source instead
+  (used by this repository).
 
 Register one explicitly from the **root** module to override them:
 
 ```starlark
-register_toolchains("@rust_xcross_toolkit//toolchains:default_macos_packaging")
+register_toolchains("@rust_xcross_toolkit//toolchains/native:all")
+# or
+register_toolchains("@rust_xcross_toolkit//toolchains/portable:all")
+# or
+register_toolchains("@rust_xcross_toolkit//toolchains/portable_source_built:all")
 ```
 
 Both expose the same normalized `codesign` wrapper (see
@@ -147,6 +151,10 @@ notarize(
 
 - `dry_run = True` copies the artifact instead of submitting it, so tests run
   without Apple credentials (see `examples/macos_app`).
+- On the portable toolchain the notarization steps use `rcodesign`
+  (`notary-submit`, `notary-wait`, `staple`) instead of `notarytool`: pass the
+  App Store Connect key file (`--key`), key id and issuer. `keychain_profile`
+  needs the native backend.
 - `notarize` marks the artifact's dependency graph with the
   `//rust_xcross_toolkit/signing:notarizing` build setting, so packaging and
   signing rules can prepare it for notarization (e.g. rcodesign's hardening

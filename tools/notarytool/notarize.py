@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Notarizes a macOS package with notarytool, in separate steps.
+"""Notarizes a macOS package, in separate steps.
 
 Subcommands:
   submit  uploads the artifact and records the submission id
   wait    polls the submission until it leaves "In Progress"
   staple  attaches the ticket to the artifact (or copies it)
+
+The mode is fixed by the launcher: `native` uses Apple's notarytool and
+stapler (macOS only), `portable` uses rcodesign (any host).
 """
 
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -25,6 +30,24 @@ def find_tool(name):
         text=True,
     )
     return result.stdout.strip()
+
+
+def find_rcodesign():
+    """Returns the rcodesign binary from the runfiles tree or $RCODESIGN."""
+    override = os.environ.get("RCODESIGN")
+    if override:
+        return override
+    try:
+        from python.runfiles import runfiles
+    except ImportError:
+        runfiles = None
+    if runfiles:
+        resolver = runfiles.Create()
+        for name in ["bin/rcodesign", "bin/rcodesign.exe"]:
+            location = resolver.Rlocation("rcodesign/" + name)
+            if location and os.path.exists(location):
+                return location
+    raise SystemExit("cannot locate the rcodesign binary; set $RCODESIGN")
 
 
 def resolved(path):
@@ -61,6 +84,12 @@ def notarization_result(output):
     """Returns (status, submission id) from notarytool's JSON output."""
     data = json.loads(output)
     return data.get("status", ""), data.get("id", "")
+
+
+def submission_id(output):
+    """Returns the submission id rcodesign logs after uploading."""
+    match = re.search(r"submission ID:\s*(\S+)", output)
+    return match.group(1) if match else ""
 
 
 def read_json(path):
@@ -100,22 +129,64 @@ def _auth_from(args):
     )
 
 
+def _rcodesign(args):
+    return args.rcodesign or find_rcodesign()
+
+
+def _rcodesign_key(args, work):
+    """Writes the App Store Connect API key JSON rcodesign expects."""
+    if args.keychain_profile:
+        raise SystemExit("--keychain-profile needs the native backend")
+    if not args.key:
+        raise SystemExit("--key is required")
+    path = os.path.join(work, "api-key.json")
+    subprocess.run(
+        [
+            _rcodesign(args),
+            "encode-app-store-connect-api-key",
+            args.issuer,
+            args.key_id,
+            os.path.abspath(args.key),
+            "--output-path", path,
+        ],
+        check=True,
+    )
+    return path
+
+
 def submit(args):
     if args.dry_run:
         write_json(args.output, {"id": "dry-run", "status": "In Progress"})
         return
 
+    if args.mode == "rcodesign":
+        with tempfile.TemporaryDirectory() as work:
+            key = _rcodesign_key(args, work)
+            result = subprocess.run(
+                [_rcodesign(args), "notary-submit", resolved(args.input), "--api-key-file", key],
+                capture_output=True,
+                text=True,
+            )
+        output = result.stdout + result.stderr
+        if result.returncode != 0:
+            raise SystemExit("rcodesign notary-submit failed:\n" + output)
+        identifier = submission_id(output)
+        if not identifier:
+            raise SystemExit("rcodesign returned no submission id:\n" + output)
+        write_json(args.output, {"id": identifier, "status": "In Progress"})
+        return
+
     key, key_id, issuer, profile = _auth_from(args)
     notarytool = args.notarytool or find_tool("notarytool")
-    status, submission = notarization_result(
+    status, identifier = notarization_result(
         _run(
             notarytool_argv(notarytool, resolved(args.input), key, key_id, issuer, profile),
             "notarytool",
         )
     )
-    if not submission:
+    if not identifier:
         raise SystemExit("notarytool returned no submission id")
-    write_json(args.output, {"id": submission, "status": status})
+    write_json(args.output, {"id": identifier, "status": status})
 
 
 def wait(args):
@@ -124,6 +195,32 @@ def wait(args):
         raise SystemExit("{} has no submission id".format(args.submission))
 
     if args.dry_run:
+        write_json(args.output, {"id": submission, "status": "Accepted"})
+        return
+
+    if args.mode == "rcodesign":
+        with tempfile.TemporaryDirectory() as work:
+            key = _rcodesign_key(args, work)
+            result = subprocess.run(
+                [
+                    _rcodesign(args), "notary-wait", submission,
+                    "--api-key-file", key,
+                    "--max-wait-seconds", str(args.timeout),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                log = subprocess.run(
+                    [_rcodesign(args), "notary-log", submission, "--api-key-file", key],
+                    capture_output=True,
+                    text=True,
+                )
+                raise SystemExit(
+                    "notarization {} was not accepted:\n{}\n{}".format(
+                        submission, result.stdout + result.stderr, log.stdout + log.stderr
+                    )
+                )
         write_json(args.output, {"id": submission, "status": "Accepted"})
         return
 
@@ -163,6 +260,10 @@ def staple(args):
     if args.no_staple or args.dry_run:
         return
 
+    if args.mode == "rcodesign":
+        subprocess.run([_rcodesign(args), "staple", args.output], check=True)
+        return
+
     stapler = args.stapler or find_tool("stapler")
     for action in ["staple", "validate"]:
         _run(stapler_argv(stapler, action, args.output), "stapler " + action)
@@ -175,14 +276,16 @@ def _add_auth(parser):
     parser.add_argument("--keychain-profile", default="")
 
 
-def main():
+def main(default_mode=None, argv=None):
     parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["native", "rcodesign"], default=default_mode)
     commands = parser.add_subparsers(dest="command", required=True)
 
     submit_parser = commands.add_parser("submit")
     submit_parser.add_argument("--input", required=True)
     submit_parser.add_argument("--output", required=True)
     submit_parser.add_argument("--notarytool", default="")
+    submit_parser.add_argument("--rcodesign", default="")
     submit_parser.add_argument("--dry-run", action="store_true")
     _add_auth(submit_parser)
 
@@ -190,6 +293,7 @@ def main():
     wait_parser.add_argument("--submission", required=True)
     wait_parser.add_argument("--output", required=True)
     wait_parser.add_argument("--notarytool", default="")
+    wait_parser.add_argument("--rcodesign", default="")
     wait_parser.add_argument("--poll-interval", type=int, default=20)
     wait_parser.add_argument("--timeout", type=int, default=3600)
     wait_parser.add_argument("--dry-run", action="store_true")
@@ -200,10 +304,13 @@ def main():
     staple_parser.add_argument("--output", required=True)
     staple_parser.add_argument("--status", required=True)
     staple_parser.add_argument("--stapler", default="")
+    staple_parser.add_argument("--rcodesign", default="")
     staple_parser.add_argument("--no-staple", action="store_true")
     staple_parser.add_argument("--dry-run", action="store_true")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if not args.mode:
+        parser.error("--mode is required")
     {"staple": staple, "submit": submit, "wait": wait}[args.command](args)
 
 

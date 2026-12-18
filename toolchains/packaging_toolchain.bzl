@@ -137,7 +137,7 @@ macos_packaging_toolchain = rule(
         ),
         "notarize": attr.label(
             cfg = "exec",
-            default = Label("//tools/notarytool:notarize"),
+            default = Label("//tools/notarytool:native"),
             doc = "Tool that notarizes and staples .pkg/.dmg files.",
             executable = True,
         ),

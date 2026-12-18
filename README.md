@@ -30,8 +30,8 @@ archive_override(
 
 No toolchain registration is needed: the toolkit registers a prebuilt
 `uniffi-bindgen` toolchain for the current release, plus its packaging and store
-toolchains. For packaging, `default_macos_packaging` (native Apple `codesign`,
-macOS only) is preferred over `portable_macos_packaging` (prebuilt `rcodesign`,
+toolchains. For packaging, `//toolchains/native` (native Apple `codesign`,
+macOS only) is preferred over `//toolchains/portable` (prebuilt `rcodesign`,
 `pkg_pack` and `dmg_pack`, any host).
 
 - To build the CLI from source instead (for example on a host without a
@@ -40,11 +40,11 @@ macOS only) is preferred over `portable_macos_packaging` (prebuilt `rcodesign`,
   toolchain (the usual `rules_rs` setup). See
   [docs/toolchains.md](docs/toolchains.md).
 - To build the packaging tools from source instead, register
-  `@rust_xcross_toolkit//toolchains:portable_source_built_toolchain` (also
+  `@rust_xcross_toolkit//toolchains/portable_source_built:all` (also
   needs a Rust toolchain).
 - The store toolchain is prebuilt too; register
-  `@rust_xcross_toolkit//toolchains:source_built_store_upload` to build
-  `store_upload` from source.
+  `@rust_xcross_toolkit//toolchains/portable_source_built:source_built_store_upload`
+  to build `store_upload` from source.
 - Register either toolchain from your root module to override the toolkit's
   defaults.
 - For Android packaging, an `@androidsdk` repository (with its toolchains
