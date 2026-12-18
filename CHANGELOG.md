@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.7 (2026-12-18)
+
+- Portable notarization uploads the artifact to Apple's S3 location (two-phase Notary API upload) instead of posting it inline, which failed with 413 for real installers
+- `ci/manually_release_next_version.sh` seeds the uniffi toolchain archive for the new version before building
+
 ## 0.7.6 (2026-12-18)
 
 - Fix the release URL in the installation snippet (`v0.7.5` instead of `v0.7.4`)
