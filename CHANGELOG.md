@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.4 (2026-12-18)
+
+- `dmg_pack` (Rust) builds `.dmg` images on any host (HFS+ via `fstool`, compressed UDIF via `udif`), so the portable packaging toolchain no longer needs `hdiutil`
+- Notarization is portable: `tools/notarytool` has a native (`notarytool`) and a portable (`rcodesign`) backend, selected by the toolchain
+- `//toolchains/{native,portable,portable_source_built}` re-export each toolchain variant (packaging and store), so `register_toolchains("//toolchains/<variant>:all")` registers a whole variant
+- The store toolchain defaults to the prebuilt `store_upload`; `source_built_store_upload` builds it from source
+- Binaries that were never published are rebuilt instead of silently skipped
+
 ## 0.7.3 (2026-12-18)
 
 - `pkg_pack` (Rust) assembles `.pkg` product archives on any host (XAR + BOM + odc-cpio payload), so the portable macOS packaging toolchain no longer needs `pkgbuild`/`productbuild`
