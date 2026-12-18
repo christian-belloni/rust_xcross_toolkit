@@ -54,13 +54,13 @@ run() {
 }
 
 # Rust tools and the platform flags the release workflow uses for each target.
-# tool|target|binary name|release asset prefix
+# tool|target|binary name|packaged name|release asset prefix
 TOOLS=(
-    "uniffi-bindgen|//tools/uniffi_bindgen:uniffi_bindgen|uniffi_bindgen|uniffi-bindgen"
-    "store_upload|//tools/store_upload:store_upload|store_upload|store_upload"
-    "pkg_pack|//tools/pkg_pack:pkg_pack|pkg_pack|pkg_pack"
-    "dmg_pack|//tools/dmg_pack:dmg_pack|dmg_pack|dmg_pack"
-    "notary|//tools/notary:notary|notary|notary"
+    "uniffi-bindgen|//tools/uniffi_bindgen:uniffi_bindgen|uniffi_bindgen|uniffi-bindgen|uniffi-bindgen"
+    "store_upload|//tools/store_upload:store_upload|store_upload|store_upload|store_upload"
+    "pkg_pack|//tools/pkg_pack:pkg_pack|pkg_pack|pkg_pack|pkg_pack"
+    "dmg_pack|//tools/dmg_pack:dmg_pack|dmg_pack|dmg_pack|dmg_pack"
+    "notary|//tools/notary:notary|notary|notary|notary"
 )
 PLATFORMS=(
     "aarch64-apple-darwin:"
@@ -153,7 +153,7 @@ if [ "$DRY_RUN" = 0 ]; then
 fi
 
 for tool in "${TOOLS[@]}"; do
-    IFS='|' read -r _ target bin asset <<< "$tool"
+    IFS='|' read -r _ target bin name asset <<< "$tool"
     for platform in "${PLATFORMS[@]}"; do
         triple="${platform%%:*}"
         flags="${platform#*:}"
@@ -174,11 +174,11 @@ for tool in "${TOOLS[@]}"; do
         package="${package%%:*}"
         binary="bazel-bin/$package/$bin"
         if [ -f "${binary}.exe" ]; then
-            cp "${binary}.exe" "$out/$bin.exe"
-            files+=("$bin.exe")
+            cp "${binary}.exe" "$out/$name.exe"
+            files+=("$name.exe")
         else
-            cp "$binary" "$out/$bin"
-            files+=("$bin")
+            cp "$binary" "$out/$name"
+            files+=("$name")
         fi
         cp LICENSE "$out/"
         files+=(LICENSE)
