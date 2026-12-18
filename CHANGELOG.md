@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 (2026-12-18)
+
+- Apple signing goes through a `codesign` toolchain wrapper: the macOS packaging toolchain is instantiable with native `codesign` or portable `rcodesign`, and both instances are registered
+- `sign_macos` signs pkg, dmg and app artifacts with either backend; the signing extension provides a prebuilt `rcodesign` for the host
+- `macos_pkg` and `macos_dmg` accept `application_signing` to re-sign the payload before packaging; payload signing, product signing and verification are separate actions
+- `notarize` marks its input graph with the `notarizing` build setting and checks the artifact with the codesign wrapper (including the app inside dmg and pkg artifacts) before submitting
+- rcodesign signing mirrors codesign's hardened runtime and refuses ad-hoc signing when no certificate is configured
+
 ## 0.7.1 (2026-12-17)
 
 - Loading phase tests for the toolkit's `.bzl` files run in the e2e consumer
