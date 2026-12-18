@@ -125,10 +125,11 @@ jobs:
             echo
             echo '```'
             echo
-            echo "The toolkit registers a prebuilt \`uniffi-bindgen\` toolchain. To compile the CLI from source instead (needs a Rust toolchain):"
+            echo "The toolkit registers prebuilt \`uniffi-bindgen\` and packaging toolchains (native \`codesign\` on macOS, portable \`rcodesign\`/\`pkg_pack\` elsewhere). To build them from source instead (needs a Rust toolchain):"
             echo
             echo '```starlark'
             echo 'register_toolchains("@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain")'
+            echo 'register_toolchains("@rust_xcross_toolkit//toolchains:portable_source_built_toolchain")'
             echo '```'
           } > notes.md
 
