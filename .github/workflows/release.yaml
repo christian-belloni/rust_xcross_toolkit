@@ -40,16 +40,27 @@ jobs:
           fetch-depth: 0
       - name: Detect changes
         id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ inputs.tag_name || github.ref_name }}"
           previous=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || echo "")
           echo "previous_tag=$previous" >> "$GITHUB_OUTPUT"
-          for binary in uniffi-bindgen store-upload pkg-pack; do
+          # binary:release asset prefix
+          for entry in uniffi-bindgen:uniffi-bindgen store-upload:store_upload pkg-pack:pkg_pack; do
+            binary="${entry%%:*}"
+            asset="${entry##*:}"
             key="${binary//-/_}"
             if [ -z "$previous" ]; then
               changed=true
             else
               changed=$(python3 ci/binaries_changed.py "$binary" "$previous" "$tag")
+              # A binary that was never published cannot be reused.
+              assets=$(gh release view "$previous" --json assets --jq '.assets[].name' 2>/dev/null || true)
+              if [ "$changed" = "false" ] && ! grep -q "^${asset}-" <<< "$assets"; then
+                echo "$asset has no binaries in $previous; rebuilding"
+                changed=true
+              fi
             fi
             if [ "${{ inputs.force_binaries }}" = "true" ]; then
               changed=true
