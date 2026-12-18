@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.5 (2026-12-18)
+
+- Portable notarization uses the new `notary` client (Apple Notary API), so individual App Store Connect API keys work: they authenticate with `sub: user` and no issuer
+- The toolchain variant packages (`//toolchains/{native,portable,portable_source_built}`) bundle every toolchain (macOS packaging, store, MSIX, Android), so one `register_toolchains("...:all")` selects a whole variant; the signtool signer is exec-constrained to Windows
+- Release binaries are built with `-c opt`
+- The release workflow accepts `skip_binaries`, and `ci/manually_release_next_version.sh` cuts a release and attaches locally cross-compiled binaries when CI runners are unavailable
+
 ## 0.7.4 (2026-12-18)
 
 - `dmg_pack` (Rust) builds `.dmg` images on any host (HFS+ via `fstool`, compressed UDIF via `udif`), so the portable packaging toolchain no longer needs `hdiutil`
