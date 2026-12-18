@@ -103,6 +103,24 @@ crate.from_cargo(
 )
 use_repo(crate, "store_upload_crates")
 
+# Installer package assembly (portable pkg_pack).
+crate.from_cargo(
+    name = "pkg_pack_crates",
+    cargo_lock = "//tools/pkg_pack:Cargo.lock",
+    cargo_toml = "//tools/pkg_pack:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "pkg_pack_crates")
+
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
 # ---------------------------------------------------------------------------
@@ -226,6 +244,14 @@ register_toolchains("//toolchains:default_store_upload")
 rcodesign = use_extension("//rust_xcross_toolkit/signing:extensions.bzl", "rcodesign")
 rcodesign.toolchain(version = "0.29.0")
 use_repo(rcodesign, "rcodesign")
+
+# Prebuilt Rust tools (release binaries), used by the default toolchains.
+prebuilt = use_extension("//toolchains:prebuilt_binaries.bzl", "prebuilt_binaries")
+prebuilt.tool(
+    name = "pkg_pack_toolchain",
+    tool = "pkg_pack",
+)
+use_repo(prebuilt, "pkg_pack_toolchain")
 
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the

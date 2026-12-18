@@ -5,6 +5,7 @@ py_binary(
     srcs = ["macos_dmg.py"],
     main = "macos_dmg.py",
     visibility = ["//visibility:public"],
+    deps = ["//tools/payload_tree"],
 )
 
 py_test(

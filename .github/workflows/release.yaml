@@ -14,7 +14,7 @@ on:
         default: false
         type: boolean
       force_binaries:
-        description: Rebuild the uniffi-bindgen binaries even if unchanged
+        description: Rebuild the prebuilt binaries even if unchanged
         default: false
         type: boolean
 
@@ -27,11 +27,13 @@ permissions:
 
 jobs:
   detect_changes:
-    name: Detect bindgen changes
+    name: Detect binary changes
     runs-on: ubuntu-latest
     outputs:
       previous_tag: ${{ steps.detect.outputs.previous_tag }}
-      rebuild: ${{ steps.detect.outputs.rebuild }}
+      uniffi_bindgen: ${{ steps.detect.outputs.uniffi_bindgen }}
+      store_upload: ${{ steps.detect.outputs.store_upload }}
+      pkg_pack: ${{ steps.detect.outputs.pkg_pack }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,17 +43,20 @@ jobs:
         run: |
           tag="${{ inputs.tag_name || github.ref_name }}"
           previous=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || echo "")
-          if [ -n "$previous" ]; then
-            rebuild=$(python3 ci/binaries_changed.py "$previous" "$tag")
-          else
-            rebuild=true
-          fi
-          if [ "${{ inputs.force_binaries }}" = "true" ]; then
-            rebuild=true
-          fi
           echo "previous_tag=$previous" >> "$GITHUB_OUTPUT"
-          echo "rebuild=$rebuild" >> "$GITHUB_OUTPUT"
-          echo "previous=$previous rebuild=$rebuild"
+          for binary in uniffi-bindgen store-upload pkg-pack; do
+            key="${binary//-/_}"
+            if [ -z "$previous" ]; then
+              changed=true
+            else
+              changed=$(python3 ci/binaries_changed.py "$binary" "$previous" "$tag")
+            fi
+            if [ "${{ inputs.force_binaries }}" = "true" ]; then
+              changed=true
+            fi
+            echo "${key}=${changed}" >> "$GITHUB_OUTPUT"
+            echo "$binary: $changed"
+          done
 
   tests:
     name: Tests
@@ -126,15 +131,17 @@ jobs:
               --verify-tag
           fi
 
-  # Attaches prebuilt binaries to the release. Best effort while the toolchain
-  # matrix is still being stabilized.
-  binaries:
-    name: Binary (${{ matrix.triple }})
+  # Each Rust tool has its own binary job, gated on its own change detection,
+  # and its own attach job that reuses the previous release's assets when the
+  # binary did not change.
+
+  binaries_uniffi_bindgen:
+    name: Binary uniffi-bindgen (${{ matrix.triple }})
     needs:
       - detect_changes
       - release
     # `needs` is skipped when an ancestor (tests) was skipped, so opt back in.
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.rebuild == 'true' }}
+    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.uniffi_bindgen == 'true' }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -195,21 +202,21 @@ jobs:
           name: uniffi-bindgen-${{ matrix.triple }}
           path: dist/*.tar.gz
 
-  attach:
-    name: Attach binaries
+  attach_uniffi_bindgen:
+    name: Attach uniffi-bindgen binaries
     needs:
-      - binaries
+      - binaries_uniffi_bindgen
       - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && (needs.binaries.result == 'success' || needs.binaries.result == 'skipped') }}
+    if: ${{ always() && needs.detect_changes.result == 'success' && (needs.binaries_uniffi_bindgen.result == 'success' || needs.binaries_uniffi_bindgen.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.rebuild == 'true' }}
+        if: ${{ needs.detect_changes.outputs.uniffi_bindgen == 'true' }}
         with:
           merge-multiple: true
           path: dist
       - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.rebuild != 'true' }}
+        if: ${{ needs.detect_changes.outputs.uniffi_bindgen != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -224,6 +231,214 @@ jobs:
           mkdir -p dist previous
           gh release download "$previous" -R "$GITHUB_REPOSITORY" \
             --pattern 'uniffi-bindgen-*.tar.gz' --dir previous || true
+          for file in previous/*.tar.gz; do
+            [ -e "$file" ] || continue
+            name=$(basename "$file")
+            cp "$file" "dist/${name/${previous_version}/${version}}"
+          done
+      - name: Attach to release
+        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.tar.gz
+          overwrite_files: true
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+
+  binaries_store_upload:
+    name: Binary store_upload (${{ matrix.triple }})
+    needs:
+      - detect_changes
+      - release
+    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.store_upload == 'true' }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            triple: aarch64-apple-darwin
+          - os: macos-latest
+            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
+            triple: x86_64-apple-darwin
+          - os: ubuntu-latest
+            triple: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            platform: >-
+              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
+              --extra_toolchains=@llvm//toolchain:all
+              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
+            triple: x86_64-pc-windows-gnullvm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag_name || github.ref_name }}
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
+      - name: Build
+        run: bazel build //tools/store_upload:store_upload ${{ matrix.platform }}
+      - name: Package
+        shell: bash
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          mkdir -p dist
+          bin=bazel-bin/tools/store_upload/store_upload
+          files=()
+          if [ -f "${bin}.exe" ]; then
+            cp "${bin}.exe" dist/store_upload.exe
+            files+=(store_upload.exe)
+          else
+            cp "$bin" dist/store_upload
+            files+=(store_upload)
+          fi
+          cp LICENSE dist/
+          files+=(LICENSE)
+          tar -C dist -czf "dist/store_upload-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store_upload-${{ matrix.triple }}
+          path: dist/*.tar.gz
+
+  attach_store_upload:
+    name: Attach store_upload binaries
+    needs:
+      - binaries_store_upload
+      - detect_changes
+    if: ${{ always() && needs.detect_changes.result == 'success' && (needs.binaries_store_upload.result == 'success' || needs.binaries_store_upload.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.detect_changes.outputs.store_upload == 'true' }}
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Reuse the previous release's binaries
+        if: ${{ needs.detect_changes.outputs.store_upload != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          previous="${{ needs.detect_changes.outputs.previous_tag }}"
+          if [ -z "$previous" ]; then
+            echo "No previous release, nothing to reuse"
+            exit 0
+          fi
+          previous_version="${previous#v}"
+          mkdir -p dist previous
+          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
+            --pattern 'store_upload-*.tar.gz' --dir previous || true
+          for file in previous/*.tar.gz; do
+            [ -e "$file" ] || continue
+            name=$(basename "$file")
+            cp "$file" "dist/${name/${previous_version}/${version}}"
+          done
+      - name: Attach to release
+        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.tar.gz
+          overwrite_files: true
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+
+  binaries_pkg_pack:
+    name: Binary pkg_pack (${{ matrix.triple }})
+    needs:
+      - detect_changes
+      - release
+    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.pkg_pack == 'true' }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            triple: aarch64-apple-darwin
+          - os: macos-latest
+            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
+            triple: x86_64-apple-darwin
+          - os: ubuntu-latest
+            triple: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            platform: >-
+              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
+              --extra_toolchains=@llvm//toolchain:all
+              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
+            triple: x86_64-pc-windows-gnullvm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag_name || github.ref_name }}
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
+      - name: Build
+        run: bazel build //tools/pkg_pack:pkg_pack ${{ matrix.platform }}
+      - name: Package
+        shell: bash
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          mkdir -p dist
+          bin=bazel-bin/tools/pkg_pack/pkg_pack
+          files=()
+          if [ -f "${bin}.exe" ]; then
+            cp "${bin}.exe" dist/pkg_pack.exe
+            files+=(pkg_pack.exe)
+          else
+            cp "$bin" dist/pkg_pack
+            files+=(pkg_pack)
+          fi
+          cp LICENSE dist/
+          files+=(LICENSE)
+          tar -C dist -czf "dist/pkg_pack-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg_pack-${{ matrix.triple }}
+          path: dist/*.tar.gz
+
+  attach_pkg_pack:
+    name: Attach pkg_pack binaries
+    needs:
+      - binaries_pkg_pack
+      - detect_changes
+    if: ${{ always() && needs.detect_changes.result == 'success' && (needs.binaries_pkg_pack.result == 'success' || needs.binaries_pkg_pack.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.detect_changes.outputs.pkg_pack == 'true' }}
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Reuse the previous release's binaries
+        if: ${{ needs.detect_changes.outputs.pkg_pack != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          previous="${{ needs.detect_changes.outputs.previous_tag }}"
+          if [ -z "$previous" ]; then
+            echo "No previous release, nothing to reuse"
+            exit 0
+          fi
+          previous_version="${previous#v}"
+          mkdir -p dist previous
+          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
+            --pattern 'pkg_pack-*.tar.gz' --dir previous || true
           for file in previous/*.tar.gz; do
             [ -e "$file" ] || continue
             name=$(basename "$file")

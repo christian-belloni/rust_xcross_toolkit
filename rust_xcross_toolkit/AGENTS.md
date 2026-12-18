@@ -102,10 +102,13 @@ Current helper tools:
 - On a release tag: cancel the tag-triggered CI/Release runs and dispatch
   `release.yaml --ref master -f tag_name=vX -f skip_tests=true` when skipping
   tests. The Docs workflow runs on tags and deploys to GitHub Pages.
-- **Binaries are reused** when `ci/binaries_changed.py` reports no change in the
-  bindgen crate hub (`MODULE.bazel`), `binary_repository.bzl`, or
-  `tools/uniffi_bindgen/{Cargo.toml,Cargo.lock,src}`. Previous assets are copied
-  under the new version names. `force_binaries=true` overrides.
+- **Binaries are reused per tool**: each Rust tool (`uniffi-bindgen`,
+  `store_upload`, `pkg_pack`) has its own release jobs, and
+  `ci/binaries_changed.py <tool> <previous-tag> <tag>` decides whether it is
+  rebuilt from its crate hub (`MODULE.bazel`), its sources
+  (`tools/<tool>/{Cargo.toml,Cargo.lock,src}`) and the rules wiring it into a
+  toolchain. Unchanged tools copy the previous assets under the new version
+  names. `force_binaries=true` overrides.
 - **Review the documentation before every release.** Check the repository
   `README.md` (version snippet, repository layout, links to the guides), the
   version pins in the root `AGENTS.md`, the hand-written guides in `docs/`

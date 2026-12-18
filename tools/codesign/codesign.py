@@ -23,11 +23,11 @@ any host.
 
 import argparse
 import os
-import shutil
-import stat
 import subprocess
 import sys
 import tempfile
+
+from tools.payload_tree.payload_tree import copy
 
 _BUNDLE_SUFFIXES = (".app", ".appex", ".bundle", ".framework", ".xpc")
 
@@ -123,54 +123,6 @@ def signable_roots(path):
             if is_macho(candidate):
                 roots.append(candidate)
     return roots
-
-
-def _make_writable(path):
-    """Adds owner write permission (Bazel outputs are read-only)."""
-    os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)
-
-
-def _copy_entry(source, destination):
-    """Recursively copies source, materializing absolute symlinks.
-
-    Sandboxes materialize input files as absolute symlinks, and codesign
-    cannot verify or sign a bundle whose files are symlinks ("too many levels
-    of symbolic links"). Absolute links are therefore copied by content.
-    Relative links are part of the bundle layout (e.g. framework versions)
-    and are preserved.
-
-    Copies are made writable: Bazel's outputs are read-only, but signing
-    rewrites the files.
-    """
-    if os.path.islink(source):
-        target = os.readlink(source)
-        if os.path.isabs(target):
-            resolved = os.path.realpath(source)
-            if os.path.isdir(resolved):
-                shutil.copytree(resolved, destination, symlinks=True, dirs_exist_ok=True)
-                _make_writable(destination)
-            else:
-                shutil.copy2(resolved, destination)
-                _make_writable(destination)
-            return
-        os.symlink(target, destination)
-        return
-    if os.path.isdir(source):
-        os.makedirs(destination, exist_ok=True)
-        for name in os.listdir(source):
-            _copy_entry(os.path.join(source, name), os.path.join(destination, name))
-        return
-    shutil.copy2(source, destination)
-    _make_writable(destination)
-
-
-def copy_input(source, destination):
-    """Copies a file or directory tree with _copy_entry."""
-    if os.path.isdir(source):
-        _copy_entry(source, destination)
-    else:
-        shutil.copy2(source, destination)
-        _make_writable(destination)
 
 
 def sign_order(app_path):
@@ -302,7 +254,7 @@ def _signer(subjects):
 
 def rcodesign_details(output):
     """Parses `rcodesign print-signature-info` output for notarization checks."""
-    details = {"authority": "", "runtime": False, "timestamp": False}
+    details = {"adhoc": False, "authority": "", "runtime": False, "timestamp": False}
     subjects = []
     for line in output.splitlines():
         line = line.strip()
@@ -313,8 +265,11 @@ def rcodesign_details(output):
             cn = _common_name(line.split(":", 1)[1])
             if cn:
                 subjects.append(cn)
-        elif line.startswith("flags:") and "RUNTIME" in line:
-            details["runtime"] = True
+        elif line.startswith("flags:"):
+            if "RUNTIME" in line:
+                details["runtime"] = True
+            if "ADHOC" in line:
+                details["adhoc"] = True
         elif line.startswith("time_stamp_token:") or line == _APPLE_TIMESTAMP_OID:
             details["timestamp"] = True
     details["authority"] = _signer(subjects)
@@ -433,7 +388,7 @@ def native_sign(args):
                 )
                 return
 
-            copy_input(args.input, args.output)
+            copy(args.input, args.output)
             for root_index, root in enumerate(signable_roots(args.output)):
                 for index, path in enumerate(sign_order(root)):
                     if path == root and args.entitlements:
@@ -530,33 +485,24 @@ def rcodesign_sign(args):
     with tempfile.TemporaryDirectory() as work:
         password_path, cleanup_password = password_file(args, work)
         try:
-            if os.path.isdir(args.input):
-                copy_input(args.input, args.output)
-                for root in signable_roots(args.output):
-                    subprocess.run(
-                        rcodesign_sign_argv(
-                            tool,
-                            root,
-                            "",
-                            args.certificate,
-                            password_path,
-                            args.entitlements,
-                            args.timestamp_url,
-                            rcodesign_code_flags(root, args.notarization),
-                        ),
-                        check=True,
-                    )
+            # Stage a writable copy: rcodesign signs in place, and Bazel's
+            # outputs (and the copies it makes of them) are read-only.
+            copy(args.input, args.output)
+            if os.path.isdir(args.output):
+                roots = signable_roots(args.output)
             else:
+                roots = [args.output]
+            for root in roots:
                 subprocess.run(
                     rcodesign_sign_argv(
                         tool,
-                        args.input,
-                        args.output,
+                        root,
+                        "",
                         args.certificate,
                         password_path,
                         args.entitlements,
                         args.timestamp_url,
-                        rcodesign_code_flags(args.input, args.notarization),
+                        rcodesign_code_flags(root, args.notarization),
                     ),
                     check=True,
                 )
@@ -673,7 +619,21 @@ def rcodesign_verify_problems(path, level):
 
     # rcodesign only verifies Mach-O entities, not bundles, XARs or DMGs.
     targets = [path] if is_macho(path) else macho_files(path)
+    details = {}
     for target in targets:
+        info = subprocess.run(
+            [tool, "print-signature-info", target],
+            capture_output=True,
+            text=True,
+        )
+        if info.returncode != 0:
+            problems.append("{}: cannot read the signature:\n{}".format(target, info.stderr))
+            continue
+        details[target] = rcodesign_details(info.stdout)
+        # `rcodesign verify` cannot handle ad-hoc signatures (there is no CMS
+        # blob) and is documented as buggy; structural checks still apply.
+        if details[target]["adhoc"]:
+            continue
         result = subprocess.run(
             [tool, "verify", target],
             capture_output=True,
@@ -685,14 +645,9 @@ def rcodesign_verify_problems(path, level):
     if level != "notarization":
         return problems
 
-    for binary in targets:
-        info = subprocess.run(
-            [tool, "print-signature-info", binary],
-            capture_output=True,
-            text=True,
-        )
-        for problem in notarization_problems(rcodesign_details(info.stdout)):
-            problems.append("{}: {}".format(binary, problem))
+    for target, target_details in details.items():
+        for problem in notarization_problems(target_details):
+            problems.append("{}: {}".format(target, problem))
 
     if path.endswith(".pkg"):
         info = subprocess.run(
@@ -716,7 +671,7 @@ def verify(args):
             # Verify a materialized copy: sandboxed inputs are symlinks, which
             # codesign refuses to traverse as a bundle.
             path = os.path.join(work, os.path.basename(path.rstrip(os.sep)))
-            _copy_entry(args.input, path)
+            copy(args.input, path)
         for root in signable_roots(path):
             if args.mode == "native":
                 problems += native_verify_problems(root, args.verify)

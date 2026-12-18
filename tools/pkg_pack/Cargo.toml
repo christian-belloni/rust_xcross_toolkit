@@ -1,0 +1,15 @@
+[package]
+name = "pkg_pack"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "pkg_pack"
+path = "src/main.rs"
+
+[dependencies]
+embala-pkg = "0.17.1"
+plist = "1"
+tempfile = "3"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }

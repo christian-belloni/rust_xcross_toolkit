@@ -46,7 +46,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertTrue(changed("v1", "v2", self.dir))
+        self.assertTrue(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_no_rebuild_for_unrelated_module_change(self):
         self.overwrite("MODULE.bazel", "module(\n    name = \"test\",\n)\n")
@@ -57,7 +57,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertFalse(changed("v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_rebuild_for_crate_hub_change(self):
         self.overwrite(
@@ -76,7 +76,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertTrue(changed("v1", "v2", self.dir))
+        self.assertTrue(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_no_rebuild_for_module_version_bump(self):
         self.overwrite("MODULE.bazel", "module(\n    name = \"test\",\n    version = \"0.1.0\",\n)\n")
@@ -87,7 +87,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertFalse(changed("v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_rebuild_for_toolchain_version(self):
         self.overwrite(
@@ -106,7 +106,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertTrue(changed("v1", "v2", self.dir))
+        self.assertTrue(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_no_rebuild_for_unrelated_change(self):
         self.write("tools/uniffi_bindgen/src/lib.rs", "one\n")
@@ -117,7 +117,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertFalse(changed("v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_no_rebuild_for_load_rename(self):
         self.write(
@@ -134,7 +134,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertFalse(changed("v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_no_rebuild_for_moved_binary_repository(self):
         self.write("rust_xcross_toolkit/private/binary_repository.bzl", "one\n")
@@ -147,7 +147,7 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("move")
         self.git("tag", "v2")
 
-        self.assertFalse(changed("v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_rebuild_for_binary_repository_change(self):
         self.write("rust_xcross_toolkit/uniffi/private/binary_repository.bzl", "one\n")
@@ -158,14 +158,56 @@ class BinariesChangedTest(unittest.TestCase):
         self.commit("two")
         self.git("tag", "v2")
 
-        self.assertTrue(changed("v1", "v2", self.dir))
+        self.assertTrue(changed("uniffi-bindgen", "v1", "v2", self.dir))
 
     def test_rebuild_without_previous_tag(self):
         self.write("README.md", "docs\n")
         self.commit("one")
         self.git("tag", "v1")
 
-        self.assertTrue(changed("", "v1", self.dir))
+        self.assertTrue(changed("uniffi-bindgen", "", "v1", self.dir))
+
+    def test_only_the_changed_binary_rebuilds(self):
+        self.write("tools/uniffi_bindgen/src/lib.rs", "one\n")
+        self.write("tools/store_upload/src/main.rs", "one\n")
+        self.write("tools/pkg_pack/src/main.rs", "one\n")
+        self.commit("one")
+        self.git("tag", "v1")
+
+        self.write("tools/store_upload/src/main.rs", "two\n")
+        self.commit("two")
+        self.git("tag", "v2")
+
+        self.assertTrue(changed("store-upload", "v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
+        self.assertFalse(changed("pkg-pack", "v1", "v2", self.dir))
+
+    def test_crate_hubs_are_per_binary(self):
+        module = (
+            "crate.from_cargo(\n    name = \"store_upload_crates\",\n)\n"
+            "crate.from_cargo(\n    name = \"pkg_pack_crates\",\n)\n"
+        )
+        self.overwrite("MODULE.bazel", module)
+        self.commit("one")
+        self.git("tag", "v1")
+
+        self.overwrite(
+            "MODULE.bazel",
+            module.replace(
+                "    name = \"pkg_pack_crates\",\n",
+                "    name = \"pkg_pack_crates\",\n    platform_triples = [\"x86_64-apple-darwin\"],\n",
+            ),
+        )
+        self.commit("two")
+        self.git("tag", "v2")
+
+        self.assertTrue(changed("pkg-pack", "v1", "v2", self.dir))
+        self.assertFalse(changed("store-upload", "v1", "v2", self.dir))
+        self.assertFalse(changed("uniffi-bindgen", "v1", "v2", self.dir))
+
+    def test_unknown_binary(self):
+        with self.assertRaises(ValueError):
+            changed("unknown", "v1", "v2", self.dir)
 
 
 if __name__ == "__main__":

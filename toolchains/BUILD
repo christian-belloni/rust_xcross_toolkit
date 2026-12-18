@@ -9,6 +9,7 @@ load(":uniffi_toolchain.bzl", "declare_uniffi_toolchain")
 
 exports_files([
     "packaging_toolchain.bzl",
+    "prebuilt_binaries.bzl",
     "store_toolchain.bzl",
     "uniffi_toolchain.bzl",
 ])
@@ -62,11 +63,21 @@ declare_macos_packaging_toolchain(
     exec_compatible_with = ["@platforms//os:macos"],
 )
 
-# Portable fallback: rcodesign signs on any host, so no exec constraint. The
-# pkg/dmg tools still need macOS at execution time; signing does not.
+# Portable default: prebuilt pkg_pack from the toolkit's release assets.
+# Tagged manual so wildcard builds don't fetch the binaries (they only exist
+# once the release is published).
 declare_macos_packaging_toolchain(
     name = "portable_macos_packaging",
     codesign = "//tools/codesign:portable",
+    pkg_pack = "@pkg_pack_toolchain//:pkg_pack",
+    tags = ["manual"],
+)
+
+# Source-built variant, used by this repository's own builds (see .bazelrc).
+declare_macos_packaging_toolchain(
+    name = "portable_source_built_toolchain",
+    codesign = "//tools/codesign:portable",
+    pkg_pack = "//tools/pkg_pack:pkg_pack",
 )
 
 declare_store_upload_toolchain(name = "default_store_upload")

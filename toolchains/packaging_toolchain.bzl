@@ -145,7 +145,7 @@ macos_packaging_toolchain = rule(
     doc = "Provides the macOS packaging executables.",
 )
 
-def declare_macos_packaging_toolchain(name, exec_compatible_with = [], **kwargs):
+def declare_macos_packaging_toolchain(name, exec_compatible_with = [], tags = [], **kwargs):
     """Declares a `macos_packaging_toolchain` and its `toolchain()` target.
 
     Args:
@@ -153,13 +153,16 @@ def declare_macos_packaging_toolchain(name, exec_compatible_with = [], **kwargs)
         exec_compatible_with: Constraints on the execution platform; pass
             `["@platforms//os:macos"]` for the native toolchain, or nothing
             for a portable one.
+        tags: Tags for the `toolchain()` target, e.g. `["manual"]` to keep
+            wildcard builds from fetching its prebuilt binaries.
         **kwargs: Forwarded to `macos_packaging_toolchain`.
     """
     impl_name = name + "_impl"
-    macos_packaging_toolchain(name = impl_name, **kwargs)
+    macos_packaging_toolchain(name = impl_name, tags = tags, **kwargs)
     native.toolchain(
         name = name,
         exec_compatible_with = exec_compatible_with,
+        tags = tags,
         toolchain = ":" + impl_name,
         toolchain_type = MACOS_PACKAGING_TOOLCHAIN_TYPE,
     )

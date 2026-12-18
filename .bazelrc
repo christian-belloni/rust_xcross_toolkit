@@ -5,6 +5,11 @@ common --enable_platform_specific_config
 # the current version don't exist until the release is published.
 common --extra_toolchains=//toolchains:source_built_uniffi_toolchain
 
+# Same for the prebuilt Rust packaging tools on hosts without the native
+# packaging toolchain (macOS keeps the native codesign toolchain).
+common:linux --extra_toolchains=//toolchains:portable_source_built_toolchain
+common:windows --extra_toolchains=//toolchains:portable_source_built_toolchain
+
 # Keep the action environment hermetic.
 build --incompatible_strict_action_env
 

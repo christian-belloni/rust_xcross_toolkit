@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 import zipfile
 
+from tools.payload_tree.payload_tree import copy
+
 
 def find_app(names):
     """Returns the top-level .app bundle name in a zip listing."""
@@ -113,11 +115,15 @@ def main():
         raise SystemExit("cannot determine the version; pass --version")
 
     with tempfile.TemporaryDirectory() as work:
+        # Sandboxed payload files are symlinks; pkgbuild would archive the
+        # links instead of the application.
+        staged = os.path.join(work, "payload")
+        copy(args.payload_dir, staged)
         component = os.path.join(work, "component.pkg")
         subprocess.run(
             [
                 find_tool("pkgbuild"),
-                "--root", args.payload_dir,
+                "--root", staged,
                 "--identifier", identifier,
                 "--version", version,
                 "--install-location", args.install_location,

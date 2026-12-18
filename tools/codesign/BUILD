@@ -3,6 +3,7 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 py_library(
     name = "codesign_lib",
     srcs = ["codesign.py"],
+    deps = ["//tools/payload_tree"],
 )
 
 # Native backend: Apple's codesign. The macOS packaging toolchain selects it,

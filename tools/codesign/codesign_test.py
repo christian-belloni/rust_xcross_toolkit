@@ -225,9 +225,14 @@ class SignatureDetailsTest(unittest.TestCase):
 
     def test_rcodesign_details_missing_everything(self):
         details = rcodesign_details("          flags: CodeSignatureFlags(0x0)\n")
+        self.assertFalse(details["adhoc"])
         self.assertFalse(details["runtime"])
         self.assertFalse(details["timestamp"])
         self.assertEqual(details["authority"], "")
+
+    def test_rcodesign_details_adhoc(self):
+        details = rcodesign_details("          flags: CodeSignatureFlags(ADHOC)\n")
+        self.assertTrue(details["adhoc"])
 
 
 if __name__ == "__main__":

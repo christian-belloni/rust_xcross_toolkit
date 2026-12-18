@@ -5,6 +5,7 @@ py_binary(
     srcs = ["macos_pkg.py"],
     main = "macos_pkg.py",
     visibility = ["//visibility:public"],
+    deps = ["//tools/payload_tree"],
 )
 
 py_test(

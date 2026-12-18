@@ -100,7 +100,7 @@ Declares an `android_packaging_toolchain` and its `toolchain()` target.
 <pre>
 load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "declare_macos_packaging_toolchain")
 
-declare_macos_packaging_toolchain(<a href="#declare_macos_packaging_toolchain-name">name</a>, <a href="#declare_macos_packaging_toolchain-exec_compatible_with">exec_compatible_with</a>, <a href="#declare_macos_packaging_toolchain-kwargs">**kwargs</a>)
+declare_macos_packaging_toolchain(<a href="#declare_macos_packaging_toolchain-name">name</a>, <a href="#declare_macos_packaging_toolchain-exec_compatible_with">exec_compatible_with</a>, <a href="#declare_macos_packaging_toolchain-tags">tags</a>, <a href="#declare_macos_packaging_toolchain-kwargs">**kwargs</a>)
 </pre>
 
 Declares a `macos_packaging_toolchain` and its `toolchain()` target.
@@ -112,6 +112,7 @@ Declares a `macos_packaging_toolchain` and its `toolchain()` target.
 | :------------- | :------------- | :------------- |
 | <a id="declare_macos_packaging_toolchain-name"></a>name |  Name of the resulting `toolchain` target.   |  none |
 | <a id="declare_macos_packaging_toolchain-exec_compatible_with"></a>exec_compatible_with |  Constraints on the execution platform; pass `["@platforms//os:macos"]` for the native toolchain, or nothing for a portable one.   |  `[]` |
+| <a id="declare_macos_packaging_toolchain-tags"></a>tags |  Tags for the `toolchain()` target, e.g. `["manual"]` to keep wildcard builds from fetching its prebuilt binaries.   |  `[]` |
 | <a id="declare_macos_packaging_toolchain-kwargs"></a>kwargs |  Forwarded to `macos_packaging_toolchain`.   |  none |
 
 

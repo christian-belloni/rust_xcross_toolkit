@@ -3,11 +3,12 @@
 
 import argparse
 import os
-import shutil
 import stat
 import subprocess
 import tempfile
 import zipfile
+
+from tools.payload_tree.payload_tree import copy
 
 
 def find_app(names):
@@ -53,12 +54,7 @@ def extract(archive, staging):
 def stage(payload, staging):
     """Copies an extracted payload into staging and returns the .app name."""
     for name in os.listdir(payload):
-        source = os.path.join(payload, name)
-        destination = os.path.join(staging, name)
-        if os.path.isdir(source) and not os.path.islink(source):
-            shutil.copytree(source, destination, symlinks=True, dirs_exist_ok=True)
-        else:
-            shutil.copy2(source, destination)
+        copy(os.path.join(payload, name), os.path.join(staging, name))
     return find_app(os.listdir(staging))
 
 
