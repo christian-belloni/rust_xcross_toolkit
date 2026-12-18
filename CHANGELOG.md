@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.6 (2026-12-18)
+
+- Fix the release URL in the installation snippet (`v0.7.5` instead of `v0.7.4`)
+- `ci/manually_release_next_version.sh` fixes (URL/tag replacement, binary paths) and a `--binaries-only` retry mode
+
 ## 0.7.5 (2026-12-18)
 
 - Portable notarization uses the new `notary` client (Apple Notary API), so individual App Store Connect API keys work: they authenticate with `sub: user` and no issuer
