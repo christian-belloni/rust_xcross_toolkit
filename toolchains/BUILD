@@ -80,4 +80,14 @@ declare_macos_packaging_toolchain(
     pkg_pack = "//tools/pkg_pack:pkg_pack",
 )
 
-declare_store_upload_toolchain(name = "default_store_upload")
+declare_store_upload_toolchain(
+    name = "default_store_upload",
+    tags = ["manual"],
+    upload = "@store_upload_toolchain//:store_upload",
+)
+
+# Source-built variant, used by this repository's own builds (see .bazelrc).
+declare_store_upload_toolchain(
+    name = "source_built_store_upload",
+    upload = "//tools/store_upload:store_upload",
+)

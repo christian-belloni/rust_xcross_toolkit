@@ -30,7 +30,7 @@ Provides the store upload executable.
 <pre>
 load("@rust_xcross_toolkit//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 
-declare_store_upload_toolchain(<a href="#declare_store_upload_toolchain-name">name</a>, <a href="#declare_store_upload_toolchain-kwargs">**kwargs</a>)
+declare_store_upload_toolchain(<a href="#declare_store_upload_toolchain-name">name</a>, <a href="#declare_store_upload_toolchain-tags">tags</a>, <a href="#declare_store_upload_toolchain-kwargs">**kwargs</a>)
 </pre>
 
 Declares a `store_upload_toolchain` and its `toolchain()` target.
@@ -41,6 +41,7 @@ Declares a `store_upload_toolchain` and its `toolchain()` target.
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
 | <a id="declare_store_upload_toolchain-name"></a>name |  Name of the resulting `toolchain` target.   |  none |
+| <a id="declare_store_upload_toolchain-tags"></a>tags |  Tags for the `toolchain()` target and its implementation, e.g. `["manual"]` to keep wildcard builds from fetching prebuilt binaries.   |  `[]` |
 | <a id="declare_store_upload_toolchain-kwargs"></a>kwargs |  Forwarded to `store_upload_toolchain`.   |  none |
 
 

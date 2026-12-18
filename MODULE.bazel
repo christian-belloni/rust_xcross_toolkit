@@ -251,7 +251,11 @@ prebuilt.tool(
     name = "pkg_pack_toolchain",
     tool = "pkg_pack",
 )
-use_repo(prebuilt, "pkg_pack_toolchain")
+prebuilt.tool(
+    name = "store_upload_toolchain",
+    tool = "store_upload",
+)
+use_repo(prebuilt, "pkg_pack_toolchain", "store_upload_toolchain")
 
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the

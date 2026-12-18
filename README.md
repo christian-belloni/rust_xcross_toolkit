@@ -42,6 +42,9 @@ and `pkg_pack`, any host).
 - To build the packaging tools from source instead, register
   `@rust_xcross_toolkit//toolchains:portable_source_built_toolchain` (also
   needs a Rust toolchain).
+- The store toolchain is prebuilt too; register
+  `@rust_xcross_toolkit//toolchains:source_built_store_upload` to build
+  `store_upload` from source.
 - Register either toolchain from your root module to override the toolkit's
   defaults.
 - For Android packaging, an `@androidsdk` repository (with its toolchains

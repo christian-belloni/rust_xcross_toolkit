@@ -143,6 +143,16 @@ _store_status = rule(
     toolchains = [STORE_UPLOAD_TOOLCHAIN_TYPE],
 )
 
+def _store_upload_tool_impl(ctx):
+    tool = ctx.toolchains[STORE_UPLOAD_TOOLCHAIN_TYPE].upload_file
+    return [DefaultInfo(files = depset([tool]))]
+
+_store_upload_tool = rule(
+    implementation = _store_upload_tool_impl,
+    doc = "Exposes the store toolchain's executable as a file for helper scripts.",
+    toolchains = [STORE_UPLOAD_TOOLCHAIN_TYPE],
+)
+
 def store_status(name, artifact, identity = "", credentials = None, store = "", **kwargs):
     """Declares a status report and a runnable summary.
 
@@ -163,16 +173,17 @@ def store_status(name, artifact, identity = "", credentials = None, store = "", 
         store = store,
         **kwargs
     )
+    _store_upload_tool(name = name + "_tool")
     sh_binary(
         name = name + "_summary",
         srcs = [Label("//rust_xcross_toolkit/store:summary.sh")],
         data = [
             ":" + name,
-            Label("//tools/store_upload:store_upload"),
+            ":" + name + "_tool",
         ],
         env = {
             "STATUS_FILE": "$(rootpath :%s)" % name,
-            "STORE_UPLOAD": "$(rootpath //tools/store_upload:store_upload)",
+            "STORE_UPLOAD": "$(rootpath :%s_tool)" % name,
         },
         tags = ["manual"] + kwargs.get("tags", []),
     )

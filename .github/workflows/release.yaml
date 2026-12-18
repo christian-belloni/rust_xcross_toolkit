@@ -130,6 +130,7 @@ jobs:
             echo '```starlark'
             echo 'register_toolchains("@rust_xcross_toolkit//toolchains:source_built_uniffi_toolchain")'
             echo 'register_toolchains("@rust_xcross_toolkit//toolchains:portable_source_built_toolchain")'
+            echo 'register_toolchains("@rust_xcross_toolkit//toolchains:source_built_store_upload")'
             echo '```'
           } > notes.md
 
