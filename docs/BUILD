@@ -326,6 +326,7 @@ bzl_library(
     deps = [
         ":secret_store_providers",
         ":signing_providers",
+        ":store_providers",
     ],
 )
 

@@ -89,3 +89,24 @@ Turns extracted Apple signing material into SigningInfo.
 | <a id="apple_signing_config-timestamp_url"></a>timestamp_url |  RFC3161 timestamp server, where supported. No default.   | String | optional |  `""`  |
 
 
+<a id="appstore_credentials_from_signing"></a>
+
+## appstore_credentials_from_signing
+
+<pre>
+load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "appstore_credentials_from_signing")
+
+appstore_credentials_from_signing(<a href="#appstore_credentials_from_signing-name">name</a>, <a href="#appstore_credentials_from_signing-signing">signing</a>)
+</pre>
+
+Builds App Store Connect credentials from extracted signing material.
+
+**ATTRIBUTES**
+
+
+| Name  | Description | Type | Mandatory | Default |
+| :------------- | :------------- | :------------- | :------------- | :------------- |
+| <a id="appstore_credentials_from_signing-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="appstore_credentials_from_signing-signing"></a>signing |  An apple_signing target with an App Store Connect key.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+
+
