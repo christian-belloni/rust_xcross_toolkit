@@ -72,6 +72,11 @@ impl ApiError {
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
+
+    /// The message rendered for the user (also used by the dashboards).
+    pub fn message(&self) -> &str {
+        &self.message
+    }
 }
 
 impl From<String> for ApiError {

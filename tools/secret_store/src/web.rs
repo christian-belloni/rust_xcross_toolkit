@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use axum::extract::{Form, Path, State};
+use axum::extract::{Form, Path, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
@@ -33,105 +33,246 @@ impl axum::extract::FromRequestParts<AppState> for WebUser {
     }
 }
 
-const LOGIN: &str = r#"<!doctype html>
-<html><head><title>Secret store</title></head>
+const BASE: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Secret store{% endblock %}</title>
+<link rel="stylesheet" href="/static/pico.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
 <body>
-<h1>Secret store</h1>
-<form method="post" action="/login">
-  <p><label>Email <input name="email" type="email" required></label></p>
-  <p><label>Password <input name="password" type="password" required></label></p>
-  <p><button type="submit">Sign in</button></p>
-</form>
-</body></html>"#;
-
-const DASHBOARD: &str = r#"<!doctype html>
-<html><head><title>Secret store</title></head>
-<body>
-<p>{{ email }} ({{ role }}) - <a href="/logout">Sign out</a>{% if is_admin %} - <a href="/admin">Administration</a>{% endif %}</p>
-<h1>Teams</h1>
+<div class="app">
+<aside class="sidebar">
+<a class="brand" href="/">Secret store</a>
+<nav>
 <ul>
-{%- for team in teams %}
-  <li><a href="/teams/{{ team.name }}">{{ team.name }}</a> ({{ team.role }})</li>
-{%- endfor %}
+<li><a href="/" {% if active == "teams" %}aria-current="page"{% endif %}>Teams</a></li>
+{%- if is_admin %}
+<li><a href="/admin" {% if active == "admin" %}aria-current="page"{% endif %}>Administration</a></li>
+{%- endif %}
 </ul>
-</body></html>"#;
+</nav>
+<footer>
+<small>{{ email }}</small>
+<a href="/logout">Sign out</a>
+</footer>
+</aside>
+<main class="content">
+{% block content %}{% endblock %}
+</main>
+</div>
+</body>
+</html>"#;
 
-const TEAM: &str = r#"<!doctype html>
-<html><head><title>{{ team }}</title></head>
+const LOGIN: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Secret store</title>
+<link rel="stylesheet" href="/static/pico.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
 <body>
-<p><a href="/">Back</a></p>
-<h1>{{ team }}</h1>
-<p>Your role: {{ role }}</p>
-{% if can_admin %}
-<h2>Invite a member</h2>
-<form method="post" action="/teams/{{ team }}/members">
-  <p><label>Email <input name="email" type="email" required></label>
-     <select name="role"><option>member</option><option>admin</option></select>
-     <button type="submit">Add</button></p>
-</form>
+<main class="container">
+<article class="login">
+<hgroup>
+<h1>Secret store</h1>
+<p>Sign in to manage team secrets.</p>
+</hgroup>
+{% if notice %}
+<p class="notice {{ notice_kind }}" role="status">{{ notice }}</p>
 {% endif %}
-<h2>Members</h2>
+<form method="post" action="/login">
+<label>Email <input name="email" type="email" autocomplete="username" required></label>
+<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+<button type="submit">Sign in</button>
+</form>
+</article>
+</main>
+</body>
+</html>"#;
+
+const DASHBOARD: &str = r#"{% extends "base" %}
+{% block title %}Teams - Secret store{% endblock %}
+{% block content %}
+<header class="page-header">
+<hgroup>
+<h1>Teams</h1>
+<p>{{ email }} ({{ role }})</p>
+</hgroup>
+</header>
+{% if teams %}
 <table>
-<tr><th>Email</th><th>Role</th><th>Fingerprint</th><th>Team key</th><th></th></tr>
-{%- for member in members %}
+<thead><tr><th>Team</th><th>Your role</th></tr></thead>
+<tbody>
+{%- for team in teams %}
 <tr>
-  <td>{{ member.email }}</td><td>{{ member.role }}</td>
-  <td><code>{{ member.fingerprint or "not uploaded" }}</code></td>
-  <td>{{ "granted" if member.has_key else "missing" }}</td>
-  <td>{% if can_admin and member.email != email %}<form method="post" action="/teams/{{ team }}/members/{{ member.email }}/remove"><button type="submit">Remove</button></form>{% endif %}</td>
+<td><a href="/teams/{{ team.name }}">{{ team.name }}</a></td>
+<td><small>{{ team.role }}</small></td>
 </tr>
 {%- endfor %}
+</tbody>
 </table>
+{% else %}
+<p class="empty">You are not a member of any team yet.</p>
+{% endif %}
+{% endblock %}"#;
+
+const TEAM: &str = r##"{% extends "base" %}
+{% block title %}{{ team }} - Secret store{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/">Teams</a> / {{ team }}</p>
+<header class="page-header">
+<hgroup>
+<h1>{{ team }}</h1>
+<p>Your role: {{ role }}</p>
+</hgroup>
+{% if can_admin %}
+<form method="post" action="/teams/{{ team }}/members" class="inline-form">
+<input name="email" type="email" placeholder="member@example.com" required>
+<select name="role"><option>member</option><option>admin</option></select>
+<button type="submit">Invite</button>
+</form>
+{% endif %}
+</header>
+
+{% if notice %}
+<p class="notice {{ notice_kind }}" role="status">{{ notice }}</p>
+{% endif %}
+
+<div class="summary">
+<span>{{ summary.members }} members</span>
+<span>{{ summary.secrets }} secrets</span>
+{% if summary.missing > 0 %}
+<span class="label warn">{{ summary.missing }} without team key</span>
+{% else %}
+<span class="label ok">all keys granted</span>
+{% endif %}
+</div>
+
+<nav class="subnav">
+<a href="#members">Members</a>
+<a href="#secrets">Secrets</a>
+<a href="#activity">Activity</a>
+</nav>
+
+<section id="members">
+<h2>Members</h2>
+<table>
+<thead><tr><th>Email</th><th>Role</th><th>Fingerprint</th><th>Team key</th><th></th></tr></thead>
+<tbody>
+{%- for member in members %}
+<tr>
+<td>{{ member.email }}</td>
+<td><small>{{ member.role }}</small></td>
+<td><code>{{ member.fingerprint or "not uploaded" }}</code></td>
+<td>{% if member.has_key %}<span class="label ok">granted</span>{% else %}<span class="label warn">missing</span>{% endif %}</td>
+<td class="actions">
+{%- if can_admin and member.email != email %}
+<form method="post" action="/teams/{{ team }}/members/{{ member.email }}/remove">
+<button type="submit" class="secondary outline">Remove</button>
+</form>
+{%- endif %}
+</td>
+</tr>
+{%- endfor %}
+</tbody>
+</table>
+</section>
+
+<section id="secrets">
 <h2>Secrets</h2>
 {%- for store in stores %}
 <h3>{{ store.name }}</h3>
-<ul>
+<table>
+<thead><tr><th>Name</th><th>Kind</th><th>Version</th><th>Updated</th></tr></thead>
+<tbody>
 {%- for secret in store.secrets %}
-  <li>{{ secret.name }} ({{ secret.kind }}, v{{ secret.version }})</li>
+<tr><td>{{ secret.name }}</td><td><small>{{ secret.kind }}</small></td><td>v{{ secret.version }}</td><td><small>{{ secret.updated_at }}</small></td></tr>
 {%- endfor %}
-</ul>
+</tbody>
+</table>
 {%- endfor %}
-<h2>Activity</h2>
-<ul>
-{%- for entry in audit %}
-  <li>{{ entry.actor }} {{ entry.action }} {{ entry.object }}</li>
-{%- endfor %}
-</ul>
-</body></html>"#;
+{% if not stores %}
+<p class="empty">No secrets yet.</p>
+{% endif %}
+</section>
 
-const ADMIN: &str = r#"<!doctype html>
-<html><head><title>Administration</title></head>
-<body>
-<p><a href="/">Back</a></p>
+<section id="activity">
+<h2>Activity</h2>
+{% if audit %}
+<ul class="activity">
+{%- for entry in audit %}
+<li><code>{{ entry.action }}</code> {{ entry.object }} <small>by {{ entry.actor }}</small></li>
+{%- endfor %}
+</ul>
+{% else %}
+<p class="empty">No activity yet.</p>
+{% endif %}
+</section>
+{% endblock %}"##;
+
+const ADMIN: &str = r#"{% extends "base" %}
+{% block title %}Administration - Secret store{% endblock %}
+{% block content %}
+<header class="page-header">
+<hgroup>
 <h1>Administration</h1>
+<p>Users and teams across the server.</p>
+</hgroup>
+</header>
+
+{% if notice %}
+<p class="notice {{ notice_kind }}" role="status">{{ notice }}</p>
+{% endif %}
+
+<section>
 <h2>Users</h2>
 <table>
-<tr><th>Email</th><th>Role</th><th></th></tr>
+<thead><tr><th>Email</th><th>Role</th><th>Change</th></tr></thead>
+<tbody>
 {%- for user in users %}
 <tr>
-  <td>{{ user.email }}</td><td>{{ user.role }}</td>
-  <td><form method="post" action="/admin/users/{{ user.email }}/role">
-    <select name="role"><option>user</option><option>super_admin</option></select>
-    <button type="submit">Set</button></form></td>
+<td>{{ user.email }}</td>
+<td><small>{{ user.role }}</small></td>
+<td>
+<form method="post" action="/admin/users/{{ user.email }}/role" class="inline-form">
+<select name="role"><option>user</option><option>super_admin</option></select>
+<button type="submit" class="secondary outline">Set</button>
+</form>
+</td>
 </tr>
 {%- endfor %}
+</tbody>
 </table>
+</section>
+
+<section>
 <h2>Teams</h2>
 <ul>
 {%- for team in teams %}
-  <li><a href="/teams/{{ team.name }}">{{ team.name }}</a></li>
+<li><a href="/teams/{{ team.name }}">{{ team.name }}</a></li>
 {%- endfor %}
 </ul>
-</body></html>"#;
+</section>
+{% endblock %}"#;
 
 fn environment() -> &'static minijinja::Environment<'static> {
     static ENV: OnceLock<minijinja::Environment<'static>> = OnceLock::new();
     ENV.get_or_init(|| {
         let mut env = minijinja::Environment::new();
-        env.add_template("login", LOGIN).expect("valid template");
-        env.add_template("dashboard", DASHBOARD).expect("valid template");
-        env.add_template("team", TEAM).expect("valid template");
-        env.add_template("admin", ADMIN).expect("valid template");
+        for (name, template) in [
+            ("admin", ADMIN),
+            ("base", BASE),
+            ("dashboard", DASHBOARD),
+            ("login", LOGIN),
+            ("team", TEAM),
+        ] {
+            env.add_template(name, template).expect("valid template");
+        }
         env
     })
 }
@@ -153,8 +294,63 @@ fn set_cookie(state: &AppState, value: &str) -> String {
     format!("{value}; HttpOnly; SameSite=Strict; Path=/{secure}")
 }
 
-async fn login_page() -> Result<Html<String>, ApiError> {
-    page("login", minijinja::context! {})
+/// Percent-encodes a flash message for a redirect query string.
+fn encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn redirect_with(path: &str, kind: &str, notice: &str) -> Redirect {
+    Redirect::to(&format!("{path}?kind={kind}&notice={}", encode(notice)))
+}
+
+#[derive(Deserialize, Default)]
+struct NoticeQuery {
+    kind: Option<String>,
+    notice: Option<String>,
+}
+
+impl NoticeQuery {
+    fn notice(&self) -> String {
+        self.notice.clone().unwrap_or_default()
+    }
+
+    fn kind(&self) -> String {
+        self.kind.clone().unwrap_or_else(|| "ok".to_string())
+    }
+}
+
+async fn stylesheet() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../static/pico.min.css"),
+    )
+}
+
+async fn app_stylesheet() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../static/app.css"),
+    )
+}
+
+async fn login_page(Query(query): Query<NoticeQuery>) -> Result<Html<String>, ApiError> {
+    page(
+        "login",
+        minijinja::context! {
+            notice => query.notice(),
+            notice_kind => query.kind(),
+        },
+    )
 }
 
 #[derive(Deserialize)]
@@ -167,11 +363,17 @@ async fn login_form(
     State(state): State<AppState>,
     Form(form): Form<LoginForm>,
 ) -> Result<Response, ApiError> {
-    let user = api::authenticate(&state, &form.email, &form.password)?;
-    let token = auth::new_token();
-    state.database.create_token(user.id, &auth::token_hash(&token))?;
-    let cookie = set_cookie(&state, &format!("session={token}"));
-    Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response())
+    match api::authenticate(&state, &form.email, &form.password) {
+        Ok(user) => {
+            let token = auth::new_token();
+            state
+                .database
+                .create_token(user.id, &auth::token_hash(&token))?;
+            let cookie = set_cookie(&state, &format!("session={token}"));
+            Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response())
+        }
+        Err(error) => Ok(redirect_with("/login", "error", error.message()).into_response()),
+    }
 }
 
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -198,9 +400,10 @@ async fn dashboard(
     page(
         "dashboard",
         minijinja::context! {
+            active => "teams",
             email => user.email.clone(),
-            role => user.role.clone(),
             is_admin => user.role == "super_admin",
+            role => user.role.clone(),
             teams => Serde(teams),
         },
     )
@@ -210,6 +413,7 @@ async fn team_page(
     State(state): State<AppState>,
     WebUser(user): WebUser,
     Path(name): Path<String>,
+    Query(query): Query<NoticeQuery>,
 ) -> Result<Html<String>, ApiError> {
     let team = state
         .database
@@ -236,15 +440,21 @@ async fn team_page(
             })
         })
         .collect();
+    let missing = members
+        .iter()
+        .filter(|member| member["has_key"] == json!(false))
+        .count();
 
-    // Secrets grouped by store.
     let mut by_store: std::collections::BTreeMap<String, Vec<serde_json::Value>> =
         std::collections::BTreeMap::new();
-    for secret in state.database.secrets(&format!("team:{team}"))? {
+    let secrets = state.database.secrets(&format!("team:{team}"))?;
+    let secret_count = secrets.len();
+    for secret in secrets {
         by_store.entry(secret.store.clone()).or_default().push(json!({
             "name": secret.name,
             "kind": secret.kind,
             "version": secret.version,
+            "updated_at": secret.updated_at,
         }));
     }
     let stores: Vec<serde_json::Value> = by_store
@@ -269,13 +479,22 @@ async fn team_page(
     page(
         "team",
         minijinja::context! {
-            team => name,
-            email => user.email,
-            role => role.clone(),
-            can_admin => role == "admin",
-            members => Serde(members),
-            stores => Serde(stores),
+            active => "teams",
             audit => Serde(audit),
+            can_admin => role == "admin",
+            email => user.email,
+            is_admin => user.role == "super_admin",
+            members => Serde(members),
+            notice => query.notice(),
+            notice_kind => query.kind(),
+            role => role,
+            stores => Serde(stores),
+            summary => minijinja::context! {
+                members => state.database.members(team)?.len(),
+                missing => missing,
+                secrets => secret_count,
+            },
+            team => name,
         },
     )
 }
@@ -302,15 +521,22 @@ async fn add_member(
     if !matches!(form.role.as_str(), "admin" | "member") {
         return Err(ApiError::bad_request("role must be admin or member"));
     }
-    let member = state
-        .database
-        .user_by_email(&form.email)?
-        .ok_or_else(|| ApiError::bad_request("no such user"))?;
-    state.database.add_member(team, member.id, &form.role)?;
-    state
-        .database
-        .audit(&user.email, "add-member", &format!("team:{team}/{}", form.email))?;
-    Ok(Redirect::to(&format!("/teams/{name}")))
+
+    let result = (|| -> Result<(), ApiError> {
+        let member = state
+            .database
+            .user_by_email(&form.email)?
+            .ok_or_else(|| ApiError::bad_request("no such user"))?;
+        state.database.add_member(team, member.id, &form.role)?;
+        state
+            .database
+            .audit(&user.email, "add-member", &format!("team:{team}/{}", form.email))?;
+        Ok(())
+    })();
+    Ok(match result {
+        Ok(()) => redirect_with(&format!("/teams/{name}"), "ok", &format!("Invited {}", form.email)),
+        Err(error) => redirect_with(&format!("/teams/{name}"), "error", error.message()),
+    })
 }
 
 async fn remove_member(
@@ -325,25 +551,32 @@ async fn remove_member(
     if state.database.member_role(team, user.id)?.as_deref() != Some("admin") {
         return Err(ApiError::forbidden());
     }
-    let member = state
-        .database
-        .user_by_email(&email)?
-        .ok_or_else(ApiError::not_found)?;
-    if member.id == user.id {
-        return Err(ApiError::bad_request("admins cannot remove themselves"));
-    }
-    state.database.remove_member(team, member.id)?;
-    // The team key should be rotated after a removal (secretctl team rotate);
-    // the audit entry records it.
-    state
-        .database
-        .audit(&user.email, "remove-member", &format!("team:{team}/{email}"))?;
-    Ok(Redirect::to(&format!("/teams/{name}")))
+
+    let result = (|| -> Result<(), ApiError> {
+        let member = state
+            .database
+            .user_by_email(&email)?
+            .ok_or_else(ApiError::not_found)?;
+        if member.id == user.id {
+            return Err(ApiError::bad_request("admins cannot remove themselves"));
+        }
+        state.database.remove_member(team, member.id)?;
+        // The team key should be rotated after a removal (secretctl team rotate).
+        state
+            .database
+            .audit(&user.email, "remove-member", &format!("team:{team}/{email}"))?;
+        Ok(())
+    })();
+    Ok(match result {
+        Ok(()) => redirect_with(&format!("/teams/{name}"), "ok", &format!("Removed {email}")),
+        Err(error) => redirect_with(&format!("/teams/{name}"), "error", error.message()),
+    })
 }
 
 async fn admin_page(
     State(state): State<AppState>,
     WebUser(user): WebUser,
+    Query(query): Query<NoticeQuery>,
 ) -> Result<Html<String>, ApiError> {
     if user.role != "super_admin" {
         return Err(ApiError::forbidden());
@@ -362,7 +595,15 @@ async fn admin_page(
         .collect();
     page(
         "admin",
-        minijinja::context! { users => Serde(users), teams => Serde(teams) },
+        minijinja::context! {
+            active => "admin",
+            email => user.email,
+            is_admin => true,
+            notice => query.notice(),
+            notice_kind => query.kind(),
+            teams => Serde(teams),
+            users => Serde(users),
+        },
     )
 }
 
@@ -383,15 +624,21 @@ async fn admin_set_role(
     if !matches!(form.role.as_str(), "user" | "super_admin") {
         return Err(ApiError::bad_request("role must be user or super_admin"));
     }
-    let target = state
-        .database
-        .user_by_email(&email)?
-        .ok_or_else(ApiError::not_found)?;
-    state.database.set_user_role(target.id, &form.role)?;
-    state
-        .database
-        .audit(&user.email, "set-role", &format!("user:{email}"))?;
-    Ok(Redirect::to("/admin"))
+    let result = (|| -> Result<(), ApiError> {
+        let target = state
+            .database
+            .user_by_email(&email)?
+            .ok_or_else(ApiError::not_found)?;
+        state.database.set_user_role(target.id, &form.role)?;
+        state
+            .database
+            .audit(&user.email, "set-role", &format!("user:{email}"))?;
+        Ok(())
+    })();
+    Ok(match result {
+        Ok(()) => redirect_with("/admin", "ok", &format!("{email} is now {}", form.role)),
+        Err(error) => redirect_with("/admin", "error", error.message()),
+    })
 }
 
 pub fn routes() -> Router<AppState> {
@@ -399,9 +646,11 @@ pub fn routes() -> Router<AppState> {
         .route("/", get(dashboard))
         .route("/login", get(login_page).post(login_form))
         .route("/logout", get(logout))
+        .route("/admin", get(admin_page))
+        .route("/admin/users/{email}/role", post(admin_set_role))
+        .route("/static/app.css", get(app_stylesheet))
+        .route("/static/pico.css", get(stylesheet))
         .route("/teams/{team}", get(team_page))
         .route("/teams/{team}/members", post(add_member))
         .route("/teams/{team}/members/{email}/remove", post(remove_member))
-        .route("/admin", get(admin_page))
-        .route("/admin/users/{email}/role", post(admin_set_role))
 }

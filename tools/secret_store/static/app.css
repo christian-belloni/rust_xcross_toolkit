@@ -1,0 +1,214 @@
+/* Dashboard shell on top of Pico CSS. */
+
+.app {
+    display: grid;
+    grid-template-columns: 16rem 1fr;
+    min-height: 100vh;
+}
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem 1rem;
+    border-right: 1px solid var(--pico-muted-border-color);
+}
+
+.sidebar .brand {
+    font-weight: 700;
+    text-decoration: none;
+    color: var(--pico-color);
+}
+
+.sidebar nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.sidebar nav a {
+    display: block;
+    padding: 0.35rem 0.6rem;
+    border-radius: var(--pico-border-radius);
+    text-decoration: none;
+    color: var(--pico-muted-color);
+}
+
+.sidebar nav a:hover {
+    background: var(--pico-secondary-background);
+    color: var(--pico-secondary-inverse);
+}
+
+.sidebar nav a[aria-current="page"] {
+    background: var(--pico-primary-background);
+    color: var(--pico-primary-inverse);
+}
+
+.sidebar footer {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.content {
+    padding: 1.5rem 2rem 3rem;
+    min-width: 0;
+}
+
+@media (max-width: 48rem) {
+    .app {
+        grid-template-columns: 1fr;
+    }
+
+    .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--pico-muted-border-color);
+    }
+
+    .sidebar nav ul {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    .content {
+        padding: 1rem;
+    }
+}
+
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.page-header hgroup {
+    margin-bottom: 0;
+}
+
+.breadcrumb {
+    font-size: 0.85rem;
+    color: var(--pico-muted-color);
+    margin-bottom: 0.25rem;
+}
+
+.inline-form {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 0;
+}
+
+.inline-form input,
+.inline-form select {
+    margin-bottom: 0;
+    width: auto;
+}
+
+.summary {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 1rem 0;
+    color: var(--pico-muted-color);
+    font-size: 0.9rem;
+}
+
+.label {
+    font-size: 0.75rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--pico-secondary-background);
+    color: var(--pico-secondary-inverse);
+}
+
+.label.ok {
+    background: #1e7b3c;
+    color: #fff;
+}
+
+.label.warn {
+    background: #8a5a00;
+    color: #fff;
+}
+
+.subnav {
+    display: flex;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+    position: sticky;
+    top: 0;
+    background: var(--pico-background-color);
+    z-index: 1;
+}
+
+.subnav a {
+    text-decoration: none;
+    color: var(--pico-muted-color);
+}
+
+.subnav a:hover {
+    color: var(--pico-primary);
+}
+
+.notice {
+    padding: 0.6rem 0.9rem;
+    border-radius: var(--pico-border-radius);
+    margin: 0.5rem 0;
+    font-size: 0.9rem;
+    background: var(--pico-secondary-background);
+    color: var(--pico-secondary-inverse);
+}
+
+.notice.ok {
+    background: #1e7b3c;
+    color: #fff;
+}
+
+.notice.error {
+    background: #b3261e;
+    color: #fff;
+}
+
+.empty {
+    color: var(--pico-muted-color);
+    font-style: italic;
+}
+
+.actions {
+    text-align: right;
+}
+
+.actions form {
+    margin: 0;
+}
+
+.actions button {
+    margin: 0;
+    padding: 0.25rem 0.75rem;
+    width: auto;
+}
+
+.activity {
+    padding-left: 1.2rem;
+}
+
+.login {
+    max-width: 26rem;
+    margin: 5rem auto;
+}
+
+section {
+    margin-bottom: 2rem;
+    scroll-margin-top: 3rem;
+}
+
+h3 {
+    margin-top: 1.25rem;
+}

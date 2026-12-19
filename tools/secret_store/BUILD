@@ -39,6 +39,10 @@ _DEPS = [
 rust_binary(
     name = "secret_store",
     srcs = _SRCS,
+    compile_data = [
+        "static/app.css",
+        "static/pico.min.css",
+    ],
     crate_name = "secret_store",
     crate_root = "src/main.rs",
     edition = "2024",
@@ -49,6 +53,10 @@ rust_binary(
 rust_test(
     name = "secret_store_test",
     srcs = _SRCS,
+    compile_data = [
+        "static/app.css",
+        "static/pico.min.css",
+    ],
     crate_name = "secret_store",
     crate_root = "src/main.rs",
     edition = "2024",
