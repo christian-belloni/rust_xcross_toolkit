@@ -144,6 +144,34 @@ use_repo(secrets, "app_secrets")
 - The client is the prebuilt `@secretctl_toolchain//:secretctl` by default;
   `client_path` (or `SECRETCTL_PATH`) overrides it for local builds.
 
+## Apple signing conventions
+
+`//rust_xcross_toolkit/secret_store:apple.bzl` infers signing material from
+conventional names, so a consuming rule only passes the bundle id and team id:
+
+```
+apple/developer-id-application.p12     apple/developer-id-application.password
+apple/developer-id-installer.p12       apple/developer-id-installer.password
+apple/asc-key.p8
+apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision
+apple/profiles/<team-id>/<bundle-id>/development.mobileprovision
+apple/profiles/<team-id>/<bundle-id>/ad-hoc.mobileprovision
+```
+
+```starlark
+apple_signing(name = "signing", bundle_id = "com.example.app", team_id = "TEAM1234",
+              asc_key_id = "ABC123", asc_issuer_id = "...",
+              secrets = "@app_secrets")
+apple_signing_config(name = "installer", signing = ":signing", role = "installer")
+apple_profile(name = "appstore_profile", signing = ":signing", kind = "app-store")
+ios_application(..., provisioning_profile = ":appstore_profile")
+```
+
+`apple_signing` returns `AppleSigningInfo` plus one provider per available
+profile (`AppStoreProfileInfo`, `DevelopmentProfileInfo`, `AdHocProfileInfo`),
+so consumers require the provider they need and never mention the application.
+The key id and issuer id are not secrets, so they are attributes.
+
 ## Deployment
 
 - One static binary plus a JSON config file (`listen`, `database`,

@@ -315,6 +315,27 @@ stardoc(
     deps = [":signing_windows"],
 )
 
+bzl_library(
+    name = "secret_store_providers",
+    srcs = ["//rust_xcross_toolkit/secret_store:providers.bzl"],
+)
+
+bzl_library(
+    name = "secret_store_apple",
+    srcs = ["//rust_xcross_toolkit/secret_store:apple.bzl"],
+    deps = [
+        ":secret_store_providers",
+        ":signing_providers",
+    ],
+)
+
+stardoc(
+    name = "secret_store_apple_doc",
+    out = "secret_store_apple.md",
+    input = "//rust_xcross_toolkit/secret_store:apple.bzl",
+    deps = [":secret_store_apple"],
+)
+
 stardoc(
     name = "store_credentials_doc",
     out = "store_credentials.md",
