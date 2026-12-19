@@ -1,7 +1,6 @@
-load("//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile", "apple_signing", "apple_signing_config")
+load("//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile", "apple_signing", "apple_signing_config", "appstore_credentials_from_signing")
 load("//rust_xcross_toolkit/secret_store:defs.bzl", "secret_file")
 load("//rust_xcross_toolkit/signing:config.bzl", "signing_config")
-load("//rust_xcross_toolkit/store:credentials.bzl", "appstore_credentials")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -46,9 +45,8 @@ apple_profile(
     signing = ":signing_material",
 )
 
-appstore_credentials(
+# The same material also feeds the App Store Connect credentials.
+appstore_credentials_from_signing(
     name = "appstore_credentials",
-    api_key = "//examples/secret_store/fixtures:apple/asc-key.p8",
-    issuer_id = "00000000-0000-0000-0000-000000000000",
-    key_id = "TESTKEY123",
+    signing = ":signing_material",
 )

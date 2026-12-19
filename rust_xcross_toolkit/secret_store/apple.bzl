@@ -18,6 +18,7 @@ name the application or the secret files.
 
 load("//rust_xcross_toolkit/secret_store:providers.bzl", "AdHocProfileInfo", "AppStoreProfileInfo", "AppleSigningInfo", "DevelopmentProfileInfo")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
+load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 
 def _find(files, path):
     """Returns the file whose path ends with `path`, or None."""
@@ -161,4 +162,35 @@ apple_signing_config = rule(
         ),
     },
     doc = "Turns extracted Apple signing material into SigningInfo.",
+)
+
+def _appstore_credentials_from_signing_impl(ctx):
+    signing = ctx.attr.signing[AppleSigningInfo]
+    if not signing.asc_key:
+        fail("appstore_credentials_from_signing '%s': %s has no App Store Connect key" % (
+            ctx.label.name,
+            ctx.attr.signing.label,
+        ))
+    values = {}
+    if signing.asc_key_id:
+        values["key_id"] = signing.asc_key_id
+    if signing.asc_issuer_id:
+        values["issuer_id"] = signing.asc_issuer_id
+    return [StoreCredentialsInfo(
+        env = {},
+        files = {signing.asc_key: "api_key"},
+        store = "appstore",
+        values = values,
+    )]
+
+appstore_credentials_from_signing = rule(
+    implementation = _appstore_credentials_from_signing_impl,
+    attrs = {
+        "signing": attr.label(
+            doc = "An apple_signing target with an App Store Connect key.",
+            mandatory = True,
+            providers = [AppleSigningInfo],
+        ),
+    },
+    doc = "Builds App Store Connect credentials from extracted signing material.",
 )
