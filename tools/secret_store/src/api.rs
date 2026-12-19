@@ -498,12 +498,34 @@ fn default_content_type() -> String {
     "application/octet-stream".to_string()
 }
 
+fn check_secret_name(name: &str) -> Result<(), ApiError> {
+    let valid = !name.is_empty()
+        && !name.starts_with('/')
+        && !name.ends_with('/')
+        && name.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment != "."
+                && segment != ".."
+                && segment
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        });
+    if valid {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(
+            "secret names must be '/'-separated segments of letters, digits, '.', '_' or '-'",
+        ))
+    }
+}
+
 fn put_secret(
     state: &AppState,
     owner: &str,
     name: &str,
     request: PutSecretRequest,
 ) -> Result<Value, ApiError> {
+    check_secret_name(name)?;
     let ciphertext = STANDARD
         .decode(&request.ciphertext)
         .map_err(|_| ApiError::bad_request("ciphertext is not base64"))?;
@@ -631,12 +653,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/teams/{team}/keys/{email}", put(put_team_key))
         .route("/api/v1/teams/{team}/secrets", get(list_team_secrets))
         .route(
-            "/api/v1/teams/{team}/secrets/{name}",
+            "/api/v1/teams/{team}/secrets/{*name}",
             get(get_team_secret).put(put_team_secret),
         )
         .route("/api/v1/user/secrets", get(list_user_secrets))
         .route(
-            "/api/v1/user/secrets/{name}",
+            "/api/v1/user/secrets/{*name}",
             get(get_user_secret).put(put_user_secret),
         )
 }

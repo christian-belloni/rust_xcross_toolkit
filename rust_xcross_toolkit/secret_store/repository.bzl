@@ -3,7 +3,33 @@
 The client (`secretctl`) decrypts locally: the server and this rule only ever
 handle ciphertext. The identity key, credentials and passphrase come from
 attributes or from the environment, mirroring the signing certificate setup.
+
+Secret names may be hierarchical (`apple/profiles/<team>/<bundle>/...`); the
+generated repository mirrors them as directories. With `all = True` every
+secret of the team (optionally filtered by `prefix`) is exported.
 """
+
+# Generated top-level names that would collide with the repository's own files.
+_RESERVED = ["BUILD.bazel", "MODULE.bazel", "REPO.bazel", "WORKSPACE", "secrets"]
+
+def _valid_name(name):
+    if name in _RESERVED:
+        return False
+    for segment in name.split("/"):
+        if not segment or segment in (".", ".."):
+            return False
+        for character in segment.elems():
+            if not (character.isalnum() or character in "._-"):
+                return False
+    return True
+
+def _client_argv(rctx, client, command):
+    argv = [client] + command
+    if rctx.attr.password_path:
+        argv += ["--password-path", rctx.attr.password_path]
+    elif rctx.attr.password_env:
+        argv += ["--password-env", rctx.attr.password_env]
+    return argv
 
 def _secret_store_repository_impl(rctx):
     # Prefer an explicit path: rctx.path() only resolves generated executables
@@ -14,45 +40,58 @@ def _secret_store_repository_impl(rctx):
     team = rctx.attr.team or rctx.attr.name
     identity = rctx.attr.identity or rctx.os.environ.get("SECRETCTL_KEY_PATH", "")
     credentials = rctx.attr.credentials or rctx.os.environ.get("SECRETCTL_CREDENTIALS", "")
-    password_path = rctx.attr.password_path or rctx.os.environ.get("SECRETCTL_PASSWORD_PATH", "")
-    password_env = rctx.attr.password_env
 
     if not identity:
         fail("Set the identity attribute or $SECRETCTL_KEY_PATH for " + rctx.attr.name)
     if not credentials:
         fail("Set the credentials attribute or $SECRETCTL_CREDENTIALS for " + rctx.attr.name)
 
-    names = []
-    for name in sorted(rctx.attr.secrets.keys()):
-        if name in ("", ".", "..") or "/" in name or "\\" in name:
-            fail("Secret file names must be plain file names: " + name)
-        secret = rctx.attr.secrets[name]
-        argv = [
-            client,
-            "get",
-            "--team", team,
-            "--secret", secret,
-            "--output", str(rctx.path(name)),
-            "--key", identity,
-            "--credentials", credentials,
-        ]
-        if password_path:
-            argv += ["--password-path", password_path]
-        elif password_env:
-            argv += ["--password-env", password_env]
+    common = ["--key", identity, "--credentials", credentials]
 
-        result = rctx.execute(argv, timeout = rctx.attr.timeout)
+    if rctx.attr.all:
+        if rctx.attr.secrets:
+            fail("Use either all = True or explicit secrets, not both: " + rctx.attr.name)
+        command = ["export", "--team", team, "--output-dir", str(rctx.path("."))]
+        if rctx.attr.prefix:
+            command += ["--prefix", rctx.attr.prefix]
+        result = rctx.execute(
+            _client_argv(rctx, client, command + common),
+            timeout = rctx.attr.timeout,
+        )
         if result.return_code != 0:
-            fail("Cannot fetch secret {}: {}{}".format(secret, result.stdout, result.stderr))
+            fail("Cannot export secrets: {}{}".format(result.stdout, result.stderr))
+
+        # The client prints one exported name per line.
+        names = [line for line in result.stdout.splitlines() if line]
+    else:
+        names = []
+        for name in sorted(rctx.attr.secrets.keys()):
+            if not _valid_name(name):
+                fail("Invalid secret file name: " + name)
+            secret = rctx.attr.secrets[name]
+            result = rctx.execute(
+                _client_argv(
+                    rctx,
+                    client,
+                    ["get", "--team", team, "--secret", secret, "--output", str(rctx.path(name))] + common,
+                ),
+                timeout = rctx.attr.timeout,
+            )
+            if result.return_code != 0:
+                fail("Cannot fetch secret {}: {}{}".format(secret, result.stdout, result.stderr))
+            names.append(name)
+
+    for name in names:
+        if not _valid_name(name):
+            fail("Invalid secret file name: " + name)
         if not rctx.os.name.lower().startswith("windows"):
             rctx.execute(["chmod", "600", str(rctx.path(name))])
-        names.append(name)
 
     lines = [
         "package(default_visibility = [\"//visibility:public\"])",
         "",
         "filegroup(",
-        "    name = \"all\",",
+        "    name = \"secrets\",",
         "    srcs = [{}],".format(", ".join(["\"{}\"".format(name) for name in names])),
         ")",
         "",
@@ -65,12 +104,15 @@ secret_store_repository = repository_rule(
     implementation = _secret_store_repository_impl,
     environ = [
         "SECRETCTL_CREDENTIALS",
-        "SECRETCTL_PATH",
         "SECRETCTL_KEY_PATH",
         "SECRETCTL_PASSWORD",
         "SECRETCTL_PASSWORD_PATH",
+        "SECRETCTL_PATH",
     ],
     attrs = {
+        "all": attr.bool(
+            doc = "Fetch every secret of the team (optionally filtered by prefix).",
+        ),
         "client": attr.label(
             doc = "The secretctl executable (prebuilt toolchain by default).",
             executable = True,
@@ -91,6 +133,9 @@ secret_store_repository = repository_rule(
         ),
         "password_path": attr.string(
             doc = "File holding the identity passphrase (preferred).",
+        ),
+        "prefix": attr.string(
+            doc = "Only export secrets whose name starts with this prefix (with all = True).",
         ),
         "secrets": attr.string_dict(
             doc = "File name in the repository to secret name on the server.",

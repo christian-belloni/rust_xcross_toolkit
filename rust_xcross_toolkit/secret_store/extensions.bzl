@@ -33,11 +33,21 @@ _team_tag = tag_class(
         "client_path": attr.string(
             doc = "Path to a secretctl executable; overrides the client label. Defaults to $SECRETCTL_PATH.",
         ),
+        "all": attr.bool(
+            default = False,
+            doc = "Fetch every secret of the team instead of an explicit list.",
+        ),
         "credentials": attr.string(
             doc = "Credentials file; defaults to $SECRETCTL_CREDENTIALS.",
         ),
         "identity": attr.string(
             doc = "Identity key file; defaults to $SECRETCTL_KEY_PATH.",
+        ),
+        "prefix": attr.string(
+            doc = "Only export secrets whose name starts with this prefix (with all = True).",
+        ),
+        "secrets": attr.string_dict(
+            doc = "File name in the repository to secret name on the server.",
         ),
         "password_env": attr.string(
             default = "SECRETCTL_PASSWORD",
@@ -78,15 +88,19 @@ def _secrets_extension_impl(mctx):
         for tag in module.tags.secret:
             secrets.setdefault(tag.repo, {})[tag.name] = tag.secret
         for tag in module.tags.team:
+            declared = dict(secrets.get(tag.name, {}))
+            declared.update(tag.secrets)
             secret_store_repository(
                 name = tag.name,
+                all = tag.all,
                 client = tag.client,
                 client_path = tag.client_path,
                 credentials = tag.credentials,
                 identity = tag.identity,
                 password_env = tag.password_env,
                 password_path = tag.password_path,
-                secrets = secrets.get(tag.name, {}),
+                prefix = tag.prefix,
+                secrets = declared,
                 team = tag.team,
                 timeout = tag.timeout,
             )

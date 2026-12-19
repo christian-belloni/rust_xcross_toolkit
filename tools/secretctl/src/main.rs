@@ -5,7 +5,7 @@ mod crypto;
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use base64::Engine;
@@ -31,6 +31,7 @@ usage:
       [--store <store>] [--kind <kind>] [--content-type <type>]
   secretctl get --team <name> --secret <name> --output <file>
   secretctl list --team <name>
+  secretctl export --team <name> --output-dir <dir> [--prefix <path>]
 
 Global options: [--key <identity.key>] [--credentials <file>]
                 [--password-env <name> | --password-path <file>]";
@@ -54,6 +55,8 @@ struct Args {
     store: String,
     kind: String,
     content_type: String,
+    output_dir: String,
+    prefix: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -89,6 +92,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "store" => args.store = value.clone(),
                 "kind" => args.kind = value.clone(),
                 "content-type" => args.content_type = value.clone(),
+                "output-dir" => args.output_dir = value.clone(),
+                "prefix" => args.prefix = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -105,7 +110,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     Ok(args)
 }
 
-/// Team and secret names end up in URL paths, so keep them simple.
+/// Team names end up in URL paths, so keep them simple.
 fn check_name(value: &str, what: &str) -> Result<(), String> {
     if value.is_empty()
         || !value
@@ -117,6 +122,33 @@ fn check_name(value: &str, what: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Secret names may be hierarchical ("apple/profiles/<team>/<bundle>/..."),
+/// one segment per path component.
+fn check_secret_name(value: &str) -> Result<(), String> {
+    let valid = !value.is_empty()
+        && !value.starts_with('/')
+        && !value.ends_with('/')
+        && value.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment != "."
+                && segment != ".."
+                && segment
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        });
+    if valid {
+        Ok(())
+    } else {
+        Err("the secret name must be '/'-separated segments of letters, digits, '.', '_' or '-'".to_string())
+    }
+}
+
+/// Joins a server-provided secret name under a directory, refusing escapes.
+fn safe_join(root: &Path, name: &str) -> Result<PathBuf, String> {
+    check_secret_name(name)?;
+    Ok(root.join(name))
 }
 
 fn home() -> PathBuf {
@@ -405,7 +437,7 @@ fn run(args: &Args) -> Result<(), String> {
         }
         "put" => {
             check_name(&args.team, "the team name")?;
-            check_name(&args.secret, "the secret name")?;
+            check_secret_name(&args.secret)?;
             let credentials = credentials(args)?;
             let client = credentials.client();
             let identity = load_identity(args)?;
@@ -427,7 +459,7 @@ fn run(args: &Args) -> Result<(), String> {
         }
         "get" => {
             check_name(&args.team, "the team name")?;
-            check_name(&args.secret, "the secret name")?;
+            check_secret_name(&args.secret)?;
             let credentials = credentials(args)?;
             let client = credentials.client();
             let identity = load_identity(args)?;
@@ -457,6 +489,44 @@ fn run(args: &Args) -> Result<(), String> {
                     metadata["version"],
                 );
             }
+            Ok(())
+        }
+        "export" => {
+            check_name(&args.team, "the team name")?;
+            if args.output_dir.is_empty() {
+                return Err("--output-dir is required".to_string());
+            }
+            let credentials = credentials(args)?;
+            let client = credentials.client();
+            let identity = load_identity(args)?;
+            // One team-key unwrap for every secret.
+            let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+            let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
+            let root = PathBuf::from(&args.output_dir);
+            let mut exported = 0;
+            for metadata in listing.as_array().into_iter().flatten() {
+                let name = metadata["name"].as_str().unwrap_or("");
+                if !args.prefix.is_empty() && !name.starts_with(&args.prefix) {
+                    continue;
+                }
+                let response =
+                    client.get(&format!("/api/v1/teams/{}/secrets/{}", args.team, name))?;
+                let ciphertext = STANDARD
+                    .decode(response["ciphertext"].as_str().unwrap_or(""))
+                    .map_err(|e| e.to_string())?;
+                let plaintext = crypto::decrypt(&team_key, &ciphertext)?;
+                let path = safe_join(&root, name)?;
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+                }
+                fs::write(&path, plaintext)
+                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                // Machine-readable for the Bazel repository rule.
+                println!("{name}");
+                exported += 1;
+            }
+            eprintln!("Exported {exported} secrets to {}", root.display());
             Ok(())
         }
         other => Err(format!("unknown subcommand: {other}")),
