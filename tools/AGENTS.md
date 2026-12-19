@@ -24,6 +24,7 @@ Instructions for contributing to the helper tools in `tools/`.
 ## Rust tools
 
 - One `Cargo.toml` + committed `Cargo.lock` per tool; `edition = "2024"`.
+- Prefer named module files (`client.rs`) over `client/mod.rs`.
 - Declare a crate hub in `MODULE.bazel`:
   ```starlark
   crate.from_cargo(
