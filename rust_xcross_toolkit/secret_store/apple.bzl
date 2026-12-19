@@ -110,6 +110,8 @@ def _apple_profile_impl(ctx):
         arguments = [args],
         outputs = [out],
         mnemonic = "ProfileCheck",
+        # The output is a copy of the profile: never cache it.
+        execution_requirements = {"no-cache": "1", "no-remote": "1"},
         progress_message = "Checking provisioning profile for %{label}",
     )
     return [DefaultInfo(files = depset([out]))]

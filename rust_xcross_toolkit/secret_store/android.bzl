@@ -78,6 +78,8 @@ def _android_signing_config_impl(ctx):
             arguments = [args],
             outputs = [keystore],
             mnemonic = "KeystoreCheck",
+            # The output is a copy of the keystore: never cache it.
+            execution_requirements = {"no-cache": "1", "no-remote": "1"},
             progress_message = "Checking the keystore for %{label}",
         )
 

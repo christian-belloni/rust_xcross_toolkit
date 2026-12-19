@@ -226,6 +226,17 @@ either a fix or the reason it is deferred.
 
 ## Security audit log
 
+### Android convention
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | The keystore check validates the password and alias but not that the keystore holds Google's registered upload certificate. | open |
+| medium | The Play service account JSON carries broad Play Console permissions; the store only records it as a team secret. | open |
+| medium | The checked keystore and profile copies were cacheable action outputs (copies of credentials). | fixed: both actions are `no-cache`/`no-remote`. |
+| medium | Suffix matching cannot tell two secret repositories apart (same as Apple). | documented |
+| low | The key alias appears in argv (not a secret). | accepted |
+| - | A wrong password or alias fails before `apksigner`, and the keystore is only copied when valid. | fixed |
+
 ### Phases A-D - fetch-all, pairing and conventions
 
 | Severity | Finding | Status |
