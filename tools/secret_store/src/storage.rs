@@ -1,18 +1,33 @@
 //! Encrypted blob storage for secret values.
 //!
-//! The server only ever stores ciphertext produced by `secretctl`; the
-//! filesystem layout is an implementation detail behind this API so other
-//! backends (S3, ...) can be added later.
+//! The server only ever stores ciphertext produced by `secretctl`. Backends
+//! implement [`BlobStore`]: the filesystem first, S3 alongside.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+/// Storage for secret ciphertexts, addressed by `/`-separated keys.
+pub trait BlobStore: Send + Sync {
+    fn put(&self, key: &str, bytes: &[u8]) -> Result<(), String>;
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String>;
+    fn delete(&self, key: &str) -> Result<(), String>;
+}
+
+/// Rejects keys that could escape the storage root.
+pub(crate) fn check_key(key: &str) -> Result<(), String> {
+    let relative = Path::new(key);
+    if relative.is_absolute() || relative.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return Err(format!("invalid storage key: {key}"));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug)]
-pub struct BlobStore {
+pub struct FilesystemStore {
     root: PathBuf,
 }
 
-impl BlobStore {
+impl FilesystemStore {
     pub fn new(root: impl Into<PathBuf>) -> Result<Self, String> {
         let root = root.into();
         fs::create_dir_all(&root)
@@ -20,20 +35,14 @@ impl BlobStore {
         Ok(Self { root })
     }
 
-    /// Rejects keys that could escape the storage root.
     fn path(&self, key: &str) -> Result<PathBuf, String> {
-        let relative = Path::new(key);
-        if relative.is_absolute()
-            || relative
-                .components()
-                .any(|c| !matches!(c, Component::Normal(_)))
-        {
-            return Err(format!("invalid storage key: {key}"));
-        }
-        Ok(self.root.join(relative))
+        check_key(key)?;
+        Ok(self.root.join(key))
     }
+}
 
-    pub fn put(&self, key: &str, bytes: &[u8]) -> Result<(), String> {
+impl BlobStore for FilesystemStore {
+    fn put(&self, key: &str, bytes: &[u8]) -> Result<(), String> {
         let path = self.path(key)?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
@@ -42,7 +51,7 @@ impl BlobStore {
         fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
     }
 
-    pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
         let path = self.path(key)?;
         match fs::read(&path) {
             Ok(bytes) => Ok(Some(bytes)),
@@ -51,7 +60,7 @@ impl BlobStore {
         }
     }
 
-    pub fn delete(&self, key: &str) -> Result<(), String> {
+    fn delete(&self, key: &str) -> Result<(), String> {
         let path = self.path(key)?;
         match fs::remove_file(&path) {
             Ok(()) => Ok(()),
@@ -68,7 +77,7 @@ mod tests {
     #[test]
     fn roundtrips_blobs() {
         let directory = tempfile::tempdir().unwrap();
-        let store = BlobStore::new(directory.path().join("blobs")).unwrap();
+        let store = FilesystemStore::new(directory.path().join("blobs")).unwrap();
         store.put("secrets/team:1/apple/1", b"ciphertext").unwrap();
         assert_eq!(
             store.get("secrets/team:1/apple/1").unwrap(),
@@ -81,7 +90,7 @@ mod tests {
     #[test]
     fn rejects_escaping_keys() {
         let directory = tempfile::tempdir().unwrap();
-        let store = BlobStore::new(directory.path()).unwrap();
+        let store = FilesystemStore::new(directory.path()).unwrap();
         assert!(store.get("../outside").is_err());
         assert!(store.get("/absolute").is_err());
     }

@@ -4,6 +4,8 @@ mod api;
 mod auth;
 mod config;
 mod db;
+mod postgres_backend;
+mod s3;
 mod storage;
 mod web;
 
@@ -13,9 +15,29 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
+use std::sync::Arc;
+
 use config::Config;
-use db::Database;
-use storage::BlobStore;
+use db::{Database, RedbDatabase};
+use postgres_backend::PostgresDatabase;
+use s3::S3Store;
+use storage::{BlobStore, FilesystemStore};
+
+fn database(url: &str) -> Result<Arc<dyn Database>, String> {
+    if url.starts_with("postgres://") || url.starts_with("postgresql://") {
+        Ok(Arc::new(PostgresDatabase::connect(url)?))
+    } else {
+        Ok(Arc::new(RedbDatabase::open(url)?))
+    }
+}
+
+fn storage(url: &str) -> Result<Arc<dyn BlobStore>, String> {
+    if url.starts_with("s3://") {
+        Ok(Arc::new(S3Store::from_url(url)?))
+    } else {
+        Ok(Arc::new(FilesystemStore::new(url)?))
+    }
+}
 
 const USAGE: &str = "\
 usage:
@@ -39,8 +61,8 @@ fn password(options: &HashMap<String, String>) -> Result<String, String> {
 }
 
 fn serve(config: Config) -> Result<(), String> {
-    let database = Database::open(&config.database)?;
-    let storage = BlobStore::new(&config.storage)?;
+    let database = database(&config.database)?;
+    let storage = storage(&config.storage)?;
     let state = api::AppState {
         database,
         storage,
@@ -95,7 +117,7 @@ fn run(argv: &[String]) -> Result<(), String> {
             if !matches!(role.as_str(), "user" | "super_admin") {
                 return Err("--role must be user or super_admin".to_string());
             }
-            let database = Database::open(&config.database)?;
+            let database = database(&config.database)?;
             if database.user_by_email(email)?.is_some() {
                 return Err(format!("{email} already exists"));
             }

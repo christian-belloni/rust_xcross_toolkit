@@ -12,6 +12,8 @@ _SRCS = [
     "src/config.rs",
     "src/db.rs",
     "src/main.rs",
+    "src/postgres_backend.rs",
+    "src/s3.rs",
     "src/storage.rs",
     "src/web.rs",
 ]
@@ -20,7 +22,10 @@ _DEPS = [
     "@secret_store_crates//argon2",
     "@secret_store_crates//axum",
     "@secret_store_crates//base64",
+    "@secret_store_crates//chrono",
+    "@secret_store_crates//hmac",
     "@secret_store_crates//minijinja",
+    "@secret_store_crates//postgres",
     "@secret_store_crates//rand",
     "@secret_store_crates//redb",
     "@secret_store_crates//serde",
@@ -28,6 +33,7 @@ _DEPS = [
     "@secret_store_crates//sha2",
     "@secret_store_crates//tempfile",
     "@secret_store_crates//tokio",
+    "@secret_store_crates//ureq",
 ]
 
 rust_binary(

@@ -202,9 +202,14 @@ alias is the one non-file input, so it is required.
   `storage`, `base_url`).
 - TLS is terminated by a proxy or ingress; the server speaks plain HTTP.
 - Docker image and a Kubernetes example (Deployment, Service, PVC, Ingress).
-- Pluggable backends behind the `Database` and `BlobStore` APIs: redb (pure
-  Rust) and the filesystem first, SQLite/Postgres and S3 later. Bundled SQLite
-  is not usable here: its C build script fails rules_rs's hermeticity check.
+- Pluggable backends behind the `Database` and `BlobStore` traits:
+  - `database`: a path selects redb (pure Rust, embedded); a
+    `postgres://`/`postgresql://` URL selects PostgreSQL.
+  - `storage`: a path selects the filesystem; an `s3://bucket/prefix` URL
+    selects S3 (credentials from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+    optional `AWS_SESSION_TOKEN`, `AWS_REGION` and `AWS_ENDPOINT_URL`).
+  - Bundled SQLite is not usable here: its C build script fails rules_rs's
+    hermeticity check.
 
 ## Threat model
 
@@ -225,6 +230,16 @@ audit log below with a severity (`critical`, `high`, `medium`, `low`) and
 either a fix or the reason it is deferred.
 
 ## Security audit log
+
+### Phase 6 - S3 and Postgres backends
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | S3 credentials come from the process environment, so the server holds long-lived cloud credentials; instance roles would be better. | open |
+| medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | open: add a connection pool and an async client. |
+| medium | The SigV4 signing for S3 is hand-written; tests assert the request shape, not a signature validated against AWS. | open |
+| medium | `touch_token` is still a no-op on both backends. | open |
+| - | Backend selection is by URL scheme; both blob stores validate keys; the Postgres backend is tested against a real server (users, tokens, teams, members, wrapped keys, versioned secrets, audit) and through the server API. | fixed |
 
 ### Android convention
 

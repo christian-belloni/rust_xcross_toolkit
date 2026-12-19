@@ -32,8 +32,8 @@ fn now() -> u64 {
 
 #[derive(Clone)]
 pub struct AppState {
-    pub database: Database,
-    pub storage: BlobStore,
+    pub database: Arc<dyn Database>,
+    pub storage: Arc<dyn BlobStore>,
     pub config: Config,
     /// Failed login attempts per email: (count, window start).
     pub logins: Arc<Mutex<HashMap<String, (u32, u64)>>>,

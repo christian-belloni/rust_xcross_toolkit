@@ -88,48 +88,13 @@ pub struct AuditEntry {
 }
 
 #[derive(Clone)]
-pub struct Database {
+pub struct RedbDatabase {
     inner: Arc<Redb>,
 }
 
-impl Database {
-    pub fn open(path: &str) -> Result<Self, String> {
-        let inner = Redb::create(path).map_err(|e| format!("cannot open {path}: {e}"))?;
-        // Materialize every table so read-only transactions always find them.
-        let write = inner.begin_write().map_err(|e| e.to_string())?;
-        {
-            write.open_table(USERS).map_err(|e| e.to_string())?;
-            write.open_table(USERS_BY_EMAIL).map_err(|e| e.to_string())?;
-            write.open_table(TOKENS).map_err(|e| e.to_string())?;
-            write.open_table(IDENTITIES).map_err(|e| e.to_string())?;
-            write.open_table(TEAMS).map_err(|e| e.to_string())?;
-            write.open_table(TEAMS_BY_NAME).map_err(|e| e.to_string())?;
-            write.open_table(MEMBERS).map_err(|e| e.to_string())?;
-            write.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
-            write.open_table(SECRETS).map_err(|e| e.to_string())?;
-            write.open_table(AUDIT).map_err(|e| e.to_string())?;
-            write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
-        }
-        write.commit().map_err(|e| e.to_string())?;
-        Ok(Self {
-            inner: Arc::new(inner),
-        })
-    }
+impl Database for RedbDatabase {
 
-    fn next_id(&self, write: &redb::WriteTransaction, table: &str) -> Result<u64, String> {
-        let mut ids = write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
-        let id = ids
-            .get(table)
-            .map_err(|e| e.to_string())?
-            .map(|value| value.value())
-            .unwrap_or(1);
-        ids.insert(table, id + 1).map_err(|e| e.to_string())?;
-        Ok(id)
-    }
-
-    // -- users ---------------------------------------------------------------
-
-    pub fn create_user(&self, email: &str, password_hash: &str, role: &str) -> Result<u64, String> {
+    fn create_user(&self, email: &str, password_hash: &str, role: &str) -> Result<u64, String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         let id = self.next_id(&write, "users")?;
         let record = serde_json::to_string(&UserRecord {
@@ -147,27 +112,7 @@ impl Database {
         write.commit().map_err(|e| e.to_string())?;
         Ok(id)
     }
-
-    fn user_from(read: &redb::ReadTransaction, id: u64) -> Result<Option<User>, String> {
-        let users = read.open_table(USERS).map_err(|e| e.to_string())?;
-        let record = users
-            .get(id)
-            .map_err(|e| e.to_string())?
-            .map(|value| value.value().to_string());
-        drop(users);
-        let Some(record) = record else {
-            return Ok(None);
-        };
-        let record: UserRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
-        Ok(Some(User {
-            id,
-            email: record.email,
-            password_hash: record.password_hash,
-            role: record.role,
-        }))
-    }
-
-    pub fn user_by_email(&self, email: &str) -> Result<Option<User>, String> {
+    fn user_by_email(&self, email: &str) -> Result<Option<User>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let by_email = read.open_table(USERS_BY_EMAIL).map_err(|e| e.to_string())?;
         let id = by_email
@@ -180,8 +125,7 @@ impl Database {
             None => Ok(None),
         }
     }
-
-    pub fn set_identity(&self, user: u64, public_key: &[u8], fingerprint: &str) -> Result<(), String> {
+    fn set_identity(&self, user: u64, public_key: &[u8], fingerprint: &str) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         {
             let mut identities = write.open_table(IDENTITIES).map_err(|e| e.to_string())?;
@@ -196,8 +140,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn identity(&self, user: u64) -> Result<Option<(Vec<u8>, String)>, String> {
+    fn identity(&self, user: u64) -> Result<Option<(Vec<u8>, String)>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let identities = read.open_table(IDENTITIES).map_err(|e| e.to_string())?;
         let record = identities
@@ -214,10 +157,7 @@ impl Database {
             None => Ok(None),
         }
     }
-
-    // -- tokens --------------------------------------------------------------
-
-    pub fn create_token(&self, user: u64, token_hash: &str) -> Result<(), String> {
+    fn create_token(&self, user: u64, token_hash: &str) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         {
             let record = serde_json::to_string(&TokenRecord {
@@ -232,8 +172,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn delete_token(&self, token_hash: &str) -> Result<(), String> {
+    fn delete_token(&self, token_hash: &str) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         {
             let mut tokens = write.open_table(TOKENS).map_err(|e| e.to_string())?;
@@ -241,8 +180,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn user_by_token_hash(&self, token_hash: &str) -> Result<Option<User>, String> {
+    fn user_by_token_hash(&self, token_hash: &str) -> Result<Option<User>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let tokens = read.open_table(TOKENS).map_err(|e| e.to_string())?;
         let record = tokens
@@ -259,15 +197,10 @@ impl Database {
         }
         Self::user_from(&read, record.user)
     }
-
-    /// Tokens are opaque; the last use time is not tracked in the MVP.
-    pub fn touch_token(&self, _token_hash: &str) -> Result<(), String> {
+    fn touch_token(&self, _token_hash: &str) -> Result<(), String> {
         Ok(())
     }
-
-    // -- teams ---------------------------------------------------------------
-
-    pub fn create_team(&self, name: &str, owner: u64) -> Result<u64, String> {
+    fn create_team(&self, name: &str, owner: u64) -> Result<u64, String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         let id = self.next_id(&write, "teams")?;
         {
@@ -281,8 +214,7 @@ impl Database {
         write.commit().map_err(|e| e.to_string())?;
         Ok(id)
     }
-
-    pub fn team_id_by_name(&self, name: &str) -> Result<Option<u64>, String> {
+    fn team_id_by_name(&self, name: &str) -> Result<Option<u64>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let by_name = read.open_table(TEAMS_BY_NAME).map_err(|e| e.to_string())?;
         Ok(by_name
@@ -290,8 +222,7 @@ impl Database {
             .map_err(|e| e.to_string())?
             .map(|value| value.value()))
     }
-
-    pub fn teams_for_user(&self, user: u64) -> Result<Vec<(u64, String, String)>, String> {
+    fn teams_for_user(&self, user: u64) -> Result<Vec<(u64, String, String)>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let members = read.open_table(MEMBERS).map_err(|e| e.to_string())?;
         let teams = read.open_table(TEAMS).map_err(|e| e.to_string())?;
@@ -313,8 +244,7 @@ impl Database {
         result.sort_by(|a, b| a.1.cmp(&b.1));
         Ok(result)
     }
-
-    pub fn member_role(&self, team: u64, user: u64) -> Result<Option<String>, String> {
+    fn member_role(&self, team: u64, user: u64) -> Result<Option<String>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let members = read.open_table(MEMBERS).map_err(|e| e.to_string())?;
         Ok(members
@@ -322,8 +252,7 @@ impl Database {
             .map_err(|e| e.to_string())?
             .map(|value| value.value().to_string()))
     }
-
-    pub fn add_member(&self, team: u64, user: u64, role: &str) -> Result<(), String> {
+    fn add_member(&self, team: u64, user: u64, role: &str) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         {
             let mut members = write.open_table(MEMBERS).map_err(|e| e.to_string())?;
@@ -333,8 +262,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn remove_member(&self, team: u64, user: u64) -> Result<(), String> {
+    fn remove_member(&self, team: u64, user: u64) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         {
             let mut members = write.open_table(MEMBERS).map_err(|e| e.to_string())?;
@@ -345,8 +273,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn members(&self, team: u64) -> Result<Vec<Member>, String> {
+    fn members(&self, team: u64) -> Result<Vec<Member>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let members = read.open_table(MEMBERS).map_err(|e| e.to_string())?;
         let identities = read.open_table(IDENTITIES).map_err(|e| e.to_string())?;
@@ -375,8 +302,7 @@ impl Database {
         result.sort_by(|a, b| a.email.cmp(&b.email));
         Ok(result)
     }
-
-    pub fn users(&self) -> Result<Vec<User>, String> {
+    fn users(&self) -> Result<Vec<User>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let users = read.open_table(USERS).map_err(|e| e.to_string())?;
         let mut ids = Vec::new();
@@ -393,8 +319,7 @@ impl Database {
         result.sort_by(|a, b| a.email.cmp(&b.email));
         Ok(result)
     }
-
-    pub fn set_user_role(&self, user: u64, role: &str) -> Result<(), String> {
+    fn set_user_role(&self, user: u64, role: &str) -> Result<(), String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let users = read.open_table(USERS).map_err(|e| e.to_string())?;
         let record = users
@@ -418,8 +343,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn teams(&self) -> Result<Vec<(u64, String)>, String> {
+    fn teams(&self) -> Result<Vec<(u64, String)>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let teams = read.open_table(TEAMS).map_err(|e| e.to_string())?;
         let mut result = Vec::new();
@@ -430,10 +354,7 @@ impl Database {
         result.sort_by(|a, b| a.1.cmp(&b.1));
         Ok(result)
     }
-
-    // -- audit ---------------------------------------------------------------
-
-    pub fn audit(&self, actor: &str, action: &str, object: &str) -> Result<(), String> {
+    fn audit(&self, actor: &str, action: &str, object: &str) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         let id = self.next_id(&write, "audit")?;
         {
@@ -450,9 +371,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    /// Most recent entries first.
-    pub fn audit_entries(&self, limit: usize) -> Result<Vec<AuditEntry>, String> {
+    fn audit_entries(&self, limit: usize) -> Result<Vec<AuditEntry>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let audit = read.open_table(AUDIT).map_err(|e| e.to_string())?;
         let mut result = Vec::new();
@@ -462,10 +381,7 @@ impl Database {
         }
         Ok(result)
     }
-
-    // -- wrapped keys --------------------------------------------------------
-
-    pub fn put_wrapped_key(
+    fn put_wrapped_key(
         &self,
         owner: &str,
         user: u64,
@@ -480,8 +396,7 @@ impl Database {
         }
         write.commit().map_err(|e| e.to_string())
     }
-
-    pub fn wrapped_key(
+    fn wrapped_key(
         &self,
         owner: &str,
         user: u64,
@@ -494,11 +409,8 @@ impl Database {
             .map_err(|e| e.to_string())?
             .map(|value| value.value().to_vec()))
     }
-
-    // -- secrets -------------------------------------------------------------
-
     #[allow(clippy::too_many_arguments)]
-    pub fn put_secret(
+    fn put_secret(
         &self,
         owner: &str,
         name: &str,
@@ -539,8 +451,7 @@ impl Database {
         write.commit().map_err(|e| e.to_string())?;
         Ok(version)
     }
-
-    pub fn secret(&self, owner: &str, name: &str) -> Result<Option<SecretMetadata>, String> {
+    fn secret(&self, owner: &str, name: &str) -> Result<Option<SecretMetadata>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let secrets = read.open_table(SECRETS).map_err(|e| e.to_string())?;
         secrets
@@ -549,8 +460,7 @@ impl Database {
             .map(|value| serde_json::from_str(value.value()).map_err(|e| e.to_string()))
             .transpose()
     }
-
-    pub fn secrets(&self, owner: &str) -> Result<Vec<SecretMetadata>, String> {
+    fn secrets(&self, owner: &str) -> Result<Vec<SecretMetadata>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let secrets = read.open_table(SECRETS).map_err(|e| e.to_string())?;
         let mut result = Vec::new();
@@ -566,14 +476,118 @@ impl Database {
     }
 }
 
+
+impl RedbDatabase {
+    pub fn open(path: &str) -> Result<Self, String> {
+        let inner = Redb::create(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+        // Materialize every table so read-only transactions always find them.
+        let write = inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            write.open_table(USERS).map_err(|e| e.to_string())?;
+            write.open_table(USERS_BY_EMAIL).map_err(|e| e.to_string())?;
+            write.open_table(TOKENS).map_err(|e| e.to_string())?;
+            write.open_table(IDENTITIES).map_err(|e| e.to_string())?;
+            write.open_table(TEAMS).map_err(|e| e.to_string())?;
+            write.open_table(TEAMS_BY_NAME).map_err(|e| e.to_string())?;
+            write.open_table(MEMBERS).map_err(|e| e.to_string())?;
+            write.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
+            write.open_table(SECRETS).map_err(|e| e.to_string())?;
+            write.open_table(AUDIT).map_err(|e| e.to_string())?;
+            write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())?;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+    fn next_id(&self, write: &redb::WriteTransaction, table: &str) -> Result<u64, String> {
+        let mut ids = write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
+        let id = ids
+            .get(table)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value())
+            .unwrap_or(1);
+        ids.insert(table, id + 1).map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+    fn user_from(read: &redb::ReadTransaction, id: u64) -> Result<Option<User>, String> {
+        let users = read.open_table(USERS).map_err(|e| e.to_string())?;
+        let record = users
+            .get(id)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_string());
+        drop(users);
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        let record: UserRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
+        Ok(Some(User {
+            id,
+            email: record.email,
+            password_hash: record.password_hash,
+            role: record.role,
+        }))
+    }
+}
+
+pub trait Database: Send + Sync {
+    fn create_user(&self, email: &str, password_hash: &str, role: &str) -> Result<u64, String>;
+    fn user_by_email(&self, email: &str) -> Result<Option<User>, String>;
+    fn set_identity(&self, user: u64, public_key: &[u8], fingerprint: &str) -> Result<(), String>;
+    fn identity(&self, user: u64) -> Result<Option<(Vec<u8>, String)>, String>;
+    fn create_token(&self, user: u64, token_hash: &str) -> Result<(), String>;
+    fn delete_token(&self, token_hash: &str) -> Result<(), String>;
+    fn user_by_token_hash(&self, token_hash: &str) -> Result<Option<User>, String>;
+    fn touch_token(&self, _token_hash: &str) -> Result<(), String>;
+    fn create_team(&self, name: &str, owner: u64) -> Result<u64, String>;
+    fn team_id_by_name(&self, name: &str) -> Result<Option<u64>, String>;
+    fn teams_for_user(&self, user: u64) -> Result<Vec<(u64, String, String)>, String>;
+    fn member_role(&self, team: u64, user: u64) -> Result<Option<String>, String>;
+    fn add_member(&self, team: u64, user: u64, role: &str) -> Result<(), String>;
+    fn remove_member(&self, team: u64, user: u64) -> Result<(), String>;
+    fn members(&self, team: u64) -> Result<Vec<Member>, String>;
+    fn users(&self) -> Result<Vec<User>, String>;
+    fn set_user_role(&self, user: u64, role: &str) -> Result<(), String>;
+    fn teams(&self) -> Result<Vec<(u64, String)>, String>;
+    fn audit(&self, actor: &str, action: &str, object: &str) -> Result<(), String>;
+    fn audit_entries(&self, limit: usize) -> Result<Vec<AuditEntry>, String>;
+    fn put_wrapped_key(
+        &self,
+        owner: &str,
+        user: u64,
+        key_type: &str,
+        ciphertext: &[u8],
+    ) -> Result<(), String>;
+    fn wrapped_key(
+        &self,
+        owner: &str,
+        user: u64,
+        key_type: &str,
+    ) -> Result<Option<Vec<u8>>, String>;
+    #[allow(clippy::too_many_arguments)]
+    fn put_secret(
+        &self,
+        owner: &str,
+        name: &str,
+        store: &str,
+        kind: &str,
+        content_type: &str,
+        blob_key: &str,
+    ) -> Result<u64, String>;
+    fn secret(&self, owner: &str, name: &str) -> Result<Option<SecretMetadata>, String>;
+    fn secrets(&self, owner: &str) -> Result<Vec<SecretMetadata>, String>;
+}
+
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn database() -> (tempfile::TempDir, Database) {
+    fn database() -> (tempfile::TempDir, RedbDatabase) {
         let directory = tempfile::tempdir().unwrap();
         let database =
-            Database::open(directory.path().join("store.db").to_str().unwrap()).unwrap();
+            RedbDatabase::open(directory.path().join("store.db").to_str().unwrap()).unwrap();
         (directory, database)
     }
 
