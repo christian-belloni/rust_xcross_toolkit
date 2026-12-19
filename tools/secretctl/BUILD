@@ -13,8 +13,11 @@ _DEPS = [
     "@secretctl_crates//hkdf",
     "@secretctl_crates//ml-kem",
     "@secretctl_crates//rand",
+    "@secretctl_crates//serde",
+    "@secretctl_crates//serde_json",
     "@secretctl_crates//sha2",
     "@secretctl_crates//tempfile",
+    "@secretctl_crates//ureq",
     "@secretctl_crates//x25519-dalek",
     "@secretctl_crates//zeroize",
 ]
@@ -22,6 +25,7 @@ _DEPS = [
 rust_binary(
     name = "secretctl",
     srcs = [
+        "src/client.rs",
         "src/crypto.rs",
         "src/main.rs",
     ],
@@ -34,6 +38,7 @@ rust_binary(
 rust_test(
     name = "secretctl_test",
     srcs = [
+        "src/client.rs",
         "src/crypto.rs",
         "src/main.rs",
     ],

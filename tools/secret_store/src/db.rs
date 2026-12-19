@@ -53,6 +53,7 @@ pub struct Member {
     pub email: String,
     pub role: String,
     pub fingerprint: Option<String>,
+    pub public_key: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -359,16 +360,16 @@ impl Database {
             let Some(user) = Self::user_from(&read, user)? else {
                 continue;
             };
-            let fingerprint = identities
+            let identity = identities
                 .get(user.id)
                 .map_err(|e| e.to_string())?
-                .and_then(|value| serde_json::from_str::<IdentityRecord>(value.value()).ok())
-                .map(|record| record.fingerprint);
+                .and_then(|value| serde_json::from_str::<IdentityRecord>(value.value()).ok());
             result.push(Member {
                 id: user.id,
                 email: user.email,
                 role: role.value().to_string(),
-                fingerprint,
+                fingerprint: identity.as_ref().map(|record| record.fingerprint.clone()),
+                public_key: identity.map(|record| record.public_key),
             });
         }
         result.sort_by(|a, b| a.email.cmp(&b.email));

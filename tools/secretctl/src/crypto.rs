@@ -167,6 +167,10 @@ impl Identity {
     /// Writes the identity, encrypted with `password`, readable only by the
     /// owner.
     pub fn save(&self, path: &Path, password: &[u8]) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        }
         let salt = {
             let mut salt = [0u8; SALT_LEN];
             rand::rng().fill_bytes(&mut salt);
@@ -214,7 +218,7 @@ impl Identity {
     }
 }
 
-fn write_private(path: &Path, contents: &[u8]) -> Result<(), String> {
+pub(crate) fn write_private(path: &Path, contents: &[u8]) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::io::Write;
@@ -233,6 +237,29 @@ fn write_private(path: &Path, contents: &[u8]) -> Result<(), String> {
     {
         fs::write(path, contents).map_err(|e| format!("cannot write {}: {e}", path.display()))
     }
+}
+
+/// Encrypts `plaintext` with a 32-byte key (nonce prefixed to the output).
+pub fn encrypt(key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, String> {
+    let key: [u8; KEY_LEN] = key
+        .try_into()
+        .map_err(|_| "the encryption key must be 32 bytes".to_string())?;
+    seal(&key, plaintext)
+}
+
+/// Decrypts data produced by [`encrypt`].
+pub fn decrypt(key: &[u8], sealed: &[u8]) -> Result<Vec<u8>, String> {
+    let key: [u8; KEY_LEN] = key
+        .try_into()
+        .map_err(|_| "the encryption key must be 32 bytes".to_string())?;
+    open(&key, sealed)
+}
+
+/// A fresh random 32-byte key.
+pub fn random_key() -> [u8; KEY_LEN] {
+    let mut key = [0u8; KEY_LEN];
+    rand::rng().fill_bytes(&mut key);
+    key
 }
 
 fn derive_password_key(

@@ -363,6 +363,7 @@ async fn members(
                 "email": member.email,
                 "role": member.role,
                 "fingerprint": member.fingerprint,
+                "public_key": member.public_key.map(|key| STANDARD.encode(key)),
             })
         })
         .collect();
@@ -436,6 +437,12 @@ async fn team_key(
 #[derive(Deserialize)]
 struct WrappedKeyRequest {
     ciphertext: String,
+    #[serde(default = "default_key_type")]
+    key_type: String,
+}
+
+fn default_key_type() -> String {
+    "team".to_string()
 }
 
 async fn put_team_key(
@@ -450,12 +457,18 @@ async fn put_team_key(
     if state.database.member_role(team, member)?.is_none() {
         return Err(ApiError::bad_request("the user is not a team member"));
     }
+    if !matches!(request.key_type.as_str(), "team" | "team_next") {
+        return Err(ApiError::bad_request("key_type must be team or team_next"));
+    }
     let ciphertext = STANDARD
         .decode(&request.ciphertext)
         .map_err(|_| ApiError::bad_request("ciphertext is not base64"))?;
-    state
-        .database
-        .put_wrapped_key(&format!("team:{team}"), member, "team", &ciphertext)?;
+    state.database.put_wrapped_key(
+        &format!("team:{team}"),
+        member,
+        &request.key_type,
+        &ciphertext,
+    )?;
     state
         .database
         .audit(&user.email, "grant-key", &format!("team:{team}/{email}"))?;

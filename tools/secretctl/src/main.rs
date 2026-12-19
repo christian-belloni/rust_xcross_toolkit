@@ -1,63 +1,142 @@
-//! Client for the secret store: identity and envelope operations.
+//! Client for the secret store: identity, envelopes and server flows.
 
+mod client;
 mod crypto;
 
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use serde_json::json;
+
+use client::{Client, Credentials};
 
 const USAGE: &str = "\
 usage:
   secretctl keygen --output <identity.key> [--password-env <name> | --password-path <file>]
-  secretctl pubkey --key <identity.key> [--output <public.key>] [--password-env <name> | --password-path <file>]
+  secretctl pubkey [--key <identity.key>] [--output <public.key>] [password]
   secretctl wrap --recipient <public.key> --input <file> --output <envelope>
-  secretctl unwrap --key <identity.key> --input <envelope> --output <file> [--password-env <name> | --password-path <file>]";
+  secretctl unwrap --key <identity.key> --input <envelope> --output <file> [password]
+  secretctl publish-key
+  secretctl login --server <url> --email <email> [password] [--credentials <file>]
+  secretctl logout [--credentials <file>]
+  secretctl team create --team <name>
+  secretctl team invite --team <name> --email <email> [--role member|admin]
+  secretctl team grant --team <name> --email <email>
+  secretctl team rotate --team <name>
+  secretctl put --team <name> --secret <name> --input <file>
+      [--store <store>] [--kind <kind>] [--content-type <type>]
+  secretctl get --team <name> --secret <name> --output <file>
+  secretctl list --team <name>
+
+Global options: [--key <identity.key>] [--credentials <file>]
+                [--password-env <name> | --password-path <file>]";
 
 #[derive(Default)]
 struct Args {
     command: String,
+    subcommand: String,
     output: String,
     password_env: String,
     password_path: String,
     key: String,
-    recipient: String,
+    credentials: String,
+    server: String,
+    email: String,
+    team: String,
+    secret: String,
     input: String,
+    recipient: String,
+    role: String,
+    store: String,
+    kind: String,
+    content_type: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut args = Args {
         password_env: "SECRETCTL_PASSWORD".to_string(),
+        role: "member".to_string(),
+        store: "generic".to_string(),
+        kind: "generic".to_string(),
+        content_type: "application/octet-stream".to_string(),
         ..Default::default()
     };
+    let mut positionals = Vec::new();
     let mut index = 0;
-    if let Some(command) = argv.first() {
-        args.command = command.clone();
-        index = 1;
-    }
     while index < argv.len() {
-        let flag = argv[index].as_str();
-        let value = argv
-            .get(index + 1)
-            .ok_or_else(|| format!("{flag} needs a value"))?;
-        match flag {
-            "--output" => args.output = value.clone(),
-            "--password-env" => args.password_env = value.clone(),
-            "--password-path" => args.password_path = value.clone(),
-            "--key" => args.key = value.clone(),
-            "--recipient" => args.recipient = value.clone(),
-            "--input" => args.input = value.clone(),
-            other => return Err(format!("unknown argument: {other}")),
+        let argument = &argv[index];
+        if let Some(flag) = argument.strip_prefix("--") {
+            let value = argv
+                .get(index + 1)
+                .ok_or_else(|| format!("--{flag} needs a value"))?;
+            match flag {
+                "output" => args.output = value.clone(),
+                "password-env" => args.password_env = value.clone(),
+                "password-path" => args.password_path = value.clone(),
+                "key" => args.key = value.clone(),
+                "credentials" => args.credentials = value.clone(),
+                "server" => args.server = value.clone(),
+                "email" => args.email = value.clone(),
+                "team" => args.team = value.clone(),
+                "secret" => args.secret = value.clone(),
+                "input" => args.input = value.clone(),
+                "recipient" => args.recipient = value.clone(),
+                "role" => args.role = value.clone(),
+                "store" => args.store = value.clone(),
+                "kind" => args.kind = value.clone(),
+                "content-type" => args.content_type = value.clone(),
+                other => return Err(format!("unknown argument: --{other}")),
+            }
+            index += 2;
+        } else {
+            positionals.push(argument.clone());
+            index += 1;
         }
-        index += 2;
     }
+    args.command = positionals.first().cloned().unwrap_or_default();
+    args.subcommand = positionals.get(1).cloned().unwrap_or_default();
     if args.command.is_empty() {
         return Err("a subcommand is required".to_string());
     }
     Ok(args)
+}
+
+/// Team and secret names end up in URL paths, so keep them simple.
+fn check_name(value: &str, what: &str) -> Result<(), String> {
+    if value.is_empty()
+        || !value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err(format!(
+            "{what} must be non-empty and use only letters, digits, '.', '_' or '-'"
+        ));
+    }
+    Ok(())
+}
+
+fn home() -> PathBuf {
+    env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+
+fn identity_path(args: &Args) -> PathBuf {
+    if args.key.is_empty() {
+        home().join(".config/secretctl/identity.key")
+    } else {
+        PathBuf::from(&args.key)
+    }
+}
+
+fn credentials_path(args: &Args) -> PathBuf {
+    if args.credentials.is_empty() {
+        home().join(".config/secretctl/credentials.json")
+    } else {
+        PathBuf::from(&args.credentials)
+    }
 }
 
 fn password(args: &Args) -> Result<Vec<u8>, String> {
@@ -70,21 +149,76 @@ fn password(args: &Args) -> Result<Vec<u8>, String> {
     }
     match env::var(&args.password_env) {
         Ok(value) => Ok(value.into_bytes()),
-        Err(_) => Err(format!("environment variable {} is not set", args.password_env)),
+        Err(_) => Err(format!(
+            "environment variable {} is not set",
+            args.password_env
+        )),
     }
+}
+
+fn password_string(args: &Args) -> Result<String, String> {
+    String::from_utf8(password(args)?).map_err(|_| "the password is not UTF-8".to_string())
+}
+
+fn load_identity(args: &Args) -> Result<crypto::Identity, String> {
+    crypto::Identity::load(&identity_path(args), &password(args)?)
+}
+
+fn credentials(args: &Args) -> Result<Credentials, String> {
+    Credentials::load(&credentials_path(args))
+}
+
+/// Makes sure the server knows this identity's public key.
+fn ensure_identity(client: &Client, identity: &crypto::Identity) -> Result<(), String> {
+    let public = identity.public_key();
+    client.put(
+        "/api/v1/keys",
+        &json!({
+            "public_key": STANDARD.encode(public.to_bytes()),
+            "fingerprint": public.fingerprint(),
+        }),
+    )?;
+    Ok(())
+}
+
+fn unwrap_team_key(
+    client: &Client,
+    identity: &crypto::Identity,
+    team: &str,
+) -> Result<Vec<u8>, String> {
+    let response = client.get(&format!("/api/v1/teams/{team}/keys"))?;
+    let ciphertext = response["ciphertext"]
+        .as_str()
+        .ok_or_else(|| format!("no team key for you in {team}; ask an admin to grant it"))?;
+    let envelope = STANDARD
+        .decode(ciphertext)
+        .map_err(|e| format!("invalid wrapped key: {e}"))?;
+    crypto::unwrap(identity, &envelope)
+}
+
+fn public_key_from(value: &str) -> Result<crypto::PublicKey, String> {
+    let bytes = STANDARD
+        .decode(value)
+        .map_err(|e| format!("invalid public key: {e}"))?;
+    crypto::PublicKey::from_bytes(&bytes)
 }
 
 fn run(args: &Args) -> Result<(), String> {
     match args.command.as_str() {
         "keygen" => {
             let identity = crypto::Identity::generate();
-            identity.save(Path::new(&args.output), &password(args)?)?;
-            println!("Wrote identity to {}", args.output);
+            let path = if args.output.is_empty() {
+                identity_path(args)
+            } else {
+                PathBuf::from(&args.output)
+            };
+            identity.save(&path, &password(args)?)?;
+            println!("Wrote identity to {}", path.display());
             println!("Fingerprint: {}", identity.public_key().fingerprint());
             Ok(())
         }
         "pubkey" => {
-            let identity = crypto::Identity::load(Path::new(&args.key), &password(args)?)?;
+            let identity = load_identity(args)?;
             let public = identity.public_key();
             if !args.output.is_empty() {
                 fs::write(&args.output, public.to_bytes())
@@ -97,20 +231,233 @@ fn run(args: &Args) -> Result<(), String> {
             Ok(())
         }
         "wrap" => {
-            let recipient = crypto::PublicKey::from_bytes(&fs::read(&args.recipient).map_err(
-                |e| format!("cannot read {}: {e}", args.recipient),
-            )?)?;
+            let recipient =
+                crypto::PublicKey::from_bytes(&fs::read(&args.recipient).map_err(|e| {
+                    format!("cannot read {}: {e}", args.recipient)
+                })?)?;
             let key = fs::read(&args.input).map_err(|e| format!("cannot read {}: {e}", args.input))?;
             let envelope = crypto::wrap(&recipient, &key)?;
             fs::write(&args.output, envelope)
                 .map_err(|e| format!("cannot write {}: {e}", args.output))
         }
         "unwrap" => {
-            let identity = crypto::Identity::load(Path::new(&args.key), &password(args)?)?;
+            let identity = load_identity(args)?;
             let envelope = fs::read(&args.input)
                 .map_err(|e| format!("cannot read {}: {e}", args.input))?;
             let key = crypto::unwrap(&identity, &envelope)?;
             fs::write(&args.output, key).map_err(|e| format!("cannot write {}: {e}", args.output))
+        }
+        "publish-key" => {
+            let credentials = credentials(args)?;
+            let identity = load_identity(args)?;
+            ensure_identity(&credentials.client(), &identity)?;
+            println!(
+                "Published {} ({})",
+                credentials.email,
+                identity.public_key().fingerprint()
+            );
+            Ok(())
+        }
+        "login" => {
+            if args.server.is_empty() {
+                return Err("--server is required".to_string());
+            }
+            let client = Client::new(&args.server, "");
+            let response = client.post(
+                "/api/v1/auth/login",
+                &json!({ "email": args.email, "password": password_string(args)? }),
+            )?;
+            let token = response["token"]
+                .as_str()
+                .ok_or_else(|| "the server returned no token".to_string())?;
+            Credentials {
+                server: args.server.trim_end_matches('/').to_string(),
+                token: token.to_string(),
+                email: args.email.clone(),
+            }
+            .save(&credentials_path(args))?;
+            println!("Logged in as {} on {}", args.email, args.server);
+            Ok(())
+        }
+        "logout" => {
+            fs::remove_file(credentials_path(args))
+                .map_err(|e| format!("cannot remove {}: {e}", credentials_path(args).display()))?;
+            println!("Logged out");
+            Ok(())
+        }
+        "team" => {
+            check_name(&args.team, "the team name")?;
+            let credentials = credentials(args)?;
+            let client = credentials.client();
+            let identity = load_identity(args)?;
+            match args.subcommand.as_str() {
+                "create" => {
+                    ensure_identity(&client, &identity)?;
+                    client.post("/api/v1/teams", &json!({ "name": args.team }))?;
+                    let key = crypto::random_key();
+                    let wrapped = crypto::wrap(&identity.public_key(), &key)?;
+                    client.put(
+                        &format!("/api/v1/teams/{}/keys/{}", args.team, credentials.email),
+                        &json!({ "ciphertext": STANDARD.encode(wrapped) }),
+                    )?;
+                    println!("Created team {} with a new team key", args.team);
+                    Ok(())
+                }
+                "invite" => {
+                    client.post(
+                        &format!("/api/v1/teams/{}/members", args.team),
+                        &json!({ "email": args.email, "role": args.role }),
+                    )?;
+                    println!(
+                        "Added {} to {}; grant the team key with `secretctl team grant --team {} --email {}`",
+                        args.email, args.team, args.team, args.email
+                    );
+                    Ok(())
+                }
+                "grant" => {
+                    let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+                    let members = client.get(&format!("/api/v1/teams/{}/members", args.team))?;
+                    let member = members
+                        .as_array()
+                        .and_then(|members| {
+                            members.iter().find(|member| member["email"] == args.email.as_str())
+                        })
+                        .ok_or_else(|| format!("{} is not a member of {}", args.email, args.team))?;
+                    let public = member["public_key"]
+                        .as_str()
+                        .ok_or_else(|| format!("{} has not uploaded a public key", args.email))?;
+                    let wrapped = crypto::wrap(&public_key_from(public)?, &team_key)?;
+                    client.put(
+                        &format!("/api/v1/teams/{}/keys/{}", args.team, args.email),
+                        &json!({ "ciphertext": STANDARD.encode(wrapped) }),
+                    )?;
+                    println!("Granted the team key of {} to {}", args.team, args.email);
+                    Ok(())
+                }
+                "rotate" => {
+                    let old_key = unwrap_team_key(&client, &identity, &args.team)?;
+                    let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
+                    let mut secrets = Vec::new();
+                    for metadata in listing.as_array().into_iter().flatten() {
+                        let name = metadata["name"].as_str().unwrap_or("");
+                        let response =
+                            client.get(&format!("/api/v1/teams/{}/secrets/{}", args.team, name))?;
+                        let ciphertext = STANDARD
+                            .decode(response["ciphertext"].as_str().unwrap_or(""))
+                            .map_err(|e| e.to_string())?;
+                        secrets.push((
+                            name.to_string(),
+                            metadata.clone(),
+                            crypto::decrypt(&old_key, &ciphertext)?,
+                        ));
+                    }
+
+                    // Stage the new key for every member first: the current key
+                    // stays valid until the secrets are re-encrypted and the
+                    // staged keys are promoted, so a failure never loses data.
+                    let new_key = crypto::random_key();
+                    let members = client.get(&format!("/api/v1/teams/{}/members", args.team))?;
+                    let mut staged = Vec::new();
+                    for member in members.as_array().into_iter().flatten() {
+                        let Some(public) = member["public_key"].as_str() else {
+                            continue;
+                        };
+                        let email = member["email"].as_str().unwrap_or("").to_string();
+                        let wrapped = crypto::wrap(&public_key_from(public)?, &new_key)?;
+                        client.put(
+                            &format!("/api/v1/teams/{}/keys/{}", args.team, email),
+                            &json!({
+                                "ciphertext": STANDARD.encode(&wrapped),
+                                "key_type": "team_next",
+                            }),
+                        )?;
+                        staged.push((email, wrapped));
+                    }
+
+                    for (name, metadata, plaintext) in &secrets {
+                        let ciphertext = crypto::encrypt(&new_key, plaintext)?;
+                        client.put(
+                            &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
+                            &json!({
+                                "ciphertext": STANDARD.encode(ciphertext),
+                                "store": metadata["store"],
+                                "kind": metadata["kind"],
+                                "content_type": metadata["content_type"],
+                            }),
+                        )?;
+                    }
+
+                    for (email, wrapped) in &staged {
+                        client.put(
+                            &format!("/api/v1/teams/{}/keys/{}", args.team, email),
+                            &json!({ "ciphertext": STANDARD.encode(wrapped) }),
+                        )?;
+                    }
+                    println!(
+                        "Rotated the team key of {} ({} secrets re-encrypted)",
+                        args.team,
+                        secrets.len()
+                    );
+                    Ok(())
+                }
+                other => Err(format!("unknown team subcommand: {other}")),
+            }
+        }
+        "put" => {
+            check_name(&args.team, "the team name")?;
+            check_name(&args.secret, "the secret name")?;
+            let credentials = credentials(args)?;
+            let client = credentials.client();
+            let identity = load_identity(args)?;
+            let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+            let plaintext =
+                fs::read(&args.input).map_err(|e| format!("cannot read {}: {e}", args.input))?;
+            let ciphertext = crypto::encrypt(&team_key, &plaintext)?;
+            let response = client.put(
+                &format!("/api/v1/teams/{}/secrets/{}", args.team, args.secret),
+                &json!({
+                    "ciphertext": STANDARD.encode(ciphertext),
+                    "store": args.store,
+                    "kind": args.kind,
+                    "content_type": args.content_type,
+                }),
+            )?;
+            println!("Wrote {} (version {})", args.secret, response["version"]);
+            Ok(())
+        }
+        "get" => {
+            check_name(&args.team, "the team name")?;
+            check_name(&args.secret, "the secret name")?;
+            let credentials = credentials(args)?;
+            let client = credentials.client();
+            let identity = load_identity(args)?;
+            let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+            let response =
+                client.get(&format!("/api/v1/teams/{}/secrets/{}", args.team, args.secret))?;
+            let ciphertext = STANDARD
+                .decode(response["ciphertext"].as_str().unwrap_or(""))
+                .map_err(|e| e.to_string())?;
+            let plaintext = crypto::decrypt(&team_key, &ciphertext)?;
+            fs::write(&args.output, plaintext)
+                .map_err(|e| format!("cannot write {}: {e}", args.output))?;
+            println!("Wrote {} to {}", args.secret, args.output);
+            Ok(())
+        }
+        "list" => {
+            check_name(&args.team, "the team name")?;
+            let credentials = credentials(args)?;
+            let client = credentials.client();
+            let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
+            for metadata in listing.as_array().into_iter().flatten() {
+                println!(
+                    "{} ({}, {}, v{})",
+                    metadata["name"].as_str().unwrap_or(""),
+                    metadata["store"].as_str().unwrap_or(""),
+                    metadata["kind"].as_str().unwrap_or(""),
+                    metadata["version"],
+                );
+            }
+            Ok(())
         }
         other => Err(format!("unknown subcommand: {other}")),
     }
