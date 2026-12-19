@@ -324,6 +324,10 @@ prebuilt.tool(
     tool = "dmg_pack",
 )
 prebuilt.tool(
+    name = "secretctl_toolchain",
+    tool = "secretctl",
+)
+prebuilt.tool(
     name = "notary_toolchain",
     tool = "notary",
 )
@@ -331,7 +335,7 @@ prebuilt.tool(
     name = "store_upload_toolchain",
     tool = "store_upload",
 )
-use_repo(prebuilt, "dmg_pack_toolchain", "notary_toolchain", "pkg_pack_toolchain", "store_upload_toolchain")
+use_repo(prebuilt, "dmg_pack_toolchain", "notary_toolchain", "pkg_pack_toolchain", "secretctl_toolchain", "store_upload_toolchain")
 
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the

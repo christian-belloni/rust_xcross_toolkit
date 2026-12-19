@@ -47,3 +47,9 @@ rust_test(
     edition = "2024",
     deps = _DEPS,
 )
+
+filegroup(
+    name = "secretctl_bin",
+    srcs = [":secretctl"],
+    visibility = ["//visibility:public"],
+)

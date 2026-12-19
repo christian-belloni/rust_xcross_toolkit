@@ -41,6 +41,17 @@ BINARIES = {
             "toolchains/prebuilt_binaries.bzl": None,
         },
     },
+    "secretctl": {
+        "crate_hub": "secretctl_crates",
+        "paths": [
+            "tools/secretctl/Cargo.lock",
+            "tools/secretctl/Cargo.toml",
+            "tools/secretctl/src",
+        ],
+        "load_insensitive": {
+            "toolchains/prebuilt_binaries.bzl": None,
+        },
+    },
     "store-upload": {
         "crate_hub": "store_upload_crates",
         "paths": [

@@ -40,6 +40,7 @@ jobs:
       pkg_pack: ${{ steps.detect.outputs.pkg_pack }}
       dmg_pack: ${{ steps.detect.outputs.dmg_pack }}
       notary: ${{ steps.detect.outputs.notary }}
+      secretctl: ${{ steps.detect.outputs.secretctl }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,7 +54,7 @@ jobs:
           previous=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || echo "")
           echo "previous_tag=$previous" >> "$GITHUB_OUTPUT"
           # binary:release asset prefix
-          for entry in uniffi-bindgen:uniffi-bindgen store-upload:store_upload pkg-pack:pkg_pack dmg-pack:dmg_pack notary:notary; do
+          for entry in uniffi-bindgen:uniffi-bindgen store-upload:store_upload pkg-pack:pkg_pack dmg-pack:dmg_pack notary:notary secretctl:secretctl; do
             binary="${entry%%:*}"
             asset="${entry##*:}"
             key="${binary//-/_}"
@@ -665,6 +666,110 @@ jobs:
           mkdir -p dist previous
           gh release download "$previous" -R "$GITHUB_REPOSITORY" \
             --pattern 'notary-*.tar.gz' --dir previous || true
+          for file in previous/*.tar.gz; do
+            [ -e "$file" ] || continue
+            name=$(basename "$file")
+            cp "$file" "dist/${name/${previous_version}/${version}}"
+          done
+      - name: Attach to release
+        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.tar.gz
+          overwrite_files: true
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+
+  binaries_secretctl:
+    name: Binary secretctl (${{ matrix.triple }})
+    needs:
+      - detect_changes
+      - release
+    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.secretctl == 'true' && !inputs.skip_binaries }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            triple: aarch64-apple-darwin
+          - os: macos-latest
+            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
+            triple: x86_64-apple-darwin
+          - os: ubuntu-latest
+            triple: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            triple: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            platform: >-
+              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
+              --extra_toolchains=@llvm//toolchain:all
+              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
+            triple: x86_64-pc-windows-gnullvm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag_name || github.ref_name }}
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: rust_xcross_toolkit-${{ runner.os }}
+          external-cache: true
+          repository-cache: true
+      - name: Build
+        run: bazel build -c opt //tools/secretctl:secretctl ${{ matrix.platform }}
+      - name: Package
+        shell: bash
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          mkdir -p dist
+          bin=bazel-bin/tools/secretctl/secretctl
+          files=()
+          if [ -f "${bin}.exe" ]; then
+            cp "${bin}.exe" dist/secretctl.exe
+            files+=(secretctl.exe)
+          else
+            cp "$bin" dist/secretctl
+            files+=(secretctl)
+          fi
+          cp LICENSE dist/
+          files+=(LICENSE)
+          tar -C dist -czf "dist/secretctl-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: secretctl-${{ matrix.triple }}
+          path: dist/*.tar.gz
+
+  attach_secretctl:
+    name: Attach secretctl binaries
+    needs:
+      - binaries_secretctl
+      - detect_changes
+    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_secretctl.result == 'success' || needs.binaries_secretctl.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.detect_changes.outputs.secretctl == 'true' }}
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Reuse the previous release's binaries
+        if: ${{ needs.detect_changes.outputs.secretctl != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag_name || github.ref_name }}"
+          version="${tag#v}"
+          previous="${{ needs.detect_changes.outputs.previous_tag }}"
+          if [ -z "$previous" ]; then
+            echo "No previous release, nothing to reuse"
+            exit 0
+          fi
+          previous_version="${previous#v}"
+          mkdir -p dist previous
+          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
+            --pattern 'secretctl-*.tar.gz' --dir previous || true
           for file in previous/*.tar.gz; do
             [ -e "$file" ] || continue
             name=$(basename "$file")

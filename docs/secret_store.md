@@ -4,7 +4,7 @@ A zero-knowledge secrets service for build credentials (certificates,
 passwords, API keys), partitioned by teams and users, with a Bazel
 integration that fetches secrets at build time.
 
-Status: phases 1-4 implemented on the `secret-store` branch (crypto core, server MVP, administration, client flows).
+Status: phases 1-5 implemented on the `secret-store` branch (crypto core, server MVP, administration, client flows, Bazel integration).
 
 ## Binaries
 
@@ -119,6 +119,26 @@ GET  /api/v1/keys                  PUT  /api/v1/keys
 Dashboards: `/login`, `/` (user), `/teams/{t}` (team admin), `/admin`
 (super admin). Server-rendered HTML, embedded in the binary.
 
+## Bazel integration
+
+`//rust_xcross_toolkit/secret_store:extensions.bzl` fetches and decrypts
+secrets during the fetch phase:
+
+```starlark
+secrets = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:extensions.bzl", "secrets")
+secrets.team(name = "app_secrets", team = "my_team")
+secrets.secret(repo = "app_secrets", name = "apple_cert.p12", secret = "apple_cert")
+use_repo(secrets, "app_secrets")
+```
+
+- The generated repository holds the decrypted files (mode 0600) and an `all`
+  filegroup; `signing_config` can consume them.
+- The identity key, credentials and passphrase come from attributes or from
+  `SECRETCTL_KEY_PATH`, `SECRETCTL_CREDENTIALS`, `SECRETCTL_PASSWORD` (or
+  `SECRETCTL_PASSWORD_PATH`), the same convention as the signing certificate.
+- The client is the prebuilt `@secretctl_toolchain//:secretctl` by default;
+  `client_path` (or `SECRETCTL_PATH`) overrides it for local builds.
+
 ## Deployment
 
 - One static binary plus a JSON config file (`listen`, `database`,
@@ -148,6 +168,17 @@ audit log below with a severity (`critical`, `high`, `medium`, `low`) and
 either a fix or the reason it is deferred.
 
 ## Security audit log
+
+### Phase 5 - Bazel integration
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | Decrypted secrets are written into the output base's external repository; file permissions are now 0600, but anything that can read the output base could read them. | mitigated, residual risk |
+| high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | open |
+| medium | The generated package is public: every target in the workspace can read the fetched secrets. | open |
+| medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | open (documented) |
+| medium | `client_path` (and `SECRETCTL_PATH`) bypass the hermetic client label. | open (documented) |
+| - | Secret file names are validated to stay inside the generated repository. | fixed |
 
 ### Phase 4 - client flows
 
