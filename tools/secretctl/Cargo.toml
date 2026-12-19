@@ -1,0 +1,21 @@
+[package]
+name = "secretctl"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "secretctl"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm = "0.11.1"
+argon2 = "0.6.0"
+base64 = "0.23.1"
+hkdf = "0.13.0"
+ml-kem = { version = "0.3.8", features = ["getrandom"] }
+rand = "0.10.5"
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+zeroize = "1.9.2"

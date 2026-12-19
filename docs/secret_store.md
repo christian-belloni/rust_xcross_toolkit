@@ -1,0 +1,173 @@
+# Secret store
+
+A zero-knowledge secrets service for build credentials (certificates,
+passwords, API keys), partitioned by teams and users, with a Bazel
+integration that fetches secrets at build time.
+
+Status: design. Nothing here is implemented yet.
+
+## Binaries
+
+| Binary | Package | Role |
+| :-- | :-- | :-- |
+| `secret_store` | `//tools/secret_store` | Server: HTTP API, dashboards, storage |
+| `secretctl` | `//tools/secretctl` | Client: identity, encryption, team management, Bazel fetch |
+
+The server never receives plaintext secrets or private keys. All encryption
+and decryption happens in `secretctl` on a local machine, before upload.
+
+## Cryptography
+
+### Primitives
+
+- **Hybrid PQ KEM**: ML-KEM-768 (FIPS 203) combined with X25519. Both shared
+  secrets are concatenated and run through HKDF-SHA256 to derive a 32-byte
+  key. The hybrid hedges ML-KEM against implementation risk and X25519 against
+  future quantum attacks.
+- **AEAD**: AES-256-GCM (hardware accelerated on Apple silicon and x86-64).
+  Nonces are 96-bit random values; a key is never used twice for the same
+  nonce.
+- **Password protection**: Argon2id with a per-file salt, then AES-256-GCM.
+
+### Key hierarchy
+
+```
+identity keypair (per user, private key never leaves the machine)
+  └─ wraps ─┐
+team key (32 random bytes, one per team)  ◄─┘
+  └─ encrypts → team secrets (store credentials, certificates, ...)
+user key (per user, wrapped by the identity)
+  └─ encrypts → user secrets (debug certificates, ...)
+```
+
+- A **team key** is wrapped once per member (a `wrapped_keys` row), so a member
+  can unwrap it with their identity private key.
+- A **user key** is wrapped by the owner's identity only.
+- Removing a member rotates the team key and re-wraps it for the remaining
+  members; secrets are re-encrypted on their next write (or eagerly by the
+  rotation command).
+- **Recovery**: there is none for the identity private key. A team admin can
+  re-wrap the team key for a member who generated a new identity. Losing the
+  identity also loses the user's own secrets.
+
+### Envelope format
+
+Versioned, self-describing, stored as an opaque blob:
+
+```
+magic "SSK1" | version | x25519 ephemeral public (32) | ml-kem ciphertext (1088)
+| nonce (12) | AES-256-GCM ciphertext
+```
+
+The server treats it as bytes; only `secretctl` parses it.
+
+## Out-of-band public-key exchange
+
+The server never distributes trust material. The flow is:
+
+1. **Key generation.** The user runs `secretctl keygen`. It creates an
+   identity keypair (ML-KEM-768 + X25519) and stores the private key encrypted
+   with the user's passphrase (`~/.config/secretctl/identity.key`, mode 0600).
+   `secretctl pubkey` prints the public bundle and its SHA-256 fingerprint.
+2. **Out-of-band exchange.** The public bundle is sent to the team admin over
+   an independent channel (chat, email, signed message). Both parties compare
+   the fingerprint out of band before trusting it.
+3. **Grant.** The admin runs
+   `secretctl team add-member --team <team> --email <member> --pubkey <file>`.
+   The admin's client unwraps the team key and wraps it to the member's public
+   keys, then uploads the wrapped key.
+4. **Accept.** The member fetches the wrapped team key and secrets with
+   `secretctl get`.
+5. **Revoke.** `secretctl team remove-member` rotates the team key, re-wraps
+   it for the remaining members and marks the old secrets for re-encryption.
+
+The server stores public keys and wrapped keys as opaque data; it cannot
+substitute a key without being detected, because members compare fingerprints.
+
+## Data model
+
+| Table | Columns |
+| :-- | :-- |
+| `users` | id, email, password_hash, role (`user`/`super_admin`), created_at |
+| `identities` | user_id, public_key, fingerprint |
+| `teams` | id, name, created_at |
+| `team_members` | team_id, user_id, role (`admin`/`member`) |
+| `applications` | team_id, platform (`play`/`apple`/`microsoft`/generic), app_id |
+| `secrets` | id, owner (`team:<id>`/`user:<id>`), store (`play`/`apple`/`microsoft`/`generic`), kind, name, version, content_type, ciphertext |
+| `wrapped_keys` | owner, user_id, key_type (`team`/`user`), ciphertext |
+| `api_tokens` | user_id, token_hash, created_at, last_used_at |
+| `audit_log` | actor, action, object, timestamp |
+
+Metadata (names, owners, timestamps) is not encrypted. Secret values are.
+
+## Server API (v1)
+
+```
+POST /api/v1/auth/login              -> bearer token (dashboards use a session cookie)
+GET  /api/v1/me
+GET  /api/v1/teams                  POST /api/v1/teams
+GET  /api/v1/teams/{t}/members      POST /api/v1/teams/{t}/members
+DELETE /api/v1/teams/{t}/members/{u}
+GET  /api/v1/teams/{t}/apps         POST /api/v1/teams/{t}/apps
+GET  /api/v1/teams/{t}/secrets      PUT  /api/v1/teams/{t}/secrets/{name}
+GET  /api/v1/teams/{t}/secrets/{name}
+GET  /api/v1/teams/{t}/keys         PUT  /api/v1/teams/{t}/keys/{user}
+GET  /api/v1/user/secrets           PUT  /api/v1/user/secrets/{name}
+GET  /api/v1/keys                  PUT  /api/v1/keys
+```
+
+Dashboards: `/login`, `/` (user), `/teams/{t}` (team admin), `/admin`
+(super admin). Server-rendered HTML, embedded in the binary.
+
+## Deployment
+
+- One static binary plus a JSON config file (`listen`, `database`,
+  `storage`, `base_url`).
+- TLS is terminated by a proxy or ingress; the server speaks plain HTTP.
+- Docker image and a Kubernetes example (Deployment, Service, PVC, Ingress).
+- Pluggable backends behind `Database` and `BlobStore` traits: SQLite and the
+  filesystem first, Postgres and S3 later.
+
+## Threat model
+
+- **Server compromise**: the attacker gets ciphertext, wrapped keys, public
+  keys and metadata. Decryption needs a member's identity private key.
+- **Malicious server**: can deny service, serve stale ciphertext (rollback) or
+  wrong metadata. Clients pin versions in the audit log to detect rollback.
+- **Team admin**: holds the team key and can read team secrets by design.
+- **Lost device**: only a team admin re-wrap recovers team access.
+- **Post-quantum**: stored ciphertext must stay confidential against future
+  quantum attackers (harvest now, decrypt later), hence the hybrid KEM.
+
+## Development process
+
+After each phase is complete, run a security audit of the new code and report
+critical issues before starting the next phase. Findings are recorded in the
+audit log below with a severity (`critical`, `high`, `medium`, `low`) and
+either a fix or the reason it is deferred.
+
+## Security audit log
+
+### Phase 1 - crypto core
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| critical | The identity private key was written with default file permissions (0644), readable by other users. | fixed: the file is created with mode 0600. |
+| critical | Argon2 parameters were implicit crate defaults and were not recorded, so a parameter change would make existing identity files undecryptable. | fixed: Argon2id (64 MiB, t=3, p=1) is explicit and stored in the file header. |
+| high | The decrypted identity bytes were not zeroized. | fixed: the plaintext is held in `Zeroizing`. |
+| high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | open: members must verify a team key fingerprint out of band (Phase 3). |
+| medium | 96-bit random nonces with a long-lived team key: collision risk grows with the number of secrets. | open: derive per-secret keys before Phase 2. |
+| medium | The hybrid KEM combiner is a custom HKDF construction rather than a standardized combiner (e.g. X-Wing). | open: document the construction; only standard primitives are used. |
+
+## Phases
+
+1. Crypto core in `secretctl` (identity, wrap/unwrap, encrypt/decrypt) with
+   test vectors.
+2. Server MVP: config, SQLite + filesystem, auth, teams/users/secrets API,
+   user dashboard, Dockerfile.
+3. Team and super admin dashboards, invites, rotation, per-store sections,
+   audit log.
+4. Client flows: login, team management, secret get/put, key rotation.
+5. Bazel extension and repository rule (see `docs/toolchains.md` for the
+   existing toolchain pattern).
+6. Postgres/S3 backends, Kubernetes example, end-to-end tests.

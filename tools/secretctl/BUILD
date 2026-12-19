@@ -1,0 +1,44 @@
+load("@rules_rs//rs:rust_binary.bzl", "rust_binary")
+load("@rules_rs//rs:rust_test.bzl", "rust_test")
+
+exports_files([
+    "Cargo.lock",
+    "Cargo.toml",
+])
+
+_DEPS = [
+    "@secretctl_crates//aes-gcm",
+    "@secretctl_crates//argon2",
+    "@secretctl_crates//base64",
+    "@secretctl_crates//hkdf",
+    "@secretctl_crates//ml-kem",
+    "@secretctl_crates//rand",
+    "@secretctl_crates//sha2",
+    "@secretctl_crates//tempfile",
+    "@secretctl_crates//x25519-dalek",
+    "@secretctl_crates//zeroize",
+]
+
+rust_binary(
+    name = "secretctl",
+    srcs = [
+        "src/crypto.rs",
+        "src/main.rs",
+    ],
+    crate_name = "secretctl",
+    edition = "2024",
+    visibility = ["//visibility:public"],
+    deps = _DEPS,
+)
+
+rust_test(
+    name = "secretctl_test",
+    srcs = [
+        "src/crypto.rs",
+        "src/main.rs",
+    ],
+    crate_name = "secretctl",
+    crate_root = "src/main.rs",
+    edition = "2024",
+    deps = _DEPS,
+)

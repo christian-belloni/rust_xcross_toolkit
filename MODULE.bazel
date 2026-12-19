@@ -157,6 +157,24 @@ crate.from_cargo(
 )
 use_repo(crate, "notary_crates")
 
+# Secret store client (secretctl).
+crate.from_cargo(
+    name = "secretctl_crates",
+    cargo_lock = "//tools/secretctl:Cargo.lock",
+    cargo_toml = "//tools/secretctl:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "secretctl_crates")
+
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
 # ---------------------------------------------------------------------------
