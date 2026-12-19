@@ -309,6 +309,17 @@ fn encode(value: &str) -> String {
     out
 }
 
+/// Formats an epoch timestamp as a local date, e.g. "2026-12-20 01:24".
+fn format_time(epoch: u64) -> String {
+    match chrono::DateTime::from_timestamp(epoch as i64, 0) {
+        Some(time) => time
+            .with_timezone(&chrono::Local)
+            .format("%Y-%m-%d %H:%M")
+            .to_string(),
+        None => "-".to_string(),
+    }
+}
+
 fn redirect_with(path: &str, kind: &str, notice: &str) -> Redirect {
     Redirect::to(&format!("{path}?kind={kind}&notice={}", encode(notice)))
 }
@@ -454,7 +465,7 @@ async fn team_page(
             "name": secret.name,
             "kind": secret.kind,
             "version": secret.version,
-            "updated_at": secret.updated_at,
+            "updated_at": format_time(secret.updated_at),
         }));
     }
     let stores: Vec<serde_json::Value> = by_store
@@ -653,4 +664,18 @@ pub fn routes() -> Router<AppState> {
         .route("/teams/{team}", get(team_page))
         .route("/teams/{team}/members", post(add_member))
         .route("/teams/{team}/members/{email}/remove", post(remove_member))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_local_dates() {
+        // Timezone-independent shape: YYYY-MM-DD HH:MM.
+        let formatted = format_time(1_797_723_025);
+        assert_eq!(formatted.len(), 16, "{formatted}");
+        assert_eq!(formatted.as_bytes()[4], b'-');
+        assert_eq!(formatted.as_bytes()[10], b' ');
+    }
 }
