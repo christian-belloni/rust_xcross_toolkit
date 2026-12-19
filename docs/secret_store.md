@@ -4,7 +4,7 @@ A zero-knowledge secrets service for build credentials (certificates,
 passwords, API keys), partitioned by teams and users, with a Bazel
 integration that fetches secrets at build time.
 
-Status: design. Nothing here is implemented yet.
+Status: phases 1-2 implemented on the `secret-store` branch (crypto core and server MVP).
 
 ## Binaries
 
@@ -125,8 +125,9 @@ Dashboards: `/login`, `/` (user), `/teams/{t}` (team admin), `/admin`
   `storage`, `base_url`).
 - TLS is terminated by a proxy or ingress; the server speaks plain HTTP.
 - Docker image and a Kubernetes example (Deployment, Service, PVC, Ingress).
-- Pluggable backends behind `Database` and `BlobStore` traits: SQLite and the
-  filesystem first, Postgres and S3 later.
+- Pluggable backends behind the `Database` and `BlobStore` APIs: redb (pure
+  Rust) and the filesystem first, SQLite/Postgres and S3 later. Bundled SQLite
+  is not usable here: its C build script fails rules_rs's hermeticity check.
 
 ## Threat model
 
@@ -147,6 +148,18 @@ audit log below with a severity (`critical`, `high`, `medium`, `low`) and
 either a fix or the reason it is deferred.
 
 ## Security audit log
+
+### Phase 2 - server MVP
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | API tokens never expire and there is no token management endpoint; a leaked token is valid forever. | open: add expiry and a revoke endpoint. |
+| high | No rate limiting on login, so passwords can be brute-forced. | open |
+| medium | The session cookie lacks `Secure`; it should be set when `base_url` is https. | open |
+| medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | open: rotation workflow (Phase 3). |
+| medium | No audit log yet, so actions are not traceable. | open (Phase 3). |
+| low | Database and blob files use default permissions (they hold only ciphertext and hashes). | open |
+| - | Request bodies are capped at 16 MiB; logout revokes the session token; storage keys are guarded against traversal; tokens are stored hashed and passwords use Argon2id; templates auto-escape. | fixed |
 
 ### Phase 1 - crypto core
 

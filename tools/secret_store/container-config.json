@@ -1,0 +1,6 @@
+{
+  "listen": "0.0.0.0:8080",
+  "database": "/var/lib/secret-store/secret_store.db",
+  "storage": "/var/lib/secret-store/secrets",
+  "base_url": "https://secrets.example.com"
+}

@@ -1,0 +1,522 @@
+//! Embedded database behind a small typed API.
+//!
+//! `redb` is a pure-Rust embedded store, so the server builds hermetically
+//! without a C toolchain. The methods are the seam for other database
+//! backends (SQLite, Postgres) later.
+
+use std::sync::Arc;
+
+use redb::{Database as Redb, ReadableDatabase, ReadableTable, TableDefinition};
+use serde::{Deserialize, Serialize};
+
+const USERS: TableDefinition<u64, &str> = TableDefinition::new("users");
+const USERS_BY_EMAIL: TableDefinition<&str, u64> = TableDefinition::new("users_by_email");
+const TOKENS: TableDefinition<&str, u64> = TableDefinition::new("tokens");
+const IDENTITIES: TableDefinition<u64, &str> = TableDefinition::new("identities");
+const TEAMS: TableDefinition<u64, &str> = TableDefinition::new("teams");
+const TEAMS_BY_NAME: TableDefinition<&str, u64> = TableDefinition::new("teams_by_name");
+const MEMBERS: TableDefinition<(u64, u64), &str> = TableDefinition::new("members");
+const WRAPPED_KEYS: TableDefinition<(&str, u64, &str), &[u8]> =
+    TableDefinition::new("wrapped_keys");
+const SECRETS: TableDefinition<(&str, &str), &str> = TableDefinition::new("secrets");
+const NEXT_ID: TableDefinition<&str, u64> = TableDefinition::new("next_id");
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+#[derive(Clone, Debug)]
+pub struct User {
+    pub id: u64,
+    pub email: String,
+    pub password_hash: String,
+    pub role: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct UserRecord {
+    email: String,
+    password_hash: String,
+    role: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Member {
+    pub email: String,
+    pub role: String,
+    pub fingerprint: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SecretMetadata {
+    pub name: String,
+    pub store: String,
+    pub kind: String,
+    pub version: u64,
+    pub content_type: String,
+    pub blob_key: String,
+    pub updated_at: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct IdentityRecord {
+    public_key: Vec<u8>,
+    fingerprint: String,
+}
+
+#[derive(Clone)]
+pub struct Database {
+    inner: Arc<Redb>,
+}
+
+impl Database {
+    pub fn open(path: &str) -> Result<Self, String> {
+        let inner = Redb::create(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+        // Materialize every table so read-only transactions always find them.
+        let write = inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            write.open_table(USERS).map_err(|e| e.to_string())?;
+            write.open_table(USERS_BY_EMAIL).map_err(|e| e.to_string())?;
+            write.open_table(TOKENS).map_err(|e| e.to_string())?;
+            write.open_table(IDENTITIES).map_err(|e| e.to_string())?;
+            write.open_table(TEAMS).map_err(|e| e.to_string())?;
+            write.open_table(TEAMS_BY_NAME).map_err(|e| e.to_string())?;
+            write.open_table(MEMBERS).map_err(|e| e.to_string())?;
+            write.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
+            write.open_table(SECRETS).map_err(|e| e.to_string())?;
+            write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())?;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+
+    fn next_id(&self, write: &redb::WriteTransaction, table: &str) -> Result<u64, String> {
+        let mut ids = write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
+        let id = ids
+            .get(table)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value())
+            .unwrap_or(1);
+        ids.insert(table, id + 1).map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    // -- users ---------------------------------------------------------------
+
+    pub fn create_user(&self, email: &str, password_hash: &str, role: &str) -> Result<u64, String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        let id = self.next_id(&write, "users")?;
+        let record = serde_json::to_string(&UserRecord {
+            email: email.to_string(),
+            password_hash: password_hash.to_string(),
+            role: role.to_string(),
+        })
+        .map_err(|e| e.to_string())?;
+        {
+            let mut users = write.open_table(USERS).map_err(|e| e.to_string())?;
+            users.insert(id, record.as_str()).map_err(|e| e.to_string())?;
+            let mut by_email = write.open_table(USERS_BY_EMAIL).map_err(|e| e.to_string())?;
+            by_email.insert(email, id).map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    fn user_from(read: &redb::ReadTransaction, id: u64) -> Result<Option<User>, String> {
+        let users = read.open_table(USERS).map_err(|e| e.to_string())?;
+        let record = users
+            .get(id)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_string());
+        drop(users);
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        let record: UserRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
+        Ok(Some(User {
+            id,
+            email: record.email,
+            password_hash: record.password_hash,
+            role: record.role,
+        }))
+    }
+
+    pub fn user_by_email(&self, email: &str) -> Result<Option<User>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let by_email = read.open_table(USERS_BY_EMAIL).map_err(|e| e.to_string())?;
+        let id = by_email
+            .get(email)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value());
+        drop(by_email);
+        match id {
+            Some(id) => Self::user_from(&read, id),
+            None => Ok(None),
+        }
+    }
+
+    pub fn set_identity(&self, user: u64, public_key: &[u8], fingerprint: &str) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut identities = write.open_table(IDENTITIES).map_err(|e| e.to_string())?;
+            let record = serde_json::to_string(&IdentityRecord {
+                public_key: public_key.to_vec(),
+                fingerprint: fingerprint.to_string(),
+            })
+            .map_err(|e| e.to_string())?;
+            identities
+                .insert(user, record.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn identity(&self, user: u64) -> Result<Option<(Vec<u8>, String)>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let identities = read.open_table(IDENTITIES).map_err(|e| e.to_string())?;
+        let record = identities
+            .get(user)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_string());
+        drop(identities);
+        match record {
+            Some(record) => {
+                let record: IdentityRecord =
+                    serde_json::from_str(&record).map_err(|e| e.to_string())?;
+                Ok(Some((record.public_key, record.fingerprint)))
+            }
+            None => Ok(None),
+        }
+    }
+
+    // -- tokens --------------------------------------------------------------
+
+    pub fn create_token(&self, user: u64, token_hash: &str) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut tokens = write.open_table(TOKENS).map_err(|e| e.to_string())?;
+            tokens
+                .insert(token_hash, user)
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn delete_token(&self, token_hash: &str) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut tokens = write.open_table(TOKENS).map_err(|e| e.to_string())?;
+            tokens.remove(token_hash).map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn user_by_token_hash(&self, token_hash: &str) -> Result<Option<User>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let tokens = read.open_table(TOKENS).map_err(|e| e.to_string())?;
+        let user = tokens
+            .get(token_hash)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value());
+        drop(tokens);
+        match user {
+            Some(user) => Self::user_from(&read, user),
+            None => Ok(None),
+        }
+    }
+
+    /// Tokens are opaque; the last use time is not tracked in the MVP.
+    pub fn touch_token(&self, _token_hash: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    // -- teams ---------------------------------------------------------------
+
+    pub fn create_team(&self, name: &str, owner: u64) -> Result<u64, String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        let id = self.next_id(&write, "teams")?;
+        {
+            let mut teams = write.open_table(TEAMS).map_err(|e| e.to_string())?;
+            teams.insert(id, name).map_err(|e| e.to_string())?;
+            let mut by_name = write.open_table(TEAMS_BY_NAME).map_err(|e| e.to_string())?;
+            by_name.insert(name, id).map_err(|e| e.to_string())?;
+            let mut members = write.open_table(MEMBERS).map_err(|e| e.to_string())?;
+            members.insert((id, owner), "admin").map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn team_id_by_name(&self, name: &str) -> Result<Option<u64>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let by_name = read.open_table(TEAMS_BY_NAME).map_err(|e| e.to_string())?;
+        Ok(by_name
+            .get(name)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value()))
+    }
+
+    pub fn teams_for_user(&self, user: u64) -> Result<Vec<(u64, String, String)>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let members = read.open_table(MEMBERS).map_err(|e| e.to_string())?;
+        let teams = read.open_table(TEAMS).map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for member in members.iter().map_err(|e| e.to_string())? {
+            let (key, role) = member.map_err(|e| e.to_string())?;
+            let (team, member_user) = key.value();
+            if member_user != user {
+                continue;
+            }
+            if let Some(name) = teams
+                .get(team)
+                .map_err(|e| e.to_string())?
+                .map(|value| value.value().to_string())
+            {
+                result.push((team, name, role.value().to_string()));
+            }
+        }
+        result.sort_by(|a, b| a.1.cmp(&b.1));
+        Ok(result)
+    }
+
+    pub fn member_role(&self, team: u64, user: u64) -> Result<Option<String>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let members = read.open_table(MEMBERS).map_err(|e| e.to_string())?;
+        Ok(members
+            .get((team, user))
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_string()))
+    }
+
+    pub fn add_member(&self, team: u64, user: u64, role: &str) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut members = write.open_table(MEMBERS).map_err(|e| e.to_string())?;
+            members
+                .insert((team, user), role)
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn remove_member(&self, team: u64, user: u64) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut members = write.open_table(MEMBERS).map_err(|e| e.to_string())?;
+            members.remove((team, user)).map_err(|e| e.to_string())?;
+            let mut keys = write.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
+            keys.remove((format!("team:{team}").as_str(), user, "team"))
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn members(&self, team: u64) -> Result<Vec<Member>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let members = read.open_table(MEMBERS).map_err(|e| e.to_string())?;
+        let identities = read.open_table(IDENTITIES).map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for member in members.iter().map_err(|e| e.to_string())? {
+            let (key, role) = member.map_err(|e| e.to_string())?;
+            let (member_team, user) = key.value();
+            if member_team != team {
+                continue;
+            }
+            let Some(user) = Self::user_from(&read, user)? else {
+                continue;
+            };
+            let fingerprint = identities
+                .get(user.id)
+                .map_err(|e| e.to_string())?
+                .and_then(|value| serde_json::from_str::<IdentityRecord>(value.value()).ok())
+                .map(|record| record.fingerprint);
+            result.push(Member {
+                email: user.email,
+                role: role.value().to_string(),
+                fingerprint,
+            });
+        }
+        result.sort_by(|a, b| a.email.cmp(&b.email));
+        Ok(result)
+    }
+
+    // -- wrapped keys --------------------------------------------------------
+
+    pub fn put_wrapped_key(
+        &self,
+        owner: &str,
+        user: u64,
+        key_type: &str,
+        ciphertext: &[u8],
+    ) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut keys = write.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
+            keys.insert((owner, user, key_type), ciphertext)
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn wrapped_key(
+        &self,
+        owner: &str,
+        user: u64,
+        key_type: &str,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let keys = read.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
+        Ok(keys
+            .get((owner, user, key_type))
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_vec()))
+    }
+
+    // -- secrets -------------------------------------------------------------
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn put_secret(
+        &self,
+        owner: &str,
+        name: &str,
+        store: &str,
+        kind: &str,
+        content_type: &str,
+        blob_key: &str,
+    ) -> Result<u64, String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        let version = {
+            let mut secrets = write.open_table(SECRETS).map_err(|e| e.to_string())?;
+            let previous = secrets
+                .get((owner, name))
+                .map_err(|e| e.to_string())?
+                .map(|value| serde_json::from_str::<SecretMetadata>(value.value()))
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            let version = previous.as_ref().map(|p| p.version + 1).unwrap_or(1);
+            let metadata = SecretMetadata {
+                name: name.to_string(),
+                store: store.to_string(),
+                kind: kind.to_string(),
+                version,
+                content_type: content_type.to_string(),
+                blob_key: blob_key.to_string(),
+                updated_at: now(),
+            };
+            secrets
+                .insert(
+                    (owner, name),
+                    serde_json::to_string(&metadata)
+                        .map_err(|e| e.to_string())?
+                        .as_str(),
+                )
+                .map_err(|e| e.to_string())?;
+            version
+        };
+        write.commit().map_err(|e| e.to_string())?;
+        Ok(version)
+    }
+
+    pub fn secret(&self, owner: &str, name: &str) -> Result<Option<SecretMetadata>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let secrets = read.open_table(SECRETS).map_err(|e| e.to_string())?;
+        secrets
+            .get((owner, name))
+            .map_err(|e| e.to_string())?
+            .map(|value| serde_json::from_str(value.value()).map_err(|e| e.to_string()))
+            .transpose()
+    }
+
+    pub fn secrets(&self, owner: &str) -> Result<Vec<SecretMetadata>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let secrets = read.open_table(SECRETS).map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for entry in secrets.iter().map_err(|e| e.to_string())? {
+            let (key, value) = entry.map_err(|e| e.to_string())?;
+            if key.value().0 != owner {
+                continue;
+            }
+            result.push(serde_json::from_str(value.value()).map_err(|e| e.to_string())?);
+        }
+        result.sort_by(|a: &SecretMetadata, b| a.name.cmp(&b.name));
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn database() -> (tempfile::TempDir, Database) {
+        let directory = tempfile::tempdir().unwrap();
+        let database =
+            Database::open(directory.path().join("store.db").to_str().unwrap()).unwrap();
+        (directory, database)
+    }
+
+    #[test]
+    fn manages_users_and_tokens() {
+        let (_directory, database) = database();
+        let user = database.create_user("a@example.com", "hash", "user").unwrap();
+        assert_eq!(database.user_by_email("a@example.com").unwrap().unwrap().id, user);
+
+        database.create_token(user, "token-hash").unwrap();
+        assert_eq!(database.user_by_token_hash("token-hash").unwrap().unwrap().id, user);
+        assert!(database.user_by_token_hash("other").unwrap().is_none());
+    }
+
+    #[test]
+    fn manages_teams_and_members() {
+        let (_directory, database) = database();
+        let admin = database.create_user("admin@example.com", "hash", "user").unwrap();
+        let member = database.create_user("member@example.com", "hash", "user").unwrap();
+        let team = database.create_team("team", admin).unwrap();
+
+        assert_eq!(database.member_role(team, admin).unwrap().unwrap(), "admin");
+        database.add_member(team, member, "member").unwrap();
+        assert_eq!(database.members(team).unwrap().len(), 2);
+        assert_eq!(database.teams_for_user(member).unwrap().len(), 1);
+
+        database
+            .put_wrapped_key(&format!("team:{team}"), member, "team", b"wrapped")
+            .unwrap();
+        assert_eq!(
+            database
+                .wrapped_key(&format!("team:{team}"), member, "team")
+                .unwrap(),
+            Some(b"wrapped".to_vec())
+        );
+        database.remove_member(team, member).unwrap();
+        assert!(database.member_role(team, member).unwrap().is_none());
+        assert!(database
+            .wrapped_key(&format!("team:{team}"), member, "team")
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn versions_secrets() {
+        let (_directory, database) = database();
+        assert_eq!(
+            database
+                .put_secret("team:1", "apple", "apple", "certificate", "application/pkcs12", "blob/1")
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            database
+                .put_secret("team:1", "apple", "apple", "certificate", "application/pkcs12", "blob/2")
+                .unwrap(),
+            2
+        );
+        let secret = database.secret("team:1", "apple").unwrap().unwrap();
+        assert_eq!(secret.version, 2);
+        assert_eq!(secret.blob_key, "blob/2");
+        assert_eq!(database.secrets("team:1").unwrap().len(), 1);
+    }
+}

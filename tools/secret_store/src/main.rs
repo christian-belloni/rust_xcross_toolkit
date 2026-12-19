@@ -1,0 +1,113 @@
+//! Secret store server: hosts the zero-knowledge secrets API and dashboards.
+
+mod api;
+mod auth;
+mod config;
+mod db;
+mod storage;
+mod web;
+
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::process::ExitCode;
+
+use config::Config;
+use db::Database;
+use storage::BlobStore;
+
+const USAGE: &str = "\
+usage:
+  secret_store serve --config <config.json>
+  secret_store create-admin --config <config.json> --email <email>
+      [--password-env <name> | --password-path <file>]";
+
+fn password(options: &HashMap<String, String>) -> Result<String, String> {
+    if let Some(path) = options.get("--password-path") {
+        return fs::read_to_string(path)
+            .map(|password| password.trim_end().to_string())
+            .map_err(|e| format!("cannot read {path}: {e}"));
+    }
+    if let Some(name) = options.get("--password-env") {
+        return env::var(name).map_err(|_| format!("environment variable {name} is not set"));
+    }
+    env::var("SECRET_STORE_PASSWORD")
+        .map_err(|_| "set --password-env, --password-path or SECRET_STORE_PASSWORD".to_string())
+}
+
+fn serve(config: Config) -> Result<(), String> {
+    let database = Database::open(&config.database)?;
+    let storage = BlobStore::new(&config.storage)?;
+    let state = api::AppState { database, storage };
+    // Secrets are small; cap request bodies to keep the server bounded.
+    let app = api::router()
+        .merge(web::routes())
+        .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024))
+        .with_state(state);
+
+    let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind(&config.listen)
+            .await
+            .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
+        println!("Secret store listening on http://{}", config.listen);
+        axum::serve(listener, app).await.map_err(|e| e.to_string())
+    })
+}
+
+fn run(argv: &[String]) -> Result<(), String> {
+    let command = &argv[0];
+    let mut options = HashMap::new();
+    let mut index = 1;
+    while index < argv.len() {
+        let flag = &argv[index];
+        let value = argv
+            .get(index + 1)
+            .ok_or_else(|| format!("{flag} needs a value"))?;
+        options.insert(flag.clone(), value.clone());
+        index += 2;
+    }
+
+    let config_path = options
+        .get("--config")
+        .ok_or_else(|| "--config is required".to_string())?;
+    let config = Config::load(Path::new(config_path))?;
+
+    match command.as_str() {
+        "serve" => serve(config),
+        "create-admin" => {
+            let email = options
+                .get("--email")
+                .ok_or_else(|| "--email is required".to_string())?;
+            let database = Database::open(&config.database)?;
+            if database.user_by_email(email)?.is_some() {
+                return Err(format!("{email} already exists"));
+            }
+            let hash = auth::hash_password(&password(&options)?)?;
+            database.create_user(email, &hash, "super_admin")?;
+            println!("Created super admin {email}");
+            Ok(())
+        }
+        other => Err(format!("unknown subcommand: {other}")),
+    }
+}
+
+fn main() -> ExitCode {
+    let argv: Vec<String> = env::args().skip(1).collect();
+    if argv.is_empty() || argv.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!("{USAGE}");
+        return if argv.is_empty() {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        };
+    }
+    match run(&argv) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}

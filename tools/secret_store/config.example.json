@@ -1,0 +1,6 @@
+{
+  "listen": "127.0.0.1:8080",
+  "database": "secret_store.db",
+  "storage": "secrets",
+  "base_url": "http://localhost:8080"
+}
