@@ -1,3 +1,4 @@
+load("//rust_xcross_toolkit/secret_store:android.bzl", "android_signing", "android_signing_config_from_secrets", "play_credentials_from_signing")
 load("//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile", "apple_signing", "apple_signing_config", "appstore_credentials_from_signing")
 load("//rust_xcross_toolkit/secret_store:defs.bzl", "secret_file")
 load("//rust_xcross_toolkit/signing:config.bzl", "signing_config")
@@ -49,4 +50,21 @@ apple_profile(
 appstore_credentials_from_signing(
     name = "appstore_credentials",
     signing = ":signing_material",
+)
+
+# Android: one team keystore signs many applications; the alias is required.
+android_signing(
+    name = "android_material",
+    key_alias = "upload",
+    secrets = "//examples/secret_store/fixtures:all",
+)
+
+android_signing_config_from_secrets(
+    name = "android_signing",
+    signing = ":android_material",
+)
+
+play_credentials_from_signing(
+    name = "play_credentials",
+    signing = ":android_material",
 )

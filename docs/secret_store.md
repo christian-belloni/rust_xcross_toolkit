@@ -176,6 +176,26 @@ optional (individual App Store Connect keys have none).
 credentials, and `apple_profile` validates the profile (expiry, bundle id,
 team id) with `profile_check`, outputting a checked copy.
 
+## Android signing conventions
+
+`//rust_xcross_toolkit/secret_store:android.bzl` uses one team-scoped tree
+(one keystore can sign many applications):
+
+```
+android/keystore.jks   android/keystore.password   android/key.password
+android/play-service-account.json
+```
+
+```starlark
+android_signing(name = "android", key_alias = "upload", secrets = "@app_secrets")
+android_signing_config_from_secrets(name = "android_signing", signing = ":android")
+play_credentials_from_signing(name = "play", signing = ":android")
+```
+
+`android_signing` returns `AndroidSigningInfo`; the adapters turn it into
+`SigningInfo` (for `sign_android`) and Play `StoreCredentialsInfo`. The key
+alias is the one non-file input, so it is required.
+
 ## Deployment
 
 - One static binary plus a JSON config file (`listen`, `database`,

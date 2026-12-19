@@ -330,6 +330,23 @@ bzl_library(
     ],
 )
 
+bzl_library(
+    name = "secret_store_android",
+    srcs = ["//rust_xcross_toolkit/secret_store:android.bzl"],
+    deps = [
+        ":secret_store_providers",
+        ":signing_providers",
+        ":store_providers",
+    ],
+)
+
+stardoc(
+    name = "secret_store_android_doc",
+    out = "secret_store_android.md",
+    input = "//rust_xcross_toolkit/secret_store:android.bzl",
+    deps = [":secret_store_android"],
+)
+
 stardoc(
     name = "secret_store_apple_doc",
     out = "secret_store_apple.md",

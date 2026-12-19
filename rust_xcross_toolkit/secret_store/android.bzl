@@ -13,6 +13,8 @@ alias is the one non-file input, so it is a required attribute.
 """
 
 load("//rust_xcross_toolkit/secret_store:providers.bzl", "AndroidSigningInfo")
+load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
+load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 
 def _find(files, path):
     """Returns the file whose path ends with `path`, or None."""
@@ -44,4 +46,71 @@ android_signing = rule(
         ),
     },
     doc = "Assembles Android signing material from conventional secret names.",
+)
+
+def _android_signing_config_impl(ctx):
+    signing = ctx.attr.signing[AndroidSigningInfo]
+    if not signing.keystore:
+        fail("android_signing_config_from_secrets '%s': %s has no keystore" % (
+            ctx.label.name,
+            ctx.attr.signing.label,
+        ))
+    return [SigningInfo(
+        certificate = signing.keystore,
+        extra = {
+            "key_alias": signing.key_alias,
+            "key_password_env": ctx.attr.key_password_env,
+            "key_password_file": signing.key_password,
+            "key_password_path": "",
+            "password_file": signing.store_password,
+        },
+        identity = signing.key_alias,
+        password_env = ctx.attr.password_env,
+        password_path = "",
+        platform = "android",
+        timestamp_url = "",
+    )]
+
+android_signing_config_from_secrets = rule(
+    implementation = _android_signing_config_impl,
+    attrs = {
+        "key_password_env": attr.string(
+            doc = "Environment variable for the key password, when there is no key password file.",
+        ),
+        "password_env": attr.string(
+            doc = "Environment variable for the keystore password, when there is no password file.",
+        ),
+        "signing": attr.label(
+            doc = "An android_signing target.",
+            mandatory = True,
+            providers = [AndroidSigningInfo],
+        ),
+    },
+    doc = "Turns extracted Android signing material into SigningInfo.",
+)
+
+def _play_credentials_impl(ctx):
+    signing = ctx.attr.signing[AndroidSigningInfo]
+    if not signing.play_service_account:
+        fail("play_credentials_from_signing '%s': %s has no Play service account" % (
+            ctx.label.name,
+            ctx.attr.signing.label,
+        ))
+    return [StoreCredentialsInfo(
+        env = {},
+        files = {signing.play_service_account: "service_account"},
+        store = "play",
+        values = {},
+    )]
+
+play_credentials_from_signing = rule(
+    implementation = _play_credentials_impl,
+    attrs = {
+        "signing": attr.label(
+            doc = "An android_signing target with a Play service account.",
+            mandatory = True,
+            providers = [AndroidSigningInfo],
+        ),
+    },
+    doc = "Builds Google Play credentials from extracted signing material.",
 )
