@@ -126,13 +126,18 @@ secrets during the fetch phase:
 
 ```starlark
 secrets = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:extensions.bzl", "secrets")
-secrets.team(name = "app_secrets", team = "my_team")
-secrets.secret(repo = "app_secrets", name = "apple_cert.p12", secret = "apple_cert")
+secrets.team(name = "app_secrets", team = "my_team", all = True, prefix = "apple/")
 use_repo(secrets, "app_secrets")
 ```
 
-- The generated repository holds the decrypted files (mode 0600) and an `all`
-  filegroup; `signing_config` can consume them.
+- `all = True` exports every team secret (optionally filtered by `prefix`);
+  otherwise list files with the `secret` tags or a `secrets = {"file": "name"}`
+  dict on the team tag.
+- Secret names may be hierarchical (`apple/profiles/<team>/<bundle>/...`) and
+  become directories in the generated repository (files are mode 0600 with a
+  `secrets` filegroup).
+- `signing_config`, `appstore_credentials` and rules_apple accept the files
+  directly; see [credentials.md](credentials.md) for the pairing.
 - The identity key, credentials and passphrase come from attributes or from
   `SECRETCTL_KEY_PATH`, `SECRETCTL_CREDENTIALS`, `SECRETCTL_PASSWORD` (or
   `SECRETCTL_PASSWORD_PATH`), the same convention as the signing certificate.

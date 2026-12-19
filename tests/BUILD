@@ -18,5 +18,6 @@ build_test(
         "//examples/hello_world:hello_world_android",
         "//examples/hello_world:hello_world_kotlin",
         "//examples/hello_world:hello_world_swift",
+        "//examples/secret_store:signing",
     ],
 )

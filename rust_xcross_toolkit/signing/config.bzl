@@ -4,12 +4,17 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 
 def _signing_config_impl(ctx):
+    password_file = ctx.file.password_file
+    password_path = ctx.attr.password_path or ctx.attr._password_path[BuildSettingInfo].value
+    if password_file:
+        password_path = password_file.path
     return [SigningInfo(
         certificate = ctx.file.certificate,
         extra = {"keychain": ctx.attr.keychain},
         identity = ctx.attr.identity,
         password_env = ctx.attr.password_env,
-        password_path = ctx.attr.password_path or ctx.attr._password_path[BuildSettingInfo].value,
+        password_file = password_file,
+        password_path = password_path,
         platform = ctx.attr.platform,
         timestamp_url = ctx.attr.timestamp_url,
     )]
@@ -30,6 +35,10 @@ signing_config = rule(
         "password_env": attr.string(
             default = "SIGNING_CERT_PASSWORD",
             doc = "Environment variable holding the certificate password. Pass it with --action_env.",
+        ),
+        "password_file": attr.label(
+            allow_single_file = True,
+            doc = "Password file passed as an action input (e.g. from the secret store); overrides password_path.",
         ),
         "password_path": attr.string(
             doc = "Path to a password file read at execution time; overrides the global flag.",

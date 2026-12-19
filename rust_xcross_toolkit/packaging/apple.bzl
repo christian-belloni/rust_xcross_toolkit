@@ -94,6 +94,8 @@ def _codesign_args(ctx, args, signing, inputs):
         inputs.append(signing.certificate)
     if signing.password_path:
         args.add("--password-path", signing.password_path)
+    if signing.password_file:
+        inputs.append(signing.password_file)
     if signing.password_env:
         args.add("--password-env", signing.password_env)
     if signing.extra.get("keychain"):

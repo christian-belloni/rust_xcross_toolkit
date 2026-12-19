@@ -77,6 +77,8 @@ def _sign_android_impl(ctx):
     password_path = signing.password_path
     key_password_path = signing.extra.get("key_password_path") or password_path
     password_files = []
+    if signing.password_file:
+        password_files.append(signing.password_file)
     if password_file:
         password_files.append(password_file)
     if key_password_file and key_password_file != password_file:

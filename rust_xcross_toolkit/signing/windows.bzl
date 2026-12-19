@@ -23,8 +23,11 @@ def _sign_msix_impl(ctx):
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
 
+    inputs = [package.artifact, signing.certificate]
+    if signing.password_file:
+        inputs.append(signing.password_file)
     ctx.actions.run(
-        inputs = [package.artifact, signing.certificate],
+        inputs = inputs,
         executable = ctx.toolchains[MSIX_TOOLCHAIN_TYPE].sign,
         arguments = [args],
         outputs = [out],
