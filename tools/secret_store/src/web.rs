@@ -13,6 +13,25 @@ use serde_json::json;
 
 use crate::api::{self, ApiError, AppState, CurrentUser};
 use crate::auth;
+use crate::db::User;
+
+/// Like [`CurrentUser`], but sends the browser to the login page instead of
+/// returning 401.
+pub struct WebUser(pub User);
+
+impl axum::extract::FromRequestParts<AppState> for WebUser {
+    type Rejection = Redirect;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        CurrentUser::from_request_parts(parts, state)
+            .await
+            .map(|CurrentUser(user)| WebUser(user))
+            .map_err(|_| Redirect::to("/login"))
+    }
+}
 
 const LOGIN: &str = r#"<!doctype html>
 <html><head><title>Secret store</title></head>
@@ -168,7 +187,7 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
 
 async fn dashboard(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    WebUser(user): WebUser,
 ) -> Result<Html<String>, ApiError> {
     let teams: Vec<serde_json::Value> = state
         .database
@@ -189,7 +208,7 @@ async fn dashboard(
 
 async fn team_page(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    WebUser(user): WebUser,
     Path(name): Path<String>,
 ) -> Result<Html<String>, ApiError> {
     let team = state
@@ -269,7 +288,7 @@ struct MemberForm {
 
 async fn add_member(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    WebUser(user): WebUser,
     Path(name): Path<String>,
     Form(form): Form<MemberForm>,
 ) -> Result<Redirect, ApiError> {
@@ -296,7 +315,7 @@ async fn add_member(
 
 async fn remove_member(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    WebUser(user): WebUser,
     Path((name, email)): Path<(String, String)>,
 ) -> Result<Redirect, ApiError> {
     let team = state
@@ -324,7 +343,7 @@ async fn remove_member(
 
 async fn admin_page(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    WebUser(user): WebUser,
 ) -> Result<Html<String>, ApiError> {
     if user.role != "super_admin" {
         return Err(ApiError::forbidden());
@@ -354,7 +373,7 @@ struct RoleForm {
 
 async fn admin_set_role(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    WebUser(user): WebUser,
     Path(email): Path<String>,
     Form(form): Form<RoleForm>,
 ) -> Result<Redirect, ApiError> {

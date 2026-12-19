@@ -63,7 +63,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut args = Args {
         password_env: "SECRETCTL_PASSWORD".to_string(),
         role: "member".to_string(),
-        store: "generic".to_string(),
+        store: String::new(),
         kind: "generic".to_string(),
         content_type: "application/octet-stream".to_string(),
         ..Default::default()
@@ -142,6 +142,16 @@ fn check_secret_name(value: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err("the secret name must be '/'-separated segments of letters, digits, '.', '_' or '-'".to_string())
+    }
+}
+
+/// The store a secret belongs to, from its conventional top-level directory.
+fn inferred_store(name: &str) -> String {
+    let first = name.split('/').next().unwrap_or("");
+    if ["apple", "android", "microsoft", "play", "generic"].contains(&first) {
+        first.to_string()
+    } else {
+        "generic".to_string()
     }
 }
 
@@ -445,11 +455,17 @@ fn run(args: &Args) -> Result<(), String> {
             let plaintext =
                 fs::read(&args.input).map_err(|e| format!("cannot read {}: {e}", args.input))?;
             let ciphertext = crypto::encrypt(&team_key, &plaintext)?;
+            // Conventional names carry their store: android/... is Android.
+            let store = if args.store.is_empty() {
+                inferred_store(&args.secret)
+            } else {
+                args.store.clone()
+            };
             let response = client.put(
                 &format!("/api/v1/teams/{}/secrets/{}", args.team, args.secret),
                 &json!({
                     "ciphertext": STANDARD.encode(ciphertext),
-                    "store": args.store,
+                    "store": store,
                     "kind": args.kind,
                     "content_type": args.content_type,
                 }),
@@ -549,5 +565,19 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn infers_the_store_from_the_path() {
+        assert_eq!(inferred_store("android/keystore.jks"), "android");
+        assert_eq!(inferred_store("apple/asc-key.p8"), "apple");
+        assert_eq!(inferred_store("microsoft/entra.json"), "microsoft");
+        assert_eq!(inferred_store("play-service.json"), "generic");
+        assert_eq!(inferred_store("custom/thing"), "generic");
     }
 }
