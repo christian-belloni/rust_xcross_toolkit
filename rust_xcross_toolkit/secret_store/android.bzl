@@ -55,21 +55,51 @@ def _android_signing_config_impl(ctx):
             ctx.label.name,
             ctx.attr.signing.label,
         ))
-    return [SigningInfo(
-        certificate = signing.keystore,
-        extra = {
-            "key_alias": signing.key_alias,
-            "key_password_env": ctx.attr.key_password_env,
-            "key_password_file": signing.key_password,
-            "key_password_path": "",
-            "password_file": signing.store_password,
-        },
-        identity = signing.key_alias,
-        password_env = ctx.attr.password_env,
-        password_path = "",
-        platform = "android",
-        timestamp_url = "",
-    )]
+
+    # The output is a checked copy: a wrong password or alias fails here
+    # instead of inside apksigner.
+    keystore = signing.keystore
+    if ctx.attr.validate:
+        keystore = ctx.actions.declare_file(ctx.label.name + ".jks")
+        args = ctx.actions.args()
+        args.add("--keystore", signing.keystore)
+        args.add("--output", keystore)
+        args.add("--alias", signing.key_alias)
+        inputs = [signing.keystore]
+        if signing.store_password:
+            args.add("--store-password-file", signing.store_password)
+            inputs.append(signing.store_password)
+        if signing.key_password:
+            args.add("--key-password-file", signing.key_password)
+            inputs.append(signing.key_password)
+        ctx.actions.run(
+            inputs = inputs,
+            executable = ctx.attr._keystore_check[DefaultInfo].files_to_run,
+            arguments = [args],
+            outputs = [keystore],
+            mnemonic = "KeystoreCheck",
+            progress_message = "Checking the keystore for %{label}",
+        )
+
+    return [
+        SigningInfo(
+            certificate = keystore,
+            extra = {
+                "key_alias": signing.key_alias,
+                "key_password_env": ctx.attr.key_password_env,
+                "key_password_file": signing.key_password,
+                "key_password_path": "",
+                "password_file": signing.store_password,
+            },
+            identity = signing.key_alias,
+            password_env = ctx.attr.password_env,
+            password_path = "",
+            platform = "android",
+            timestamp_url = "",
+        ),
+        # Exposes the checked keystore so the validation is buildable on its own.
+        DefaultInfo(files = depset([keystore])),
+    ]
 
 android_signing_config_from_secrets = rule(
     implementation = _android_signing_config_impl,
@@ -84,6 +114,15 @@ android_signing_config_from_secrets = rule(
             doc = "An android_signing target.",
             mandatory = True,
             providers = [AndroidSigningInfo],
+        ),
+        "validate": attr.bool(
+            default = True,
+            doc = "Check that the passwords open the keystore and the alias exists.",
+        ),
+        "_keystore_check": attr.label(
+            cfg = "exec",
+            default = Label("//tools/keystore_check"),
+            executable = True,
         ),
     },
     doc = "Turns extracted Android signing material into SigningInfo.",
