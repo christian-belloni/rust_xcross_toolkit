@@ -29,3 +29,14 @@ AdHocProfileInfo = provider(
     doc = "Ad Hoc provisioning profile.",
     fields = {"profile": "File: the .mobileprovision"},
 )
+
+AndroidSigningInfo = provider(
+    doc = "Android signing material assembled from the secret conventions.",
+    fields = {
+        "key_alias": "str: key alias inside the keystore.",
+        "key_password": "File or None: key password file.",
+        "keystore": "File or None: the keystore.",
+        "play_service_account": "File or None: Google Play service account JSON.",
+        "store_password": "File or None: keystore password file.",
+    },
+)

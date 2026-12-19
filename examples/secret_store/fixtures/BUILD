@@ -3,5 +3,8 @@ package(default_visibility = ["//visibility:public"])
 
 filegroup(
     name = "all",
-    srcs = glob(["apple/**"]),
+    srcs = glob([
+        "android/**",
+        "apple/**",
+    ]),
 )
