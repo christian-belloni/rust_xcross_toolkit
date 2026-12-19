@@ -20,8 +20,10 @@ use storage::BlobStore;
 const USAGE: &str = "\
 usage:
   secret_store serve --config <config.json>
-  secret_store create-admin --config <config.json> --email <email>
-      [--password-env <name> | --password-path <file>]";
+  secret_store create-user --config <config.json> --email <email>
+      [--role user|super_admin]
+      [--password-env <name> | --password-path <file>]
+  secret_store create-admin ...  (create-user with --role super_admin)";
 
 fn password(options: &HashMap<String, String>) -> Result<String, String> {
     if let Some(path) = options.get("--password-path") {
@@ -39,7 +41,12 @@ fn password(options: &HashMap<String, String>) -> Result<String, String> {
 fn serve(config: Config) -> Result<(), String> {
     let database = Database::open(&config.database)?;
     let storage = BlobStore::new(&config.storage)?;
-    let state = api::AppState { database, storage };
+    let state = api::AppState {
+        database,
+        storage,
+        config: config.clone(),
+        logins: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
+    };
     // Secrets are small; cap request bodies to keep the server bounded.
     let app = api::router()
         .merge(web::routes())
@@ -76,17 +83,25 @@ fn run(argv: &[String]) -> Result<(), String> {
 
     match command.as_str() {
         "serve" => serve(config),
-        "create-admin" => {
+        "create-user" | "create-admin" => {
             let email = options
                 .get("--email")
                 .ok_or_else(|| "--email is required".to_string())?;
+            let role = if command == "create-admin" {
+                "super_admin".to_string()
+            } else {
+                options.get("--role").cloned().unwrap_or_else(|| "user".to_string())
+            };
+            if !matches!(role.as_str(), "user" | "super_admin") {
+                return Err("--role must be user or super_admin".to_string());
+            }
             let database = Database::open(&config.database)?;
             if database.user_by_email(email)?.is_some() {
                 return Err(format!("{email} already exists"));
             }
             let hash = auth::hash_password(&password(&options)?)?;
-            database.create_user(email, &hash, "super_admin")?;
-            println!("Created super admin {email}");
+            database.create_user(email, &hash, &role)?;
+            println!("Created {role} {email}");
             Ok(())
         }
         other => Err(format!("unknown subcommand: {other}")),

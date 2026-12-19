@@ -4,7 +4,7 @@ A zero-knowledge secrets service for build credentials (certificates,
 passwords, API keys), partitioned by teams and users, with a Bazel
 integration that fetches secrets at build time.
 
-Status: phases 1-2 implemented on the `secret-store` branch (crypto core and server MVP).
+Status: phases 1-3 implemented on the `secret-store` branch (crypto core, server MVP, administration).
 
 ## Binaries
 
@@ -148,6 +148,17 @@ audit log below with a severity (`critical`, `high`, `medium`, `low`) and
 either a fix or the reason it is deferred.
 
 ## Security audit log
+
+### Phase 3 - administration and audit
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | open: key by IP as well and back it with shared state. |
+| medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | open |
+| medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | open (client rotation, Phase 4) |
+| medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | open |
+| low | The last super admin can demote themselves, locking administration out. | open |
+| - | Tokens expire after 30 days and logout revokes them; login is rate limited; the session cookie is `Secure` when `base_url` is https. | fixed |
 
 ### Phase 2 - server MVP
 

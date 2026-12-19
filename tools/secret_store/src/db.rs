@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 const USERS: TableDefinition<u64, &str> = TableDefinition::new("users");
 const USERS_BY_EMAIL: TableDefinition<&str, u64> = TableDefinition::new("users_by_email");
-const TOKENS: TableDefinition<&str, u64> = TableDefinition::new("tokens");
+const TOKENS: TableDefinition<&str, &str> = TableDefinition::new("tokens");
 const IDENTITIES: TableDefinition<u64, &str> = TableDefinition::new("identities");
 const TEAMS: TableDefinition<u64, &str> = TableDefinition::new("teams");
 const TEAMS_BY_NAME: TableDefinition<&str, u64> = TableDefinition::new("teams_by_name");
@@ -19,7 +19,11 @@ const MEMBERS: TableDefinition<(u64, u64), &str> = TableDefinition::new("members
 const WRAPPED_KEYS: TableDefinition<(&str, u64, &str), &[u8]> =
     TableDefinition::new("wrapped_keys");
 const SECRETS: TableDefinition<(&str, &str), &str> = TableDefinition::new("secrets");
+const AUDIT: TableDefinition<u64, &str> = TableDefinition::new("audit");
 const NEXT_ID: TableDefinition<&str, u64> = TableDefinition::new("next_id");
+
+/// Tokens expire after this long (seconds).
+const TOKEN_LIFETIME: u64 = 30 * 24 * 60 * 60;
 
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -45,6 +49,7 @@ struct UserRecord {
 
 #[derive(Clone, Debug)]
 pub struct Member {
+    pub id: u64,
     pub email: String,
     pub role: String,
     pub fingerprint: Option<String>,
@@ -67,6 +72,20 @@ struct IdentityRecord {
     fingerprint: String,
 }
 
+#[derive(Serialize, Deserialize)]
+struct TokenRecord {
+    user: u64,
+    created_at: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AuditEntry {
+    pub actor: String,
+    pub action: String,
+    pub object: String,
+    pub timestamp: u64,
+}
+
 #[derive(Clone)]
 pub struct Database {
     inner: Arc<Redb>,
@@ -87,6 +106,7 @@ impl Database {
             write.open_table(MEMBERS).map_err(|e| e.to_string())?;
             write.open_table(WRAPPED_KEYS).map_err(|e| e.to_string())?;
             write.open_table(SECRETS).map_err(|e| e.to_string())?;
+            write.open_table(AUDIT).map_err(|e| e.to_string())?;
             write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
         }
         write.commit().map_err(|e| e.to_string())?;
@@ -199,9 +219,14 @@ impl Database {
     pub fn create_token(&self, user: u64, token_hash: &str) -> Result<(), String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         {
+            let record = serde_json::to_string(&TokenRecord {
+                user,
+                created_at: now(),
+            })
+            .map_err(|e| e.to_string())?;
             let mut tokens = write.open_table(TOKENS).map_err(|e| e.to_string())?;
             tokens
-                .insert(token_hash, user)
+                .insert(token_hash, record.as_str())
                 .map_err(|e| e.to_string())?;
         }
         write.commit().map_err(|e| e.to_string())
@@ -219,15 +244,19 @@ impl Database {
     pub fn user_by_token_hash(&self, token_hash: &str) -> Result<Option<User>, String> {
         let read = self.inner.begin_read().map_err(|e| e.to_string())?;
         let tokens = read.open_table(TOKENS).map_err(|e| e.to_string())?;
-        let user = tokens
+        let record = tokens
             .get(token_hash)
             .map_err(|e| e.to_string())?
-            .map(|value| value.value());
+            .map(|value| value.value().to_string());
         drop(tokens);
-        match user {
-            Some(user) => Self::user_from(&read, user),
-            None => Ok(None),
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        let record: TokenRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
+        if now().saturating_sub(record.created_at) > TOKEN_LIFETIME {
+            return Ok(None);
         }
+        Self::user_from(&read, record.user)
     }
 
     /// Tokens are opaque; the last use time is not tracked in the MVP.
@@ -336,12 +365,100 @@ impl Database {
                 .and_then(|value| serde_json::from_str::<IdentityRecord>(value.value()).ok())
                 .map(|record| record.fingerprint);
             result.push(Member {
+                id: user.id,
                 email: user.email,
                 role: role.value().to_string(),
                 fingerprint,
             });
         }
         result.sort_by(|a, b| a.email.cmp(&b.email));
+        Ok(result)
+    }
+
+    pub fn users(&self) -> Result<Vec<User>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let users = read.open_table(USERS).map_err(|e| e.to_string())?;
+        let mut ids = Vec::new();
+        for entry in users.iter().map_err(|e| e.to_string())? {
+            ids.push(entry.map_err(|e| e.to_string())?.0.value());
+        }
+        drop(users);
+        let mut result = Vec::new();
+        for id in ids {
+            if let Some(user) = Self::user_from(&read, id)? {
+                result.push(user);
+            }
+        }
+        result.sort_by(|a, b| a.email.cmp(&b.email));
+        Ok(result)
+    }
+
+    pub fn set_user_role(&self, user: u64, role: &str) -> Result<(), String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let users = read.open_table(USERS).map_err(|e| e.to_string())?;
+        let record = users
+            .get(user)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_string());
+        drop(users);
+        drop(read);
+        let Some(record) = record else {
+            return Err("no such user".to_string());
+        };
+        let mut record: UserRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
+        record.role = role.to_string();
+
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut users = write.open_table(USERS).map_err(|e| e.to_string())?;
+            users
+                .insert(user, serde_json::to_string(&record).map_err(|e| e.to_string())?.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn teams(&self) -> Result<Vec<(u64, String)>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let teams = read.open_table(TEAMS).map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for entry in teams.iter().map_err(|e| e.to_string())? {
+            let (id, name) = entry.map_err(|e| e.to_string())?;
+            result.push((id.value(), name.value().to_string()));
+        }
+        result.sort_by(|a, b| a.1.cmp(&b.1));
+        Ok(result)
+    }
+
+    // -- audit ---------------------------------------------------------------
+
+    pub fn audit(&self, actor: &str, action: &str, object: &str) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        let id = self.next_id(&write, "audit")?;
+        {
+            let entry = AuditEntry {
+                actor: actor.to_string(),
+                action: action.to_string(),
+                object: object.to_string(),
+                timestamp: now(),
+            };
+            let mut audit = write.open_table(AUDIT).map_err(|e| e.to_string())?;
+            audit
+                .insert(id, serde_json::to_string(&entry).map_err(|e| e.to_string())?.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
+    /// Most recent entries first.
+    pub fn audit_entries(&self, limit: usize) -> Result<Vec<AuditEntry>, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let audit = read.open_table(AUDIT).map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for entry in audit.iter().map_err(|e| e.to_string())?.rev().take(limit) {
+            let (_, value) = entry.map_err(|e| e.to_string())?;
+            result.push(serde_json::from_str(value.value()).map_err(|e| e.to_string())?);
+        }
         Ok(result)
     }
 

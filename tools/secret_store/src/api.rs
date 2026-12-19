@@ -1,6 +1,8 @@
 //! JSON API (v1) and authentication extractor.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -13,13 +15,28 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::auth;
+use crate::config::Config;
 use crate::db::{Database, User};
 use crate::storage::BlobStore;
+
+/// Failed logins allowed per email within [`LOGIN_WINDOW`].
+const LOGIN_ATTEMPTS: u32 = 5;
+const LOGIN_WINDOW: u64 = 60;
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
 
 #[derive(Clone)]
 pub struct AppState {
     pub database: Database,
     pub storage: BlobStore,
+    pub config: Config,
+    /// Failed login attempts per email: (count, window start).
+    pub logins: Arc<Mutex<HashMap<String, (u32, u64)>>>,
 }
 
 /// An API error rendered as `{"error": "..."}`.
@@ -148,20 +165,113 @@ struct LoginRequest {
     password: String,
 }
 
+fn too_many_attempts(state: &AppState, email: &str) -> bool {
+    let logins = state.logins.lock().expect("login mutex poisoned");
+    match logins.get(email) {
+        Some((count, started)) => *count >= LOGIN_ATTEMPTS && now().saturating_sub(*started) < LOGIN_WINDOW,
+        None => false,
+    }
+}
+
+fn record_failure(state: &AppState, email: &str) {
+    let mut logins = state.logins.lock().expect("login mutex poisoned");
+    let entry = logins.entry(email.to_string()).or_insert((0, now()));
+    if now().saturating_sub(entry.1) >= LOGIN_WINDOW {
+        *entry = (0, now());
+    }
+    entry.0 += 1;
+}
+
+/// Checks the credentials, rate limited per email; audits successful logins.
+pub(crate) fn authenticate(state: &AppState, email: &str, password: &str) -> Result<User, ApiError> {
+    if too_many_attempts(state, email) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many login attempts; try again later",
+        ));
+    }
+    let user = state.database.user_by_email(email)?;
+    let valid = match &user {
+        Some(user) => auth::verify_password(&user.password_hash, password),
+        None => false,
+    };
+    if !valid {
+        record_failure(state, email);
+        return Err(ApiError::unauthorized());
+    }
+    let user = user.expect("checked above");
+    state.logins.lock().expect("login mutex poisoned").remove(email);
+    state.database.audit(&user.email, "login", "api")?;
+    Ok(user)
+}
+
 async fn login(
     State(state): State<AppState>,
     Json(request): Json<LoginRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = state
-        .database
-        .user_by_email(&request.email)?
-        .ok_or_else(ApiError::unauthorized)?;
-    if !auth::verify_password(&user.password_hash, &request.password) {
-        return Err(ApiError::unauthorized());
-    }
+    let user = authenticate(&state, &request.email, &request.password)?;
     let token = auth::new_token();
     state.database.create_token(user.id, &auth::token_hash(&token))?;
     Ok(Json(json!({ "token": token })))
+}
+
+async fn logout(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    if let Some(token) = request_token(&headers) {
+        state
+            .database
+            .delete_token(&auth::token_hash(&token))?;
+        state.database.audit(&user.email, "logout", "api")?;
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+fn require_super_admin(user: &User) -> Result<(), ApiError> {
+    if user.role == "super_admin" {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden())
+    }
+}
+
+async fn admin_users(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Value>, ApiError> {
+    require_super_admin(&user)?;
+    let users: Vec<Value> = state
+        .database
+        .users()?
+        .into_iter()
+        .map(|user| json!({ "email": user.email, "role": user.role }))
+        .collect();
+    Ok(Json(Value::Array(users)))
+}
+
+#[derive(Deserialize)]
+struct RoleRequest {
+    role: String,
+}
+
+async fn admin_set_role(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(email): Path<String>,
+    Json(request): Json<RoleRequest>,
+) -> Result<Json<Value>, ApiError> {
+    require_super_admin(&user)?;
+    if !matches!(request.role.as_str(), "user" | "super_admin") {
+        return Err(ApiError::bad_request("role must be user or super_admin"));
+    }
+    let target = user_id(&state, &email)?;
+    state.database.set_user_role(target, &request.role)?;
+    state
+        .database
+        .audit(&user.email, "set-role", &format!("user:{email}"))?;
+    Ok(Json(json!({ "email": email, "role": request.role })))
 }
 
 async fn me(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Result<Json<Value>, ApiError> {
@@ -233,6 +343,7 @@ async fn create_team(
     Json(request): Json<CreateTeamRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let id = state.database.create_team(&request.name, user.id)?;
+    state.database.audit(&user.email, "create-team", &format!("team:{}", request.name))?;
     Ok(Json(json!({ "id": id, "name": request.name })))
 }
 
@@ -282,6 +393,9 @@ async fn add_member(
     }
     let member = user_id(&state, &request.email)?;
     state.database.add_member(team, member, &request.role)?;
+    state
+        .database
+        .audit(&user.email, "add-member", &format!("team:{team}/{0}", request.email))?;
     Ok(Json(json!({ "email": request.email, "role": request.role })))
 }
 
@@ -297,6 +411,9 @@ async fn remove_member(
         return Err(ApiError::bad_request("admins cannot remove themselves"));
     }
     state.database.remove_member(team, member)?;
+    state
+        .database
+        .audit(&user.email, "remove-member", &format!("team:{team}/{email}"))?;
     Ok(Json(json!({ "removed": email })))
 }
 
@@ -339,6 +456,9 @@ async fn put_team_key(
     state
         .database
         .put_wrapped_key(&format!("team:{team}"), member, "team", &ciphertext)?;
+    state
+        .database
+        .audit(&user.email, "grant-key", &format!("team:{team}/{email}"))?;
     Ok(Json(json!({ "wrapped_for": email })))
 }
 
@@ -383,6 +503,9 @@ fn put_secret(
     if let Some(previous) = previous {
         state.storage.delete(&previous.blob_key)?;
     }
+    state
+        .database
+        .audit("secretctl", "put-secret", &format!("{owner}/{name}"))?;
     Ok(json!({ "name": name, "version": version }))
 }
 
@@ -483,6 +606,9 @@ async fn put_user_secret(
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/auth/login", post(login))
+        .route("/api/v1/auth/logout", post(logout))
+        .route("/api/v1/admin/users", get(admin_users))
+        .route("/api/v1/admin/users/{email}/role", put(admin_set_role))
         .route("/api/v1/me", get(me))
         .route("/api/v1/keys", get(get_identity).put(put_identity))
         .route("/api/v1/teams", get(teams).post(create_team))
