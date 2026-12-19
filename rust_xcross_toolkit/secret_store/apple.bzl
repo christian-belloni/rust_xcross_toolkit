@@ -82,6 +82,7 @@ apple_signing = rule(
 )
 
 def _apple_profile_impl(ctx):
+    signing = ctx.attr.signing[AppleSigningInfo]
     provider = {
         "ad-hoc": AdHocProfileInfo,
         "app-store": AppStoreProfileInfo,
@@ -93,7 +94,25 @@ def _apple_profile_impl(ctx):
             ctx.attr.signing.label,
             ctx.attr.kind,
         ))
-    return [DefaultInfo(files = depset([ctx.attr.signing[provider].profile]))]
+    profile = ctx.attr.signing[provider].profile
+
+    # The output is a checked copy: an expired profile or one for another
+    # bundle/team fails here instead of during signing.
+    out = ctx.actions.declare_file(ctx.label.name + ".mobileprovision")
+    args = ctx.actions.args()
+    args.add("--input", profile)
+    args.add("--output", out)
+    args.add("--bundle-id", signing.bundle_id)
+    args.add("--team-id", signing.team_id)
+    ctx.actions.run(
+        inputs = [profile],
+        executable = ctx.attr._profile_check[DefaultInfo].files_to_run,
+        arguments = [args],
+        outputs = [out],
+        mnemonic = "ProfileCheck",
+        progress_message = "Checking provisioning profile for %{label}",
+    )
+    return [DefaultInfo(files = depset([out]))]
 
 apple_profile = rule(
     implementation = _apple_profile_impl,
@@ -108,8 +127,13 @@ apple_profile = rule(
             mandatory = True,
             providers = [AppleSigningInfo],
         ),
+        "_profile_check": attr.label(
+            cfg = "exec",
+            default = Label("//tools/profile_check:profile_check"),
+            executable = True,
+        ),
     },
-    doc = "Exposes one provisioning profile as a file (e.g. for rules_apple).",
+    doc = "Exposes one provisioning profile as a file (e.g. for rules_apple), validated for expiry, bundle id and team.",
 )
 
 def _apple_signing_config_impl(ctx):

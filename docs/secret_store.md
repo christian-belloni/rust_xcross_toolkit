@@ -170,7 +170,11 @@ ios_application(..., provisioning_profile = ":appstore_profile")
 `apple_signing` returns `AppleSigningInfo` plus one provider per available
 profile (`AppStoreProfileInfo`, `DevelopmentProfileInfo`, `AdHocProfileInfo`),
 so consumers require the provider they need and never mention the application.
-The key id and issuer id are not secrets, so they are attributes.
+The key id and issuer id are not secrets, so they are attributes; the issuer is
+optional (individual App Store Connect keys have none).
+`appstore_credentials_from_signing` turns the same material into store
+credentials, and `apple_profile` validates the profile (expiry, bundle id,
+team id) with `profile_check`, outputting a checked copy.
 
 ## Deployment
 
@@ -201,6 +205,19 @@ audit log below with a severity (`critical`, `high`, `medium`, `low`) and
 either a fix or the reason it is deferred.
 
 ## Security audit log
+
+### Phases A-D - fetch-all, pairing and conventions
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | `all = True` hands the build every team secret (least privilege is lost). | accepted, opt-in; `prefix` narrows it |
+| high | `apple_signing` trusts whatever files are in the repository: nothing checks that the certificate matches the profile. | open: `profile_check` validates expiry/bundle/team, not the certificate. |
+| medium | Suffix matching cannot tell two secret repositories apart; passing more than one silently picks the first. | documented: pass one repository. |
+| medium | `apple_signing` returns providers with empty fields when files are missing; only the adapters fail. | open: consumers must check the field they use. |
+| medium | `password_file` becomes an action input (unlike `password_path`); signing actions are no-cache/no-remote but local action caches could still see it. | accepted, documented |
+| medium | The profile plist is located by its XML markers, so a crafted profile could hide an earlier payload. | accepted (secret input), noted |
+| low | `asc_key_id`/`asc_issuer_id` are plain strings on the target (not secrets). | accepted |
+| - | Hierarchical names are validated per segment on the server, the client and the repository rule; reserved names are rejected; fetched files are 0600. | fixed |
 
 ### Phase 5 - Bazel integration
 

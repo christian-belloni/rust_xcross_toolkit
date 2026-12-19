@@ -193,6 +193,24 @@ crate.from_cargo(
 )
 use_repo(crate, "secret_store_crates")
 
+# Provisioning profile validation (profile_check).
+crate.from_cargo(
+    name = "profile_check_crates",
+    cargo_lock = "//tools/profile_check:Cargo.lock",
+    cargo_toml = "//tools/profile_check:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "profile_check_crates")
+
 # ---------------------------------------------------------------------------
 # bazel-lib hermetic coreutils (used by copy_file_action).
 # ---------------------------------------------------------------------------

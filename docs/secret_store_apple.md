@@ -27,7 +27,7 @@ load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_
 apple_profile(<a href="#apple_profile-name">name</a>, <a href="#apple_profile-kind">kind</a>, <a href="#apple_profile-signing">signing</a>)
 </pre>
 
-Exposes one provisioning profile as a file (e.g. for rules_apple).
+Exposes one provisioning profile as a file (e.g. for rules_apple), validated for expiry, bundle id and team.
 
 **ATTRIBUTES**
 

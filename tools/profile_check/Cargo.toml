@@ -1,0 +1,12 @@
+[package]
+name = "profile_check"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "profile_check"
+path = "src/main.rs"
+
+[dependencies]
+plist = "1"
