@@ -14,8 +14,10 @@ argon2 = "0.6.0"
 base64 = "0.23.1"
 hkdf = "0.13.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto", "use_pem"] }
+keystore-core = "1.0.0"
 keystore-pkcs12 = "1.0.0"
 ml-kem = { version = "0.3.8", features = ["getrandom"] }
+plist = "1"
 rand = "0.10.5"
 rcgen = "0.14.12"
 serde = { version = "1.0.230", features = ["derive"] }

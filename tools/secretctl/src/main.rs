@@ -3,12 +3,14 @@
 mod appstore;
 mod client;
 mod crypto;
+mod profile;
 mod signing;
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::SystemTime;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -39,6 +41,7 @@ usage:
       [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
   secretctl apple profile --bundle-id <id> --kind app-store|development|ad-hoc
       --output <profile.mobileprovision> [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
+  secretctl apple import --team <name> --input <profile.mobileprovision>
   secretctl apple show --team <name>
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
 
@@ -73,7 +76,6 @@ struct Args {
     issuer: String,
     certificate_type: String,
     bundle_id: String,
-    profile_kind: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -118,7 +120,6 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "issuer" => args.issuer = value.clone(),
                 "type" => args.certificate_type = value.clone(),
                 "bundle-id" => args.bundle_id = value.clone(),
-                "kind" => args.profile_kind = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -261,6 +262,40 @@ fn unwrap_team_key(
         .decode(ciphertext)
         .map_err(|e| format!("invalid wrapped key: {e}"))?;
     crypto::unwrap(identity, &envelope)
+}
+
+/// Encrypts a secret for the team and stores it on the server.
+fn store_secret(
+    args: &Args,
+    name: &str,
+    plaintext: &[u8],
+    kind: &str,
+    content_type: &str,
+) -> Result<(), String> {
+    check_name(&args.team, "the team name")?;
+    check_secret_name(name)?;
+    let credentials = credentials(args)?;
+    let client = credentials.client();
+    let identity = load_identity(args)?;
+    let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+    let ciphertext = crypto::encrypt(&team_key, plaintext)?;
+    // Conventional names carry their store: android/... is Android.
+    let store = if args.store.is_empty() {
+        inferred_store(name)
+    } else {
+        args.store.clone()
+    };
+    let response = client.put(
+        &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
+        &json!({
+            "ciphertext": STANDARD.encode(ciphertext),
+            "store": store,
+            "kind": kind,
+            "content_type": content_type,
+        }),
+    )?;
+    println!("Wrote {} (version {})", name, response["version"]);
+    Ok(())
 }
 
 fn public_key_from(value: &str) -> Result<crypto::PublicKey, String> {
@@ -471,32 +506,9 @@ fn run(args: &Args) -> Result<(), String> {
             }
         }
         "put" => {
-            check_name(&args.team, "the team name")?;
-            check_secret_name(&args.secret)?;
-            let credentials = credentials(args)?;
-            let client = credentials.client();
-            let identity = load_identity(args)?;
-            let team_key = unwrap_team_key(&client, &identity, &args.team)?;
             let plaintext =
                 fs::read(&args.input).map_err(|e| format!("cannot read {}: {e}", args.input))?;
-            let ciphertext = crypto::encrypt(&team_key, &plaintext)?;
-            // Conventional names carry their store: android/... is Android.
-            let store = if args.store.is_empty() {
-                inferred_store(&args.secret)
-            } else {
-                args.store.clone()
-            };
-            let response = client.put(
-                &format!("/api/v1/teams/{}/secrets/{}", args.team, args.secret),
-                &json!({
-                    "ciphertext": STANDARD.encode(ciphertext),
-                    "store": store,
-                    "kind": args.kind,
-                    "content_type": args.content_type,
-                }),
-            )?;
-            println!("Wrote {} (version {})", args.secret, response["version"]);
-            Ok(())
+            store_secret(args, &args.secret, &plaintext, &args.kind, &args.content_type)
         }
         "get" => {
             check_name(&args.team, "the team name")?;
@@ -568,7 +580,7 @@ fn run(args: &Args) -> Result<(), String> {
                     let entries = if args.subcommand == "certificate" {
                         api.certificates(&args.certificate_type)?
                     } else {
-                        api.profiles(&args.bundle_id, &args.profile_kind)?
+                        api.profiles(&args.bundle_id, &args.kind)?
                     };
                     let newest = entries
                         .iter()
@@ -591,6 +603,36 @@ fn run(args: &Args) -> Result<(), String> {
                         id,
                         newest["expiration"].as_str().unwrap_or(""),
                         args.output
+                    );
+                    Ok(())
+                }
+                "import" => {
+                    if args.input.is_empty() {
+                        return Err("--input is required".to_string());
+                    }
+                    let data = fs::read(&args.input)
+                        .map_err(|e| format!("cannot read {}: {e}", args.input))?;
+                    let info = profile::inspect(&data, SystemTime::now())?;
+                    if !args.bundle_id.is_empty() && args.bundle_id != info.bundle_id {
+                        return Err(format!(
+                            "{} is for {}, not {}",
+                            info.name, info.bundle_id, args.bundle_id
+                        ));
+                    }
+                    let name = format!(
+                        "apple/profiles/{}/{}/{}.mobileprovision",
+                        info.team_id, info.bundle_id, info.kind
+                    );
+                    store_secret(
+                        args,
+                        &name,
+                        &data,
+                        "mobileprovision",
+                        "application/octet-stream",
+                    )?;
+                    println!(
+                        "Imported {} (team {}, bundle {}, kind {})",
+                        info.name, info.team_id, info.bundle_id, info.kind
                     );
                     Ok(())
                 }
