@@ -59,7 +59,75 @@ magic "SSK1" | version | x25519 ephemeral public (32) | ml-kem ciphertext (1088)
 | nonce (12) | AES-256-GCM ciphertext
 ```
 
-The server treats it as bytes; only `secretctl` parses it.
+The server treats it as bytes; only `secretctl` parses it. `secretctl`
+rejects an unknown version byte instead of guessing.
+
+### Hybrid KEM combiner
+
+The identity keypair is two independent key agreements, X25519 (RFC 7748) and
+ML-KEM-768 (FIPS 203). Wrapping a 32-byte key for a recipient runs:
+
+```
+ss_ecdh = X25519(ephemeral_secret, recipient_x25519_public)        (32 bytes)
+(ct_kem, ss_kem) = ML-KEM-768.Encapsulate(recipient_mlkem_public)  (32 + 1088 bytes)
+key     = HKDF-SHA256(ikm  = ss_ecdh || ss_kem,
+                      salt = <empty>,
+                      info = "secretctl hybrid kem v1",
+                      L    = 32)
+```
+
+`key` then encrypts the wrapped key with AES-256-GCM under a fresh random
+96-bit nonce. The envelope carries `ct_kem` (the ML-KEM ciphertext) and the
+X25519 ephemeral public key; the shared secrets never leave the machine.
+Unwrapping recomputes `ss_ecdh = X25519(identity_x25519, ephemeral_public)` and
+`ss_kem = ML-KEM-768.Decapsulate(identity_mlkem, ct_kem)`, then repeats the same
+HKDF. An empty HKDF salt means `HashLen` zero bytes, per RFC 5869.
+
+Why this shape:
+
+- **Either component alone should hide the key.** HKDF-Extract is used as a
+  dual PRF: if either `ss_ecdh` or `ss_kem` is uniformly random and unknown to
+  the attacker, the derived key is hoped to be indistinguishable from random
+  even when the other one is known. Under that standard heuristic, breaking
+  the wrap requires breaking both X25519 and ML-KEM, not just one (the
+  heuristic is assumed, not proven for this construction).
+- **No attacker-controlled branching.** The same code path runs for every
+  recipient; there is no check on which component is "stronger".
+- **The AEAD authenticates the result.** A substituted ciphertext, nonce or
+  ephemeral key changes the derived key or fails the GCM tag.
+
+Relationship to standardized combiners: X-Wing (the CFRG draft for
+X25519 + ML-KEM-768) hashes `ss_mlkem || ss_x25519 || ct_mlkem || pk_x25519`
+with SHA3-256, binding both ciphertexts and the recipient public key into the
+input. The secretctl construction does not include that context; it relies on
+the shared secrets alone. That is the widely used "concatenate then KDF"
+pattern (TLS 1.3 hybrid groups use a comparable KDF combiner), but unlike
+X-Wing it has no accompanying security proof, and there is no binding between
+the KEM ciphertext and the derived key beyond the shared secret itself. The
+construction predates X-Wing's finalization; switching to a standardized
+combiner is a future format change.
+
+The `"secretctl hybrid kem v1"` label and the version byte are part of the
+format. Any change to the combiner must bump `VERSION` and the label, and
+`unwrap` keeps accepting older versions only if a new decoder is added
+deliberately.
+
+### Per-secret encryption keys
+
+Team secrets are not encrypted directly under the team key. Each secret gets:
+
+```
+secret_key = HKDF-SHA256(ikm  = team_key,
+                         salt = "secretctl secret key v1",
+                         info = secret name (e.g. "apple/profiles/TEAM/com.example.app/app-store.mobileprovision"),
+                         L    = 32)
+```
+
+This keeps a random 96-bit GCM nonce safe across a whole team: nonce reuse would
+otherwise become more likely as the number of secrets grows. The name is bound
+into the key, so a ciphertext moved to another secret name fails to decrypt.
+Older secrets encrypted with the team key still decrypt (the client falls back)
+and are rewritten under the derived key on the next write or rotation.
 
 ## Out-of-band public-key exchange
 
@@ -355,7 +423,7 @@ either a fix or the reason it is deferred.
 | high | The decrypted identity bytes were not zeroized. | fixed: the plaintext is held in `Zeroizing`. |
 | high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | open: members must verify a team key fingerprint out of band (Phase 3). |
 | medium | 96-bit random nonces with a long-lived team key: collision risk grows with the number of secrets. | fixed: each secret is encrypted under an HKDF-derived per-secret key (old secrets still decrypt and are migrated on the next write). |
-| medium | The hybrid KEM combiner is a custom HKDF construction rather than a standardized combiner (e.g. X-Wing). | open: document the construction; only standard primitives are used. |
+| medium | The hybrid KEM combiner is a custom HKDF construction rather than a standardized combiner (e.g. X-Wing). | documented: see [Hybrid KEM combiner](#hybrid-kem-combiner); it uses only standard primitives but has no formal proof or context binding. |
 
 ## Phases
 

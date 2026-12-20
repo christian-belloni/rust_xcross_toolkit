@@ -328,6 +328,10 @@ pub fn unwrap(identity: &Identity, envelope: &[u8]) -> Result<Zeroizing<Vec<u8>>
     if !envelope.starts_with(ENVELOPE_MAGIC) {
         return Err("not a secret store envelope".to_string());
     }
+    let version = envelope[ENVELOPE_MAGIC.len()];
+    if version != VERSION {
+        return Err(format!("unsupported envelope version {version}"));
+    }
     let envelope = &envelope[ENVELOPE_MAGIC.len() + 1..];
 
     let ct_len = <MlKem768 as Kem>::CiphertextSize::USIZE;
@@ -376,6 +380,12 @@ mod tests {
         envelope[last] ^= 0xff;
         assert!(unwrap(&identity, &envelope).is_err());
         assert!(unwrap(&identity, b"nope").is_err());
+
+        // The version byte is part of the format, not decoration.
+        let mut envelope = wrap(&identity.public_key(), &[7u8; 32]).unwrap();
+        envelope[ENVELOPE_MAGIC.len()] = VERSION + 1;
+        let error = unwrap(&identity, &envelope).unwrap_err();
+        assert!(error.contains("version"), "{error}");
     }
 
     #[test]
