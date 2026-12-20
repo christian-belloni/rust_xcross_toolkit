@@ -2,6 +2,7 @@
 
 mod appstore;
 mod client;
+mod credentials;
 mod crypto;
 mod profile;
 mod signing;
@@ -17,7 +18,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::json;
 
-use client::{Client, Credentials};
+use client::Client;
+use credentials::{Credentials, StoreMode};
 
 const USAGE: &str = "\
 usage:
@@ -253,8 +255,12 @@ fn load_identity(args: &Args) -> Result<crypto::Identity, String> {
     crypto::Identity::load(&identity_path(args), &password(args)?)
 }
 
+fn credential_mode(args: &Args) -> Result<StoreMode, String> {
+    StoreMode::resolve(!args.credentials.is_empty())
+}
+
 fn credentials(args: &Args) -> Result<Credentials, String> {
-    Credentials::load(&credentials_path(args))
+    Credentials::load(&credentials_path(args), credential_mode(args)?)
 }
 
 /// An App Store Connect client from `--asc-key` (or `$ASC_KEY_PATH`).
@@ -543,13 +549,12 @@ fn run(args: &Args) -> Result<(), String> {
                 token: token.to_string(),
                 email: args.email.clone(),
             }
-            .save(&credentials_path(args))?;
+            .save(&credentials_path(args), credential_mode(args)?)?;
             println!("Logged in as {} on {}", args.email, args.server);
             Ok(())
         }
         "logout" => {
-            fs::remove_file(credentials_path(args))
-                .map_err(|e| format!("cannot remove {}: {e}", credentials_path(args).display()))?;
+            Credentials::delete(&credentials_path(args), credential_mode(args)?)?;
             println!("Logged out");
             Ok(())
         }

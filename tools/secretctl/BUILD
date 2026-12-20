@@ -12,6 +12,7 @@ _DEPS = [
     "@secretctl_crates//base64",
     "@secretctl_crates//hkdf",
     "@secretctl_crates//jsonwebtoken",
+    "@secretctl_crates//keyring",
     "@secretctl_crates//keystore-core",
     "@secretctl_crates//keystore-pkcs12",
     "@secretctl_crates//ml-kem",
@@ -33,6 +34,7 @@ rust_binary(
     srcs = [
         "src/appstore.rs",
         "src/client.rs",
+        "src/credentials.rs",
         "src/crypto.rs",
         "src/main.rs",
         "src/profile.rs",
@@ -49,6 +51,7 @@ rust_test(
     srcs = [
         "src/appstore.rs",
         "src/client.rs",
+        "src/credentials.rs",
         "src/crypto.rs",
         "src/main.rs",
         "src/profile.rs",

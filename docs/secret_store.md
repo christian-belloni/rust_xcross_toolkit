@@ -16,6 +16,16 @@ Status: phases 1-5 implemented on the `secret-store` branch (crypto core, server
 The server never receives plaintext secrets or private keys. All encryption
 and decryption happens in `secretctl` on a local machine, before upload.
 
+### Client session
+
+`secretctl login` keeps the session in `~/.config/secretctl/credentials.json`.
+The file holds only the server and email; the bearer token goes to the
+platform keychain (macOS Keychain, Windows Credential Manager, Linux Secret
+Service). An explicit `--credentials <file>` keeps the token in that 0600 file
+(for CI and the Bazel repository rule), and
+`SECRETCTL_CREDENTIAL_STORE=auto|file|keychain` overrides the choice. A legacy
+file containing a token is migrated to the keychain on first use.
+
 ## Cryptography
 
 ### Primitives
@@ -410,7 +420,7 @@ either a fix or the reason it is deferred.
 | :-- | :-- | :-- |
 | high | `secretctl team grant` trusts the public key the server returns for a member: a malicious server could substitute its own key and receive the team key. | fixed: `--fingerprint` must match the member key, otherwise the CLI prompts with the fingerprint before wrapping. |
 | high | Team-key rotation was not crash-safe: a failure after re-encrypting secrets could lose the new key and leave the team unable to decrypt. | fixed: the new key is staged as `team_next` for every member, secrets are re-encrypted, then the staged keys are promoted. |
-| medium | The credentials file stores the bearer token in plaintext (0600); a platform keychain would be better. | open |
+| medium | The credentials file stores the bearer token in plaintext (0600); a platform keychain would be better. | fixed: the token is kept in the platform keychain by default (an explicit `--credentials` file keeps the old behavior for CI); the descriptor file only holds server and email. |
 | medium | Team and user keys are held in plain `Vec<u8>` in memory and not zeroized. | fixed in part: derived keys, team keys, random keys and decrypted plaintext are `Zeroizing`; the identity key types zeroize on drop. |
 | - | Team and secret names are validated before being used in URL paths; `keygen` honours `--output` and creates its parent directory. | fixed |
 

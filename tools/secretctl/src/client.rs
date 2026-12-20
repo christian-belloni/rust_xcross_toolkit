@@ -3,7 +3,6 @@
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Clone)]
@@ -116,34 +115,5 @@ impl Client {
         };
         let response = request.send(body).map_err(|e| format!("PUT {path}: {e}"))?;
         self.finish("PUT", path, response)
-    }
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Credentials {
-    pub server: String,
-    pub token: String,
-    pub email: String,
-}
-
-impl Credentials {
-    pub fn load(path: &Path) -> Result<Self, String> {
-        let text = fs::read_to_string(path).map_err(|e| {
-            format!("cannot read {} (log in first): {e}", path.display())
-        })?;
-        serde_json::from_str(&text).map_err(|e| format!("{} is invalid: {e}", path.display()))
-    }
-
-    pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-        }
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        crate::crypto::write_private(path, text.as_bytes())
-    }
-
-    pub fn client(&self) -> Result<Client, String> {
-        Client::new(&self.server, &self.token)
     }
 }

@@ -116,7 +116,9 @@ secretctl apple import --team my_team --input profile.mobileprovision
 
 The identity lives in `~/.config/secretctl/identity.key` and the session in
 `~/.config/secretctl/credentials.json` (override with `--key` and
-`--credentials`). Passwords are read from `SECRETCTL_PASSWORD` or
+`--credentials`). The session file only names the server and user: the bearer
+token is kept in the platform keychain (an explicit `--credentials` file keeps
+it in that 0600 file for CI). Passwords are read from `SECRETCTL_PASSWORD` or
 `--password-path`, never from the command line.
 
 #### Apple conventions
