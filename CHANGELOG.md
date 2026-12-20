@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 (2026-12-20)
+
+- `examples/full_stack` and a getting started guide: one example covering UniFFI, the secret store, codesigning, packaging, notarization and store uploads/status
+- Apple signing material: `secretctl apple issue/profile/import/show`, p12 pairing, profile metadata, `apple_profile_setup`, and an App Store Connect client for certificates and profiles
+- Secret store hardening: sliding token expiry, database-backed login limiting keyed by email and client address, CSRF tokens, audit hash chain with `verify-audit`, Postgres connection pool, session token in the platform keychain, per-secret encryption keys, an S3 credential chain (web identity, container, IMDSv2), optional TLS pinning, and `team remove` rotation with team-key fingerprints
+- `apple_signing(require = ...)` fails early on missing material; the Android keystore check can match the Play upload certificate
+- New environment variables `SECRETCTL_CREDENTIAL_STORE`, `SECRETCTL_CA_CERT` and `SECRETCTL_TEAM_KEY_FINGERPRINT`; `visibility` and `refresh` on the `secrets` extension
+- The hybrid KEM combiner is documented, and unknown envelope versions are rejected
+- Dependencies refreshed to the latest Bazel modules and Rust crates
+
 ## 0.8.1 (2026-12-20)
 
 - Release process: every release starts with a security audit of the whole library, a documentation review and a dependency freshness check

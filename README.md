@@ -22,13 +22,13 @@ apps.
 Add the module to your `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "rust_xcross_toolkit", version = "0.8.1")
+bazel_dep(name = "rust_xcross_toolkit", version = "0.9.0")
 
 # Not on the Bazel Central Registry yet: fetch the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-0.8.1",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.8.1/rust_xcross_toolkit-0.8.1.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-0.9.0",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.9.0/rust_xcross_toolkit-0.9.0.tar.gz"],
 )
 ```
 
