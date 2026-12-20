@@ -64,6 +64,7 @@ use_repo(secrets, "app_secrets")
 
 The repository rule decrypts locally: export `SECRETCTL_KEY_PATH`,
 `SECRETCTL_CREDENTIALS` and `SECRETCTL_PASSWORD` (or `SECRETCTL_PASSWORD_PATH`).
+`SECRETCTL_CA_CERT` optionally pins the server's TLS certificate.
 Secret names are hierarchical, so `apple/...` becomes `@app_secrets//:apple/...`.
 
 #### Set up a team and upload secrets

@@ -141,6 +141,8 @@ use_repo(secrets, "app_secrets")
 - The identity key, credentials and passphrase come from attributes or from
   `SECRETCTL_KEY_PATH`, `SECRETCTL_CREDENTIALS`, `SECRETCTL_PASSWORD` (or
   `SECRETCTL_PASSWORD_PATH`), the same convention as the signing certificate.
+  `SECRETCTL_CA_CERT` optionally pins the server's TLS certificate (a PEM
+  file replaces the system roots).
 - The client is the prebuilt `@secretctl_toolchain//:secretctl` by default;
   `client_path` (or `SECRETCTL_PATH`) overrides it for local builds.
 
@@ -260,7 +262,7 @@ either a fix or the reason it is deferred.
 | high | `apple issue` holds the RSA private key, the p12 and its password in ordinary process memory (no zeroization), like every other key in the client. | open: same as the existing key-handling finding. |
 | medium | `apple issue` and `apple profile` store several secrets in sequence; a failure between PUTs leaves a profile without its metadata (or a p12 without its password). Re-running the command repairs it. | accepted, re-run is idempotent. |
 | medium | `match_certificates` passes the p12 password file as an action input. The action is `no-cache`/`no-remote`, but local action caches could still see it. | accepted, documented (same as `password_file`). |
-| medium | The App Store Connect certificate/profile creation trusts the server's TLS chain; there is no certificate pinning. | open (same as the secrets repository rule). |
+| medium | The App Store Connect certificate/profile creation trusts the server's TLS chain; there is no certificate pinning. | open: the App Store Connect client has no CA pinning (the secrets client has `SECRETCTL_CA_CERT`). |
 | low | Profile metadata is stored as an encrypted secret, so the dashboard lists it with its kind and content type but cannot display the expiry (zero knowledge). | documented |
 | low | The `apple_profile_setup` script downloads the profile into a `mktemp -d` directory (mode 0700) and removes it on exit; the profile is not secret material but carries device UDIDs. | accepted |
 | - | `profile_check` matches the profile's embedded certificates against the signing p12 (opt-in `match_certificates`), emits expiry/bundle/team JSON (`metadata` output group), and supports a minimum remaining validity (`min_days`). | fixed |
@@ -304,7 +306,7 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | Decrypted secrets are written into the output base's external repository; file permissions are now 0600, but anything that can read the output base could read them. | mitigated, residual risk |
-| high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | open |
+| high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | fixed in part: `SECRETCTL_CA_CERT` replaces the system roots with a pinned PEM certificate; the App Store Connect client is not pinned. |
 | medium | The generated package is public: every target in the workspace can read the fetched secrets. | open |
 | medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | open (documented) |
 | medium | `client_path` (and `SECRETCTL_PATH`) bypass the hermetic client label. | open (documented) |

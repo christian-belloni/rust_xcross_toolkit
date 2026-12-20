@@ -14,16 +14,28 @@ pub struct Client {
 }
 
 impl Client {
-    pub fn new(server: &str, token: &str) -> Self {
-        Self {
+    /// A client for `server`. When `SECRETCTL_CA_CERT` names a PEM
+    /// certificate, it replaces the system roots, pinning the server to it.
+    pub fn new(server: &str, token: &str) -> Result<Self, String> {
+        let mut config = ureq::Agent::config_builder()
+            // Keep 4xx/5xx responses so their body can be reported.
+            .http_status_as_error(false);
+        if let Some(path) = std::env::var_os("SECRETCTL_CA_CERT") {
+            let path = Path::new(&path);
+            let pem = fs::read(path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let certificate = ureq::tls::Certificate::from_pem(&pem)
+                .map_err(|e| format!("{} is not a PEM certificate: {e}", path.display()))?;
+            let tls = ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::new_with_certs(&[certificate]))
+                .build();
+            config = config.tls_config(tls);
+        }
+        Ok(Self {
             server: server.trim_end_matches('/').to_string(),
             token: token.to_string(),
-            agent: ureq::Agent::config_builder()
-                // Keep 4xx/5xx responses so their body can be reported.
-                .http_status_as_error(false)
-                .build()
-                .into(),
-        }
+            agent: config.build().into(),
+        })
     }
 
     fn url(&self, path: &str) -> String {
@@ -131,7 +143,7 @@ impl Credentials {
         crate::crypto::write_private(path, text.as_bytes())
     }
 
-    pub fn client(&self) -> Client {
+    pub fn client(&self) -> Result<Client, String> {
         Client::new(&self.server, &self.token)
     }
 }

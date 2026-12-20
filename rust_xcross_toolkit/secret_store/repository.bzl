@@ -103,6 +103,7 @@ def _secret_store_repository_impl(rctx):
 secret_store_repository = repository_rule(
     implementation = _secret_store_repository_impl,
     environ = [
+        "SECRETCTL_CA_CERT",
         "SECRETCTL_CREDENTIALS",
         "SECRETCTL_KEY_PATH",
         "SECRETCTL_PASSWORD",

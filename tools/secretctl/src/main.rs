@@ -327,7 +327,7 @@ fn store_secrets(args: &Args, entries: &[(&str, &[u8], &str, &str)]) -> Result<(
         check_secret_name(name)?;
     }
     let credentials = credentials(args)?;
-    let client = credentials.client();
+    let client = credentials.client()?;
     let identity = load_identity(args)?;
     let team_key = unwrap_team_key(&client, &identity, &args.team)?;
     for (name, plaintext, kind, content_type) in entries {
@@ -416,7 +416,7 @@ fn run(args: &Args) -> Result<(), String> {
         "publish-key" => {
             let credentials = credentials(args)?;
             let identity = load_identity(args)?;
-            ensure_identity(&credentials.client(), &identity)?;
+            ensure_identity(&credentials.client()?, &identity)?;
             println!(
                 "Published {} ({})",
                 credentials.email,
@@ -428,7 +428,7 @@ fn run(args: &Args) -> Result<(), String> {
             if args.server.is_empty() {
                 return Err("--server is required".to_string());
             }
-            let client = Client::new(&args.server, "");
+            let client = Client::new(&args.server, "")?;
             let response = client.post(
                 "/api/v1/auth/login",
                 &json!({ "email": args.email, "password": password_string(args)? }),
@@ -454,7 +454,7 @@ fn run(args: &Args) -> Result<(), String> {
         "team" => {
             check_name(&args.team, "the team name")?;
             let credentials = credentials(args)?;
-            let client = credentials.client();
+            let client = credentials.client()?;
             let identity = load_identity(args)?;
             match args.subcommand.as_str() {
                 "create" => {
@@ -596,7 +596,7 @@ fn run(args: &Args) -> Result<(), String> {
             check_name(&args.team, "the team name")?;
             check_secret_name(&args.secret)?;
             let credentials = credentials(args)?;
-            let client = credentials.client();
+            let client = credentials.client()?;
             let identity = load_identity(args)?;
             let team_key = unwrap_team_key(&client, &identity, &args.team)?;
             let response =
@@ -613,7 +613,7 @@ fn run(args: &Args) -> Result<(), String> {
         "list" => {
             check_name(&args.team, "the team name")?;
             let credentials = credentials(args)?;
-            let client = credentials.client();
+            let client = credentials.client()?;
             let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
             for metadata in listing.as_array().into_iter().flatten() {
                 println!(
@@ -881,7 +881,7 @@ fn run(args: &Args) -> Result<(), String> {
                 }
                 "show" => {
                     let credentials = credentials(args)?;
-                    let client = credentials.client();
+                    let client = credentials.client()?;
                     let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
                     for metadata in listing.as_array().into_iter().flatten() {
                         let name = metadata["name"].as_str().unwrap_or("");
@@ -914,7 +914,7 @@ fn run(args: &Args) -> Result<(), String> {
                 return Err("--output-dir is required".to_string());
             }
             let credentials = credentials(args)?;
-            let client = credentials.client();
+            let client = credentials.client()?;
             let identity = load_identity(args)?;
             // One team-key unwrap for every secret.
             let team_key = unwrap_team_key(&client, &identity, &args.team)?;
