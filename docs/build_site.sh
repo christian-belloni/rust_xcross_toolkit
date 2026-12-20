@@ -17,6 +17,7 @@ import pathlib
 
 replacements = {
     "docs/credentials.md": "credentials.md",
+    "docs/getting_started.md": "getting_started.md",
     "docs/toolchains.md": "toolchains.md",
     "docs/android_packaging_guide.md": "android_packaging_guide.md",
     "docs/apple_packaging_guide.md": "apple_packaging_guide.md",

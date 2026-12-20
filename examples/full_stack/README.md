@@ -1,5 +1,8 @@
 # full_stack example
 
+The [getting started guide](../../docs/getting_started.md) walks through this
+example layer by layer; this page keeps the runnable commands.
+
 One application that touches every layer of `rust_xcross_toolkit`:
 
 ```

@@ -13,6 +13,10 @@ signing and store upload rules for Windows, Android, iOS and macOS.
 
 Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christian-belloni.github.io/rust_xcross_toolkit/)
 
+New here? Start with the [getting started guide](docs/getting_started.md),
+which follows the full-stack example from a Rust core to signed and uploaded
+apps.
+
 ## Installation
 
 Add the module to your `MODULE.bazel`:

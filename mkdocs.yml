@@ -19,9 +19,14 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started:
+      - Overview: getting_started.md
       - UniFFI rules: uniffi_library.md
       - Toolchains: toolchains.md
       - Credentials: credentials.md
+  - Secret store:
+      - Overview: secret_store.md
+      - Apple conventions: secret_store_apple.md
+      - Android conventions: secret_store_android.md
   - API reference:
       - Shared providers: providers.md
       - Packaging providers: packaging_providers.md
