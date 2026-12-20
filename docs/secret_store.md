@@ -296,7 +296,7 @@ either a fix or the reason it is deferred.
 | high | `all = True` hands the build every team secret (least privilege is lost). | accepted, opt-in; `prefix` narrows it |
 | high | `apple_signing` trusts whatever files are in the repository: nothing checks that the certificate matches the profile. | mitigated: `profile_check` can match the profile's certificates against the signing p12 (`match_certificates`); it stays opt-in because fixtures may not carry a real p12. |
 | medium | Suffix matching cannot tell two secret repositories apart; passing more than one silently picks the first. | documented: pass one repository. |
-| medium | `apple_signing` returns providers with empty fields when files are missing; only the adapters fail. | open: consumers must check the field they use. |
+| medium | `apple_signing` returns providers with empty fields when files are missing; only the adapters fail. | mitigated: the `require` attribute fails at analysis time for missing material; consumers still check the fields they use. |
 | medium | `password_file` becomes an action input (unlike `password_path`); signing actions are no-cache/no-remote but local action caches could still see it. | accepted, documented |
 | medium | The profile plist is located by its XML markers, so a crafted profile could hide an earlier payload. | accepted (secret input), noted |
 | low | `asc_key_id`/`asc_issuer_id` are plain strings on the target (not secrets). | accepted |

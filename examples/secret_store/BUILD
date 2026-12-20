@@ -29,6 +29,7 @@ apple_signing(
     asc_issuer_id = "00000000-0000-0000-0000-000000000000",
     asc_key_id = "TESTKEY123",
     bundle_id = "com.example.app",
+    require = ["application", "app-store"],
     secrets = "//examples/secret_store/fixtures:all",
     team_id = "TEAM1234",
 )

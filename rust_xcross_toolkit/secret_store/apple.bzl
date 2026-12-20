@@ -196,14 +196,32 @@ def _apple_signing_impl(ctx):
             team_id = team,
         ),
     ]
+    available = {
+        "application": bool(_find(files, "apple/developer-id-application.p12")),
+        "asc-key": bool(_find(files, "apple/asc-key.p8")),
+        "installer": bool(_find(files, "apple/developer-id-installer.p12")),
+    }
     for provider, kind in [
         (AppStoreProfileInfo, "app-store"),
         (DevelopmentProfileInfo, "development"),
         (AdHocProfileInfo, "ad-hoc"),
     ]:
         profile = _find(files, profiles + "/" + kind + ".mobileprovision")
+        available[kind] = bool(profile)
         if profile:
             providers.append(provider(profile = profile))
+
+    # Fail at analysis time instead of leaving an empty provider field for a
+    # consumer to trip over.
+    for role in ctx.attr.require:
+        if role not in available:
+            fail("apple_signing '%s': unknown require role '%s'" % (ctx.label.name, role))
+        if not available[role]:
+            fail("apple_signing '%s': %s has no %s material" % (
+                ctx.label.name,
+                ctx.attr.secrets.label,
+                role,
+            ))
     return providers
 
 apple_signing = rule(
@@ -218,6 +236,9 @@ apple_signing = rule(
         "bundle_id": attr.string(
             doc = "Application bundle id.",
             mandatory = True,
+        ),
+        "require": attr.string_list(
+            doc = "Material that must be present: application, installer, asc-key, app-store, development or ad-hoc.",
         ),
         "secrets": attr.label(
             doc = "Target whose files follow the secret conventions, e.g. the generated repository's :secrets filegroup.",

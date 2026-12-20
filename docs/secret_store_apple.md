@@ -73,7 +73,7 @@ An executable (`bazel run`) that ensures a provisioning profile is in the secret
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_signing")
 
-apple_signing(<a href="#apple_signing-name">name</a>, <a href="#apple_signing-asc_issuer_id">asc_issuer_id</a>, <a href="#apple_signing-asc_key_id">asc_key_id</a>, <a href="#apple_signing-bundle_id">bundle_id</a>, <a href="#apple_signing-secrets">secrets</a>, <a href="#apple_signing-team_id">team_id</a>)
+apple_signing(<a href="#apple_signing-name">name</a>, <a href="#apple_signing-asc_issuer_id">asc_issuer_id</a>, <a href="#apple_signing-asc_key_id">asc_key_id</a>, <a href="#apple_signing-bundle_id">bundle_id</a>, <a href="#apple_signing-require">require</a>, <a href="#apple_signing-secrets">secrets</a>, <a href="#apple_signing-team_id">team_id</a>)
 </pre>
 
 Assembles Apple signing material from conventional secret names.
@@ -87,6 +87,7 @@ Assembles Apple signing material from conventional secret names.
 | <a id="apple_signing-asc_issuer_id"></a>asc_issuer_id |  App Store Connect issuer id (not a secret).   | String | optional |  `""`  |
 | <a id="apple_signing-asc_key_id"></a>asc_key_id |  App Store Connect key id (not a secret).   | String | optional |  `""`  |
 | <a id="apple_signing-bundle_id"></a>bundle_id |  Application bundle id.   | String | required |  |
+| <a id="apple_signing-require"></a>require |  Material that must be present: application, installer, asc-key, app-store, development or ad-hoc.   | List of strings | optional |  `[]`  |
 | <a id="apple_signing-secrets"></a>secrets |  Target whose files follow the secret conventions, e.g. the generated repository's :secrets filegroup.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="apple_signing-team_id"></a>team_id |  Apple team id.   | String | required |  |
 
