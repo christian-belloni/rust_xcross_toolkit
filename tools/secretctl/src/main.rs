@@ -32,6 +32,7 @@ usage:
   secretctl team invite --team <name> --email <email> [--role member|admin]
   secretctl team grant --team <name> --email <email> [--fingerprint <fp>] [--yes]
   secretctl team rotate --team <name>
+  secretctl team fingerprint --team <name>
   secretctl put --team <name> --secret <name> --input <file>
       [--store <store>] [--kind <kind>] [--content-type <type>]
   secretctl get --team <name> --secret <name> --output <file>
@@ -543,6 +544,11 @@ fn run(args: &Args) -> Result<(), String> {
                         "Team key fingerprint: {}",
                         crypto::key_fingerprint(&team_key)
                     );
+                    Ok(())
+                }
+                "fingerprint" => {
+                    let team_key = unwrap_team_key(args, &client, &identity)?;
+                    println!("{}", crypto::key_fingerprint(&team_key));
                     Ok(())
                 }
                 "rotate" => {

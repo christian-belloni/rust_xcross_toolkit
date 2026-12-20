@@ -151,8 +151,9 @@ The server never distributes trust material. The flow is:
 
 The server stores public keys and wrapped keys as opaque data. Member keys are
 compared by fingerprint before wrapping, and the team key itself has a
-fingerprint (`secretctl team create/grant/rotate` print it, hex SHA-256 with a
-domain prefix) that can be shared out of band. Setting
+fingerprint (`secretctl team create/grant/rotate` print it and
+`secretctl team fingerprint --team <name>` recomputes it; it is hex SHA-256
+with a domain prefix) that can be shared out of band. Setting
 `--team-key-fingerprint` (or `SECRETCTL_TEAM_KEY_FINGERPRINT`) makes the client
 reject an unwrapped team key with a different fingerprint, which detects a
 server substituting another wrapped key. The check is opt-in because the
