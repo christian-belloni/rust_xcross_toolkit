@@ -403,7 +403,7 @@ def _appstore_credentials_from_signing_impl(ctx):
         values["issuer_id"] = signing.asc_issuer_id
     return [StoreCredentialsInfo(
         env = {},
-        files = {signing.asc_key: "api_key"},
+        files = {"api_key": signing.asc_key},
         store = "appstore",
         values = values,
     )]

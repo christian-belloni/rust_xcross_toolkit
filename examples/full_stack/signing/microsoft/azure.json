@@ -1,0 +1,5 @@
+{
+    "tenant_id": "test-tenant",
+    "client_id": "test-client",
+    "client_secret": "test-secret"
+}

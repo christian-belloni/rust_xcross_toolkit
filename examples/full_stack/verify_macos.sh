@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Prefer xcrun (honors DEVELOPER_DIR / xcode-select), but pkgutil and hdiutil
+# are OS tools that some Xcode toolchains don't expose through xcrun.
+PKGUTIL=$(/usr/bin/xcrun --find pkgutil 2>/dev/null || echo /usr/sbin/pkgutil)
+HDIUTIL=$(/usr/bin/xcrun --find hdiutil 2>/dev/null || echo /usr/bin/hdiutil)
+
+# The pkg payload contains the application bundle...
+"$PKGUTIL" --payload-files "$PKG" | grep -q '\.app/'
+
+# ...and so does the package whose payload was re-signed (the signature is
+# verified by the build itself).
+"$PKGUTIL" --payload-files "$PKG_SIGNED" | grep -q '\.app/'
+
+# ...and the dmg is a readable disk image, also after signing it.
+"$HDIUTIL" imageinfo "$DMG" >/dev/null
+"$HDIUTIL" imageinfo "$DMG_SIGNED" >/dev/null
+
+# Dry-run notarization copies the (signed) artifacts unchanged.
+cmp "$PKG_SIGNED" "$PKG_NOTARIZED"
+cmp "$DMG_SIGNED" "$DMG_NOTARIZED"
+
+echo "macOS package OK"

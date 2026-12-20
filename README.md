@@ -312,6 +312,8 @@ examples/python_app/   Python test
 examples/multi_crate/  two Rust crates with external types and features
 examples/windows_app/  Windows MSIX packaging example
 examples/macos_app/    macOS pkg/dmg + notarization example
+examples/secret_store/ secret store conventions with fixture material
+examples/full_stack/   every layer together: UniFFI, secrets, signing, packaging and stores
 e2e/consumer/          downstream-consumption check
 tests/                 smoke tests
 ```
