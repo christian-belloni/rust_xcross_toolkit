@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (2026-12-20)
+
+- Release process: every release starts with a security audit of the whole library, a documentation review and a dependency freshness check
+
 ## 0.8.0 (2026-12-20)
 
 - New secret store: a zero-knowledge secrets service (`secret_store` server, `secretctl` client) for team and user credentials, with dashboards, Postgres/S3 backends and a Bazel extension that fetches and decrypts secrets at build time
