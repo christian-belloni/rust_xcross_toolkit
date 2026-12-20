@@ -321,9 +321,15 @@ bzl_library(
 )
 
 bzl_library(
+    name = "secret_store_private_find",
+    srcs = ["//rust_xcross_toolkit/secret_store/private:find.bzl"],
+)
+
+bzl_library(
     name = "secret_store_apple",
     srcs = ["//rust_xcross_toolkit/secret_store:apple.bzl"],
     deps = [
+        ":secret_store_private_find",
         ":secret_store_providers",
         ":signing_providers",
         ":store_providers",
@@ -334,6 +340,7 @@ bzl_library(
     name = "secret_store_android",
     srcs = ["//rust_xcross_toolkit/secret_store:android.bzl"],
     deps = [
+        ":secret_store_private_find",
         ":secret_store_providers",
         ":signing_providers",
         ":store_providers",

@@ -1,5 +1,8 @@
 """Convention file lookup shared by the secret store adapters."""
-visibility(["//rust_xcross_toolkit/secret_store:__pkg__"])
+visibility([
+    "//docs:__pkg__",
+    "//rust_xcross_toolkit/secret_store:__pkg__",
+])
 
 def find(files, path):
     """Returns the file whose path ends with `path`, or None."""
