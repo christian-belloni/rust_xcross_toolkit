@@ -212,6 +212,9 @@ use_repo(secrets, "app_secrets")
 - Secret names may be hierarchical (`apple/profiles/<team>/<bundle>/...`) and
   become directories in the generated repository (files are mode 0600 with a
   `secrets` filegroup).
+- `visibility` on the `team` tag (default `["//visibility:public"]`) sets the
+  visibility of the generated package and its exported files, so a team can
+  restrict who may reference its secrets.
 - `signing_config`, `appstore_credentials` and rules_apple accept the files
   directly; see [credentials.md](credentials.md) for the pairing.
 - The identity key, credentials and passphrase come from attributes or from
@@ -286,7 +289,9 @@ android/upload-certificate.pem
 When `android/upload-certificate.pem` (or `.der`/`.cer`) is present,
 `android_signing_config_from_secrets` checks that the keystore alias holds
 exactly that certificate - the one Google Play registered for uploads - before
-`apksigner` runs.
+`apksigner` runs. Scope the Play service account to the Play Developer API and
+the applications it manages: the JSON is stored as a team secret, so its
+permissions are the operator's responsibility.
 
 ```starlark
 android_signing(name = "android", key_alias = "upload", secrets = "@app_secrets")
@@ -366,7 +371,7 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | The keystore check validates the password and alias but not that the keystore holds Google's registered upload certificate. | fixed: an `android/upload-certificate.pem` in the secret tree (or `--expected-certificate`) is compared with the alias certificate before signing. |
-| medium | The Play service account JSON carries broad Play Console permissions; the store only records it as a team secret. | open |
+| medium | The Play service account JSON carries broad Play Console permissions; the store only records it as a team secret. | documented: scope the service account to the Play Developer API; the secret store cannot narrow its permissions. |
 | medium | The checked keystore and profile copies were cacheable action outputs (copies of credentials). | fixed: both actions are `no-cache`/`no-remote`. |
 | medium | Suffix matching cannot tell two secret repositories apart (same as Apple). | documented |
 | low | The key alias appears in argv (not a secret). | accepted |
@@ -391,7 +396,7 @@ either a fix or the reason it is deferred.
 | :-- | :-- | :-- |
 | high | Decrypted secrets are written into the output base's external repository; file permissions are now 0600, but anything that can read the output base could read them. | mitigated, residual risk |
 | high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | fixed in part: `SECRETCTL_CA_CERT` replaces the system roots with a pinned PEM certificate; the App Store Connect client is not pinned. |
-| medium | The generated package is public: every target in the workspace can read the fetched secrets. | open |
+| medium | The generated package is public: every target in the workspace can read the fetched secrets. | mitigated: `visibility` on the `secrets.team(...)` tag restricts the generated package (default stays public for compatibility). |
 | medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | open (documented) |
 | medium | `client_path` (and `SECRETCTL_PATH`) bypass the hermetic client label. | open (documented) |
 | - | Secret file names are validated to stay inside the generated repository. | fixed |
@@ -426,7 +431,7 @@ either a fix or the reason it is deferred.
 | medium | The session cookie lacks `Secure`; it should be set when `base_url` is https. | fixed: the cookie is `Secure` when `base_url` is https. |
 | medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | fixed in part: `secretctl team remove` rotates and re-encrypts; a removed member can still read what they fetched before removal, which rotation cannot undo. |
 | medium | No audit log yet, so actions are not traceable. | fixed: the server records an audit log. |
-| low | Database and blob files use default permissions (they hold only ciphertext and hashes). | open |
+| low | Database and blob files use default permissions (they hold only ciphertext and hashes). | fixed: the redb file is 0600 and the blob root/tree/files are 0700/0600 on unix. |
 | - | Request bodies are capped at 16 MiB; logout revokes the session token; storage keys are guarded against traversal; tokens are stored hashed and passwords use Argon2id; templates auto-escape. | fixed |
 
 ### Phase 1 - crypto core

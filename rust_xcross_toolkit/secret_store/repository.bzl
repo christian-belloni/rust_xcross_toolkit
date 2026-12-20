@@ -87,8 +87,9 @@ def _secret_store_repository_impl(rctx):
         if not rctx.os.name.lower().startswith("windows"):
             rctx.execute(["chmod", "600", str(rctx.path(name))])
 
+    visibility = ", ".join(["\"{}\"".format(entry) for entry in rctx.attr.visibility])
     lines = [
-        "package(default_visibility = [\"//visibility:public\"])",
+        "package(default_visibility = [{}])".format(visibility),
         "",
         "filegroup(",
         "    name = \"secrets\",",
@@ -144,6 +145,10 @@ secret_store_repository = repository_rule(
         ),
         "team": attr.string(
             doc = "Team on the server; defaults to the repository name.",
+        ),
+        "visibility": attr.string_list(
+            default = ["//visibility:public"],
+            doc = "Visibility of the generated package and its exported files.",
         ),
         "timeout": attr.int(
             default = 600,

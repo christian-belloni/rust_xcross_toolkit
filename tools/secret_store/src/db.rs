@@ -658,6 +658,12 @@ impl Database for RedbDatabase {
 impl RedbDatabase {
     pub fn open(path: &str) -> Result<Self, String> {
         let inner = Redb::create(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("cannot restrict {path}: {e}"))?;
+        }
         // Materialize every table so read-only transactions always find them.
         let write = inner.begin_write().map_err(|e| e.to_string())?;
         {

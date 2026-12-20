@@ -6,6 +6,19 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+#[cfg(unix)]
+fn private(path: &Path, directory: bool) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if directory { 0o700 } else { 0o600 };
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+        .map_err(|e| format!("cannot restrict {}: {e}", path.display()))
+}
+
+#[cfg(not(unix))]
+fn private(_path: &Path, _directory: bool) -> Result<(), String> {
+    Ok(())
+}
+
 /// Storage for secret ciphertexts, addressed by `/`-separated keys.
 pub trait BlobStore: Send + Sync {
     fn put(&self, key: &str, bytes: &[u8]) -> Result<(), String>;
@@ -32,6 +45,7 @@ impl FilesystemStore {
         let root = root.into();
         fs::create_dir_all(&root)
             .map_err(|e| format!("cannot create {}: {e}", root.display()))?;
+        private(&root, true)?;
         Ok(Self { root })
     }
 
@@ -47,8 +61,10 @@ impl BlobStore for FilesystemStore {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+            private(parent, true)?;
         }
-        fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
+        fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        private(&path, false)
     }
 
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
@@ -85,6 +101,19 @@ mod tests {
         );
         store.delete("secrets/team:1/apple/1").unwrap();
         assert_eq!(store.get("secrets/team:1/apple/1").unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn keeps_blobs_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("blobs");
+        let store = FilesystemStore::new(&root).unwrap();
+        assert_eq!(fs::metadata(&root).unwrap().permissions().mode() & 0o777, 0o700);
+        store.put("secrets/team:1/apple/1", b"ciphertext").unwrap();
+        let file = root.join("secrets/team:1/apple/1");
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
     #[test]

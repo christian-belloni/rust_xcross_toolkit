@@ -60,6 +60,10 @@ _team_tag = tag_class(
             default = 600,
             doc = "Seconds to wait for each secret.",
         ),
+        "visibility": attr.string_list(
+            default = ["//visibility:public"],
+            doc = "Visibility of the generated package and its exported files.",
+        ),
     },
     doc = "Declares a repository holding a team's secrets.",
 )
@@ -103,6 +107,7 @@ def _secrets_extension_impl(mctx):
                 secrets = declared,
                 team = tag.team,
                 timeout = tag.timeout,
+                visibility = tag.visibility,
             )
 
 secrets = module_extension(
