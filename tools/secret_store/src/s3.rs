@@ -123,6 +123,35 @@ impl S3Store {
             signed_headers.push_str(";x-amz-security-token");
         }
 
+        let signature = self.signature(
+            method,
+            uri,
+            &canonical_headers,
+            &signed_headers,
+            payload_hash,
+            &amz_date,
+            &date,
+        );
+        let scope = format!("{date}/{}/s3/aws4_request", self.region);
+        let authorization = format!(
+            "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed_headers}, Signature={signature}",
+            self.access_key
+        );
+        (authorization, amz_date, signed_headers)
+    }
+
+    /// The SigV4 signature over an already canonicalized request.
+    #[allow(clippy::too_many_arguments)]
+    fn signature(
+        &self,
+        method: &str,
+        uri: &str,
+        canonical_headers: &str,
+        signed_headers: &str,
+        payload_hash: &str,
+        amz_date: &str,
+        date: &str,
+    ) -> String {
         let canonical_request = format!(
             "{method}\n{uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
         );
@@ -135,13 +164,7 @@ impl S3Store {
         let region_key = hmac_sha256(&date_key, self.region.as_bytes());
         let service_key = hmac_sha256(&region_key, b"s3");
         let signing_key = hmac_sha256(&service_key, b"aws4_request");
-        let signature = hex(&hmac_sha256(&signing_key, string_to_sign.as_bytes()));
-
-        let authorization = format!(
-            "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed_headers}, Signature={signature}",
-            self.access_key
-        );
-        (authorization, amz_date, signed_headers)
+        hex(&hmac_sha256(&signing_key, string_to_sign.as_bytes()))
     }
 }
 
@@ -332,6 +355,32 @@ mod tests {
         let store = store(&endpoint);
         assert_eq!(store.get("missing"), Ok(None));
         server.join().unwrap();
+    }
+
+    #[test]
+    fn matches_the_aws_sigv4_example() {
+        // GET Object example from the S3 SigV4 documentation.
+        let mut store = store("http://127.0.0.1:1");
+        store.access_key = "AKIAIOSFODNN7EXAMPLE".to_string();
+        store.secret_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_string();
+        store.session_token = String::new();
+        let payload_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let headers = format!(
+            "host:examplebucket.s3.amazonaws.com\nrange:bytes=0-9\nx-amz-content-sha256:{payload_hash}\nx-amz-date:20130524T000000Z\n"
+        );
+        let signature = store.signature(
+            "GET",
+            "/test.txt",
+            &headers,
+            "host;range;x-amz-content-sha256;x-amz-date",
+            payload_hash,
+            "20130524T000000Z",
+            "20130524",
+        );
+        assert_eq!(
+            signature,
+            "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
+        );
     }
 
     #[test]

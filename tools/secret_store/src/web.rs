@@ -86,6 +86,7 @@ const LOGIN: &str = r#"<!doctype html>
 <p class="notice {{ notice_kind }}" role="status">{{ notice }}</p>
 {% endif %}
 <form method="post" action="/login">
+<input type="hidden" name="csrf" value="{{ csrf }}">
 <label>Email <input name="email" type="email" autocomplete="username" required></label>
 <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
 <button type="submit">Sign in</button>
@@ -132,6 +133,7 @@ const TEAM: &str = r##"{% extends "base" %}
 </hgroup>
 {% if can_admin %}
 <form method="post" action="/teams/{{ team }}/members" class="inline-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
 <input name="email" type="email" placeholder="member@example.com" required>
 <select name="role"><option>member</option><option>admin</option></select>
 <button type="submit">Invite</button>
@@ -173,6 +175,7 @@ const TEAM: &str = r##"{% extends "base" %}
 <td class="actions">
 {%- if can_admin and member.email != email %}
 <form method="post" action="/teams/{{ team }}/members/{{ member.email }}/remove">
+<input type="hidden" name="csrf" value="{{ csrf }}">
 <button type="submit" class="secondary outline">Remove</button>
 </form>
 {%- endif %}
@@ -240,6 +243,7 @@ const ADMIN: &str = r#"{% extends "base" %}
 <td><small>{{ user.role }}</small></td>
 <td>
 <form method="post" action="/admin/users/{{ user.email }}/role" class="inline-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
 <select name="role"><option>user</option><option>super_admin</option></select>
 <button type="submit" class="secondary outline">Set</button>
 </form>
@@ -292,6 +296,20 @@ fn set_cookie(state: &AppState, value: &str) -> String {
         ""
     };
     format!("{value}; HttpOnly; SameSite=Strict; Path=/{secure}")
+}
+
+/// The double-submit CSRF token of a request.
+fn csrf_token(headers: &HeaderMap) -> String {
+    api::cookies(headers).remove("csrf").unwrap_or_default()
+}
+
+/// Checks a submitted form token against the CSRF cookie.
+fn check_csrf(headers: &HeaderMap, submitted: &str) -> Result<(), ApiError> {
+    let expected = csrf_token(headers);
+    if expected.is_empty() || expected != submitted {
+        return Err(ApiError::forbidden());
+    }
+    Ok(())
 }
 
 /// Percent-encodes a flash message for a redirect query string.
@@ -354,18 +372,27 @@ async fn app_stylesheet() -> impl IntoResponse {
     )
 }
 
-async fn login_page(Query(query): Query<NoticeQuery>) -> Result<Html<String>, ApiError> {
-    page(
+async fn login_page(
+    State(state): State<AppState>,
+    Query(query): Query<NoticeQuery>,
+) -> Result<Response, ApiError> {
+    // A fresh double-submit token for the sign-in form.
+    let csrf = auth::new_token();
+    let html = page(
         "login",
         minijinja::context! {
+            csrf => csrf.clone(),
             notice => query.notice(),
             notice_kind => query.kind(),
         },
-    )
+    )?;
+    let cookie = set_cookie(&state, &format!("csrf={csrf}"));
+    Ok(([(header::SET_COOKIE, cookie)], html).into_response())
 }
 
 #[derive(Deserialize)]
 struct LoginForm {
+    csrf: String,
     email: String,
     password: String,
 }
@@ -373,16 +400,27 @@ struct LoginForm {
 async fn login_form(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Form(form): Form<LoginForm>,
 ) -> Result<Response, ApiError> {
+    check_csrf(&headers, &form.csrf)?;
     match api::authenticate(&state, &form.email, &form.password, &ip) {
         Ok(user) => {
             let token = auth::new_token();
             state
                 .database
                 .create_token(user.id, &auth::token_hash(&token))?;
+            let csrf = auth::new_token();
             let cookie = set_cookie(&state, &format!("session={token}"));
-            Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response())
+            let csrf_cookie = set_cookie(&state, &format!("csrf={csrf}"));
+            Ok((
+                [
+                    (header::SET_COOKIE, cookie),
+                    (header::SET_COOKIE, csrf_cookie),
+                ],
+                Redirect::to("/"),
+            )
+                .into_response())
         }
         Err(error) => Ok(redirect_with("/login", "error", error.message()).into_response()),
     }
@@ -393,7 +431,10 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
         let _ = state.database.delete_token(&auth::token_hash(&token));
     }
     (
-        [(header::SET_COOKIE, set_cookie(&state, "session=; Max-Age=0"))],
+        [
+            (header::SET_COOKIE, set_cookie(&state, "session=; Max-Age=0")),
+            (header::SET_COOKIE, set_cookie(&state, "csrf=; Max-Age=0")),
+        ],
         Redirect::to("/login"),
     )
         .into_response()
@@ -426,6 +467,7 @@ async fn team_page(
     WebUser(user): WebUser,
     Path(name): Path<String>,
     Query(query): Query<NoticeQuery>,
+    headers: HeaderMap,
 ) -> Result<Html<String>, ApiError> {
     let team = state
         .database
@@ -495,6 +537,7 @@ async fn team_page(
             active => "teams",
             audit => Serde(audit),
             can_admin => role == "admin",
+            csrf => csrf_token(&headers),
             email => user.email,
             is_admin => user.role == "super_admin",
             members => Serde(members),
@@ -514,16 +557,24 @@ async fn team_page(
 
 #[derive(Deserialize)]
 struct MemberForm {
+    csrf: String,
     email: String,
     role: String,
+}
+
+#[derive(Deserialize)]
+struct CsrfForm {
+    csrf: String,
 }
 
 async fn add_member(
     State(state): State<AppState>,
     WebUser(user): WebUser,
     Path(name): Path<String>,
+    headers: HeaderMap,
     Form(form): Form<MemberForm>,
 ) -> Result<Redirect, ApiError> {
+    check_csrf(&headers, &form.csrf)?;
     let team = state
         .database
         .team_id_by_name(&name)?
@@ -556,7 +607,10 @@ async fn remove_member(
     State(state): State<AppState>,
     WebUser(user): WebUser,
     Path((name, email)): Path<(String, String)>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfForm>,
 ) -> Result<Redirect, ApiError> {
+    check_csrf(&headers, &form.csrf)?;
     let team = state
         .database
         .team_id_by_name(&name)?
@@ -590,6 +644,7 @@ async fn admin_page(
     State(state): State<AppState>,
     WebUser(user): WebUser,
     Query(query): Query<NoticeQuery>,
+    headers: HeaderMap,
 ) -> Result<Html<String>, ApiError> {
     if user.role != "super_admin" {
         return Err(ApiError::forbidden());
@@ -610,6 +665,7 @@ async fn admin_page(
         "admin",
         minijinja::context! {
             active => "admin",
+            csrf => csrf_token(&headers),
             email => user.email,
             is_admin => true,
             notice => query.notice(),
@@ -622,6 +678,7 @@ async fn admin_page(
 
 #[derive(Deserialize)]
 struct RoleForm {
+    csrf: String,
     role: String,
 }
 
@@ -629,8 +686,10 @@ async fn admin_set_role(
     State(state): State<AppState>,
     WebUser(user): WebUser,
     Path(email): Path<String>,
+    headers: HeaderMap,
     Form(form): Form<RoleForm>,
 ) -> Result<Redirect, ApiError> {
+    check_csrf(&headers, &form.csrf)?;
     if user.role != "super_admin" {
         return Err(ApiError::forbidden());
     }
@@ -672,6 +731,18 @@ pub fn routes() -> Router<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_the_csrf_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            "csrf=token; session=x".parse().expect("valid header"),
+        );
+        assert!(check_csrf(&headers, "token").is_ok());
+        assert!(check_csrf(&headers, "other").is_err());
+        assert!(check_csrf(&HeaderMap::new(), "token").is_err());
+    }
 
     #[test]
     fn formats_local_dates() {

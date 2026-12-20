@@ -268,7 +268,7 @@ either a fix or the reason it is deferred.
 | :-- | :-- | :-- |
 | high | S3 credentials come from the process environment, so the server holds long-lived cloud credentials; instance roles would be better. | open |
 | medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | open: add a connection pool and an async client. |
-| medium | The SigV4 signing for S3 is hand-written; tests assert the request shape, not a signature validated against AWS. | open |
+| medium | The SigV4 signing for S3 is hand-written; tests assert the request shape, not a signature validated against AWS. | fixed: a unit test reproduces AWS's documented GET Object signature exactly. |
 | medium | `touch_token` is still a no-op on both backends. | fixed: token use is recorded (at most once an hour) and expiry slides with it on redb and Postgres. |
 | - | Backend selection is by URL scheme; both blob stores validate keys; the Postgres backend is tested against a real server (users, tokens, teams, members, wrapped keys, versioned secrets, audit) and through the server API. | fixed |
 
@@ -322,7 +322,7 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | fixed in part: attempts are keyed by email and client address (and per address), so another address cannot lock a user out; shared state across replicas is still open. |
-| medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | open |
+| medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | fixed: every dashboard form (including sign-in) carries a double-submit CSRF token checked against an HttpOnly cookie. |
 | medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | open (client rotation, Phase 4) |
 | medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | open |
 | low | The last super admin can demote themselves, locking administration out. | fixed: both the API and the dashboard reject demoting the last super admin. |
