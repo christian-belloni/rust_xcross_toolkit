@@ -225,8 +225,11 @@ alias is the one non-file input, so it is required.
   - `database`: a path selects redb (pure Rust, embedded); a
     `postgres://`/`postgresql://` URL selects PostgreSQL.
   - `storage`: a path selects the filesystem; an `s3://bucket/prefix` URL
-    selects S3 (credentials from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-    optional `AWS_SESSION_TOKEN`, `AWS_REGION` and `AWS_ENDPOINT_URL`).
+    selects S3. Credentials resolve like the AWS SDKs: `AWS_ACCESS_KEY_ID` /
+    `AWS_SECRET_ACCESS_KEY` (with optional `AWS_SESSION_TOKEN`), a web identity
+    role (`AWS_WEB_IDENTITY_TOKEN_FILE` + `AWS_ROLE_ARN`, e.g. IRSA), a
+    container endpoint (`AWS_CONTAINER_CREDENTIALS_*`) or instance metadata
+    (IMDSv2). `AWS_REGION` and `AWS_ENDPOINT_URL` configure the endpoint.
   - Bundled SQLite is not usable here: its C build script fails rules_rs's
     hermeticity check.
 
@@ -266,7 +269,7 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | S3 credentials come from the process environment, so the server holds long-lived cloud credentials; instance roles would be better. | open |
+| high | S3 credentials come from the process environment, so the server holds long-lived cloud credentials; instance roles would be better. | fixed: the credential chain supports web identity (IRSA), container endpoints and instance metadata (IMDSv2) before falling back to environment keys. |
 | medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | open: add a connection pool and an async client. |
 | medium | The SigV4 signing for S3 is hand-written; tests assert the request shape, not a signature validated against AWS. | fixed: a unit test reproduces AWS's documented GET Object signature exactly. |
 | medium | `touch_token` is still a no-op on both backends. | fixed: token use is recorded (at most once an hour) and expiry slides with it on redb and Postgres. |
