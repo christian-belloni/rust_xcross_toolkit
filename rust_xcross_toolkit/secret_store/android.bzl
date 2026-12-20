@@ -13,15 +13,9 @@ alias is the one non-file input, so it is a required attribute.
 """
 
 load("//rust_xcross_toolkit/secret_store:providers.bzl", "AndroidSigningInfo")
+load("//rust_xcross_toolkit/secret_store/private:find.bzl", "find")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
-
-def _find(files, path):
-    """Returns the file whose path ends with `path`, or None."""
-    for file in files:
-        if file.path == path or file.path.endswith("/" + path):
-            return file
-    return None
 
 def _android_signing_impl(ctx):
     files = ctx.attr.secrets[DefaultInfo].files.to_list()
@@ -29,19 +23,19 @@ def _android_signing_impl(ctx):
     # A keystore can hold several aliases: prefer the password of the selected
     # one and fall back to the shared key password.
     key_password = (
-        _find(files, "android/keys/{}.password".format(ctx.attr.key_alias)) or
-        _find(files, "android/key.password")
+        find(files, "android/keys/{}.password".format(ctx.attr.key_alias)) or
+        find(files, "android/key.password")
     )
     return [AndroidSigningInfo(
         key_alias = ctx.attr.key_alias,
         key_password = key_password,
-        keystore = _find(files, "android/keystore.jks"),
-        play_service_account = _find(files, "android/play-service-account.json"),
-        store_password = _find(files, "android/keystore.password"),
+        keystore = find(files, "android/keystore.jks"),
+        play_service_account = find(files, "android/play-service-account.json"),
+        store_password = find(files, "android/keystore.password"),
         upload_certificate = (
-            _find(files, "android/upload-certificate.pem") or
-            _find(files, "android/upload-certificate.der") or
-            _find(files, "android/upload-certificate.cer")
+            find(files, "android/upload-certificate.pem") or
+            find(files, "android/upload-certificate.der") or
+            find(files, "android/upload-certificate.cer")
         ),
     )]
 

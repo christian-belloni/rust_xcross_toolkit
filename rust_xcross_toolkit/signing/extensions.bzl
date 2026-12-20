@@ -12,8 +12,8 @@ The certificate file is read from `$SIGNING_CERTIFICATE_PATH` (or the legacy
 `$MSIX_CERTIFICATE_PATH`) at repository time, so no secret is committed.
 """
 
-load(":certificate_repository.bzl", "certificate_repository")
-load(":rcodesign_repository.bzl", "rcodesign_binary_repository")
+load("//rust_xcross_toolkit/signing/private:certificate_repository.bzl", "certificate_repository")
+load("//rust_xcross_toolkit/signing/private:rcodesign_repository.bzl", "rcodesign_binary_repository")
 
 _certificate_tag = tag_class(
     attrs = {

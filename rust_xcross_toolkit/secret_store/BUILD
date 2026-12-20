@@ -4,5 +4,4 @@ exports_files([
     "defs.bzl",
     "extensions.bzl",
     "providers.bzl",
-    "repository.bzl",
 ])

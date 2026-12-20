@@ -17,6 +17,7 @@ name the application or the secret files.
 """
 
 load("//rust_xcross_toolkit/secret_store:providers.bzl", "AdHocProfileInfo", "AppStoreProfileInfo", "AppleSigningInfo", "DevelopmentProfileInfo")
+load("//rust_xcross_toolkit/secret_store/private:find.bzl", "find")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 
@@ -170,13 +171,6 @@ apple_profile_setup = rule(
     executable = True,
 )
 
-def _find(files, path):
-    """Returns the file whose path ends with `path`, or None."""
-    for file in files:
-        if file.path == path or file.path.endswith("/" + path):
-            return file
-    return None
-
 def _apple_signing_impl(ctx):
     files = ctx.attr.secrets[DefaultInfo].files.to_list()
     bundle = ctx.attr.bundle_id
@@ -185,28 +179,28 @@ def _apple_signing_impl(ctx):
 
     providers = [
         AppleSigningInfo(
-            application_certificate = _find(files, "apple/developer-id-application.p12"),
-            application_password = _find(files, "apple/developer-id-application.password"),
+            application_certificate = find(files, "apple/developer-id-application.p12"),
+            application_password = find(files, "apple/developer-id-application.password"),
             asc_issuer_id = ctx.attr.asc_issuer_id,
-            asc_key = _find(files, "apple/asc-key.p8"),
+            asc_key = find(files, "apple/asc-key.p8"),
             asc_key_id = ctx.attr.asc_key_id,
             bundle_id = bundle,
-            installer_certificate = _find(files, "apple/developer-id-installer.p12"),
-            installer_password = _find(files, "apple/developer-id-installer.password"),
+            installer_certificate = find(files, "apple/developer-id-installer.p12"),
+            installer_password = find(files, "apple/developer-id-installer.password"),
             team_id = team,
         ),
     ]
     available = {
-        "application": bool(_find(files, "apple/developer-id-application.p12")),
-        "asc-key": bool(_find(files, "apple/asc-key.p8")),
-        "installer": bool(_find(files, "apple/developer-id-installer.p12")),
+        "application": bool(find(files, "apple/developer-id-application.p12")),
+        "asc-key": bool(find(files, "apple/asc-key.p8")),
+        "installer": bool(find(files, "apple/developer-id-installer.p12")),
     }
     for provider, kind in [
         (AppStoreProfileInfo, "app-store"),
         (DevelopmentProfileInfo, "development"),
         (AdHocProfileInfo, "ad-hoc"),
     ]:
-        profile = _find(files, profiles + "/" + kind + ".mobileprovision")
+        profile = find(files, profiles + "/" + kind + ".mobileprovision")
         available[kind] = bool(profile)
         if profile:
             providers.append(provider(profile = profile))

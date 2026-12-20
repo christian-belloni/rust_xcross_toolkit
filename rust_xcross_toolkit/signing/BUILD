@@ -6,7 +6,6 @@ exports_files([
     "config.bzl",
     "extensions.bzl",
     "providers.bzl",
-    "rcodesign_repository.bzl",
     "windows.bzl",
 ])
 

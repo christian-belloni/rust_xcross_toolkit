@@ -15,7 +15,7 @@ The identity key, credentials and passphrase are read from the environment
 `SECRETCTL_PASSWORD_PATH`) unless given as attributes.
 """
 
-load(":repository.bzl", "secret_store_repository")
+load("//rust_xcross_toolkit/secret_store/private:repository.bzl", "secret_store_repository")
 
 _team_tag = tag_class(
     attrs = {
