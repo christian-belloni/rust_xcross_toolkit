@@ -46,6 +46,21 @@ apple_profile(
     signing = ":signing_material",
 )
 
+# Expiry validation: fails when the profile has less than a month left.
+apple_profile(
+    name = "appstore_profile_expiry",
+    kind = "app-store",
+    min_days = 30,
+    signing = ":signing_material",
+)
+
+# The metadata JSON (expiry, bundle, team, certificates) is an output group.
+filegroup(
+    name = "appstore_profile_metadata",
+    srcs = [":appstore_profile"],
+    output_group = "metadata",
+)
+
 # The same material also feeds the App Store Connect credentials.
 appstore_credentials_from_signing(
     name = "appstore_credentials",

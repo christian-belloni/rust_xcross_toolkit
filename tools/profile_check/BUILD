@@ -6,7 +6,14 @@ exports_files([
     "Cargo.toml",
 ])
 
-_DEPS = ["@profile_check_crates//plist"]
+_DEPS = [
+    "@profile_check_crates//keystore-core",
+    "@profile_check_crates//keystore-pkcs12",
+    "@profile_check_crates//plist",
+    "@profile_check_crates//serde_json",
+    "@profile_check_crates//sha2",
+    "@profile_check_crates//tempfile",
+]
 
 rust_binary(
     name = "profile_check",

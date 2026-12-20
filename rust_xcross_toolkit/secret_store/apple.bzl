@@ -247,24 +247,46 @@ def _apple_profile_impl(ctx):
     profile = ctx.attr.signing[provider].profile
 
     # The output is a checked copy: an expired profile or one for another
-    # bundle/team fails here instead of during signing.
+    # bundle/team fails here instead of during signing. The metadata JSON
+    # (expiry, bundle, team, certificates) is available as the "metadata"
+    # output group.
     out = ctx.actions.declare_file(ctx.label.name + ".mobileprovision")
+    metadata = ctx.actions.declare_file(ctx.label.name + ".metadata.json")
     args = ctx.actions.args()
     args.add("--input", profile)
     args.add("--output", out)
+    args.add("--metadata", metadata)
     args.add("--bundle-id", signing.bundle_id)
     args.add("--team-id", signing.team_id)
+    if ctx.attr.min_days:
+        args.add("--min-days", ctx.attr.min_days)
+    inputs = [profile]
+
+    # Matching the signing certificate is opt-in: fixtures and existing
+    # repositories may not carry a real PKCS#12 bundle.
+    if ctx.attr.match_certificates:
+        if not signing.application_certificate or not signing.application_password:
+            fail("apple_profile '%s': %s has no application certificate to match" % (
+                ctx.label.name,
+                ctx.attr.signing.label,
+            ))
+        args.add("--p12", signing.application_certificate)
+        args.add("--password-path", signing.application_password)
+        inputs.extend([signing.application_certificate, signing.application_password])
     ctx.actions.run(
-        inputs = [profile],
+        inputs = inputs,
         executable = ctx.attr._profile_check[DefaultInfo].files_to_run,
         arguments = [args],
-        outputs = [out],
+        outputs = [out, metadata],
         mnemonic = "ProfileCheck",
         # The output is a copy of the profile: never cache it.
         execution_requirements = {"no-cache": "1", "no-remote": "1"},
         progress_message = "Checking provisioning profile for %{label}",
     )
-    return [DefaultInfo(files = depset([out]))]
+    return [
+        DefaultInfo(files = depset([out])),
+        OutputGroupInfo(metadata = depset([metadata])),
+    ]
 
 apple_profile = rule(
     implementation = _apple_profile_impl,
@@ -273,6 +295,12 @@ apple_profile = rule(
             default = "app-store",
             doc = "Profile kind to expose.",
             values = ["ad-hoc", "app-store", "development"],
+        ),
+        "match_certificates": attr.bool(
+            doc = "Require the profile to contain the application signing certificate.",
+        ),
+        "min_days": attr.int(
+            doc = "Fail when the profile expires sooner than this many days.",
         ),
         "signing": attr.label(
             doc = "An apple_signing target.",
@@ -285,7 +313,7 @@ apple_profile = rule(
             executable = True,
         ),
     },
-    doc = "Exposes one provisioning profile as a file (e.g. for rules_apple), validated for expiry, bundle id and team.",
+    doc = "Exposes one provisioning profile as a file (e.g. for rules_apple), validated for expiry, bundle id and team. The \"metadata\" output group has the expiry/bundle/team/certificate JSON.",
 )
 
 def _apple_signing_config_impl(ctx):

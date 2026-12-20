@@ -156,7 +156,17 @@ apple/asc-key.p8
 apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision
 apple/profiles/<team-id>/<bundle-id>/development.mobileprovision
 apple/profiles/<team-id>/<bundle-id>/ad-hoc.mobileprovision
+apple/profiles/<team-id>/<bundle-id>/<kind>.metadata.json
 ```
+
+`secretctl apple import --input <file>` validates a profile, infers that name
+from its contents and stores the profile with its metadata JSON.
+`secretctl apple profile` does the same after downloading or creating the
+profile through the App Store Connect API, and `secretctl apple issue` creates
+a certificate (RSA 2048 CSR), pairs it with its key into a p12 and stores the
+p12 and its random password. Profile metadata (expiry, bundle, team,
+certificate fingerprints) is also visible in the team dashboard, which lists
+every stored secret with its kind and content type.
 
 ```starlark
 apple_signing(name = "signing", bundle_id = "com.example.app", team_id = "TEAM1234",
@@ -174,7 +184,13 @@ The key id and issuer id are not secrets, so they are attributes; the issuer is
 optional (individual App Store Connect keys have none).
 `appstore_credentials_from_signing` turns the same material into store
 credentials, and `apple_profile` validates the profile (expiry, bundle id,
-team id) with `profile_check`, outputting a checked copy.
+team id) with `profile_check`, outputting a checked copy. Its `metadata` output
+group holds the expiry/bundle/team/certificate JSON, `min_days` fails the build
+when the profile expires too soon, and `match_certificates` requires the
+profile to contain the application signing certificate. `apple_profile_setup`
+is an executable rule (`bazel run`) that checks the profile in the secret
+store and prompts to create, download or import it when it is missing or
+invalid.
 
 ## Android signing conventions
 

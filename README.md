@@ -94,6 +94,19 @@ secretctl get --team my_team --secret apple/developer-id-application.p12 --outpu
 
 # After removing a member, rotate the team key.
 secretctl team rotate --team my_team
+
+# Apple: create a Developer ID certificate, pair it into a p12 and store it.
+secretctl apple issue --team my_team --type developer-id-application \
+    --asc-key AuthKey_ABC123.p8 --key-id ABC123 --issuer 00000000-0000-0000-0000-000000000000
+
+# Apple: create (or reuse) a profile, validate it and store it with its metadata.
+secretctl apple profile --team my_team --bundle-id com.example.app --kind app-store \
+    --asc-key AuthKey_ABC123.p8 --key-id ABC123
+secretctl apple profile --team my_team --bundle-id com.example.app --kind ad-hoc \
+    --devices devices.txt --asc-key AuthKey_ABC123.p8 --key-id ABC123
+
+# Apple: import an existing profile; its name is inferred from its contents.
+secretctl apple import --team my_team --input profile.mobileprovision
 ```
 
 The identity lives in `~/.config/secretctl/identity.key` and the session in
@@ -109,6 +122,7 @@ The identity lives in `~/.config/secretctl/identity.key` and the session in
 | `apple/developer-id-installer.p12` / `.password` | Developer ID Installer certificate and password |
 | `apple/asc-key.p8` | App Store Connect API key |
 | `apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision` | Profiles per kind (`app-store`, `development`, `ad-hoc`) |
+| `apple/profiles/<team-id>/<bundle-id>/app-store.metadata.json` | Expiry, bundle, team and certificate fingerprints of the profile |
 
 ```starlark
 load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile", "apple_signing", "apple_signing_config", "appstore_credentials_from_signing")

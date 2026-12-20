@@ -14,7 +14,22 @@ pub struct Profile {
     pub bundle_id: String,
     /// One of the kinds `apple_signing` knows: app-store, development, ad-hoc.
     pub kind: String,
-    pub expiration: SystemTime,
+    pub expiration: plist::Date,
+    pub uuid: String,
+}
+
+impl Profile {
+    /// The non-secret metadata stored next to the profile.
+    pub fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({
+            "name": self.name,
+            "team_id": self.team_id,
+            "bundle_id": self.bundle_id,
+            "kind": self.kind,
+            "expiration": self.expiration.to_xml_format(),
+            "uuid": self.uuid,
+        })
+    }
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -50,8 +65,7 @@ pub fn inspect(data: &[u8], now: SystemTime) -> Result<Profile, String> {
         .get("ExpirationDate")
         .and_then(|value| value.as_date())
         .ok_or_else(|| "the profile has no ExpirationDate".to_string())?;
-    let expiration = SystemTime::from(expiration);
-    if expiration <= now {
+    if SystemTime::from(expiration) <= now {
         return Err(format!("{name} has expired"));
     }
 
@@ -91,12 +105,19 @@ pub fn inspect(data: &[u8], now: SystemTime) -> Result<Profile, String> {
         "app-store"
     };
 
+    let uuid = dictionary
+        .get("UUID")
+        .and_then(|value| value.as_string())
+        .unwrap_or("")
+        .to_string();
+
     Ok(Profile {
         name,
         team_id,
         bundle_id,
         kind: kind.to_string(),
         expiration,
+        uuid,
     })
 }
 
@@ -112,6 +133,7 @@ mod tests {
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
 <plist version=\"1.0\"><dict>
 <key>Name</key><string>Test Profile</string>
+<key>UUID</key><string>0000-1111</string>
 <key>ExpirationDate</key><date>{expiration}</date>
 <key>TeamIdentifier</key><array><string>TEAM1234</string></array>
 <key>Entitlements</key><dict>
@@ -138,6 +160,10 @@ mod tests {
         assert_eq!(info.team_id, "TEAM1234");
         assert_eq!(info.bundle_id, "com.example.app");
         assert_eq!(info.kind, "app-store");
+        assert_eq!(info.uuid, "0000-1111");
+        let metadata = info.metadata();
+        assert_eq!(metadata["bundle_id"], "com.example.app");
+        assert_eq!(metadata["expiration"], "2030-01-01T00:00:00Z");
     }
 
     #[test]

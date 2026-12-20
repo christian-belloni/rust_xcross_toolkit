@@ -317,7 +317,39 @@ fn unwrap_team_key(
     crypto::unwrap(identity, &envelope)
 }
 
-/// Encrypts a secret for the team and stores it on the server.
+/// Encrypts secrets for the team and stores them on the server with one
+/// team-key unwrap. Entries are (name, plaintext, kind, content type).
+fn store_secrets(args: &Args, entries: &[(&str, &[u8], &str, &str)]) -> Result<(), String> {
+    check_name(&args.team, "the team name")?;
+    for (name, ..) in entries {
+        check_secret_name(name)?;
+    }
+    let credentials = credentials(args)?;
+    let client = credentials.client();
+    let identity = load_identity(args)?;
+    let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+    for (name, plaintext, kind, content_type) in entries {
+        let ciphertext = crypto::encrypt(&team_key, plaintext)?;
+        // Conventional names carry their store: android/... is Android.
+        let store = if args.store.is_empty() {
+            inferred_store(name)
+        } else {
+            args.store.clone()
+        };
+        let response = client.put(
+            &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
+            &json!({
+                "ciphertext": STANDARD.encode(ciphertext),
+                "store": store,
+                "kind": kind,
+                "content_type": content_type,
+            }),
+        )?;
+        println!("Wrote {} (version {})", name, response["version"]);
+    }
+    Ok(())
+}
+
 fn store_secret(
     args: &Args,
     name: &str,
@@ -325,30 +357,7 @@ fn store_secret(
     kind: &str,
     content_type: &str,
 ) -> Result<(), String> {
-    check_name(&args.team, "the team name")?;
-    check_secret_name(name)?;
-    let credentials = credentials(args)?;
-    let client = credentials.client();
-    let identity = load_identity(args)?;
-    let team_key = unwrap_team_key(&client, &identity, &args.team)?;
-    let ciphertext = crypto::encrypt(&team_key, plaintext)?;
-    // Conventional names carry their store: android/... is Android.
-    let store = if args.store.is_empty() {
-        inferred_store(name)
-    } else {
-        args.store.clone()
-    };
-    let response = client.put(
-        &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
-        &json!({
-            "ciphertext": STANDARD.encode(ciphertext),
-            "store": store,
-            "kind": kind,
-            "content_type": content_type,
-        }),
-    )?;
-    println!("Wrote {} (version {})", name, response["version"]);
-    Ok(())
+    store_secrets(args, &[(name, plaintext, kind, content_type)])
 }
 
 fn public_key_from(value: &str) -> Result<crypto::PublicKey, String> {
@@ -780,16 +789,29 @@ fn run(args: &Args) -> Result<(), String> {
                         println!("Wrote {} to {}", info.name, args.output);
                     }
                     if !args.team.is_empty() {
-                        let name = format!(
-                            "apple/profiles/{}/{}/{}.mobileprovision",
+                        let base = format!(
+                            "apple/profiles/{}/{}/{}",
                             info.team_id, info.bundle_id, info.kind
                         );
-                        store_secret(
+                        let metadata = serde_json::to_string_pretty(&info.metadata())
+                            .map_err(|e| format!("cannot write metadata: {e}"))?
+                            + "\n";
+                        store_secrets(
                             args,
-                            &name,
-                            &bytes,
-                            "mobileprovision",
-                            "application/octet-stream",
+                            &[
+                                (
+                                    &format!("{base}.mobileprovision"),
+                                    &bytes,
+                                    "mobileprovision",
+                                    "application/octet-stream",
+                                ),
+                                (
+                                    &format!("{base}.metadata.json"),
+                                    metadata.as_bytes(),
+                                    "metadata",
+                                    "application/json",
+                                ),
+                            ],
                         )?;
                     }
                     Ok(())
@@ -807,16 +829,29 @@ fn run(args: &Args) -> Result<(), String> {
                             info.name, info.bundle_id, args.bundle_id
                         ));
                     }
-                    let name = format!(
-                        "apple/profiles/{}/{}/{}.mobileprovision",
+                    let base = format!(
+                        "apple/profiles/{}/{}/{}",
                         info.team_id, info.bundle_id, info.kind
                     );
-                    store_secret(
+                    let metadata = serde_json::to_string_pretty(&info.metadata())
+                        .map_err(|e| format!("cannot write metadata: {e}"))?
+                        + "\n";
+                    store_secrets(
                         args,
-                        &name,
-                        &data,
-                        "mobileprovision",
-                        "application/octet-stream",
+                        &[
+                            (
+                                &format!("{base}.mobileprovision"),
+                                &data,
+                                "mobileprovision",
+                                "application/octet-stream",
+                            ),
+                            (
+                                &format!("{base}.metadata.json"),
+                                metadata.as_bytes(),
+                                "metadata",
+                                "application/json",
+                            ),
+                        ],
                     )?;
                     println!(
                         "Imported {} (team {}, bundle {}, kind {})",

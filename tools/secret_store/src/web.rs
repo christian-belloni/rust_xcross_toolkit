@@ -188,10 +188,10 @@ const TEAM: &str = r##"{% extends "base" %}
 {%- for store in stores %}
 <h3>{{ store.name }}</h3>
 <table>
-<thead><tr><th>Name</th><th>Kind</th><th>Version</th><th>Updated</th></tr></thead>
+<thead><tr><th>Name</th><th>Kind</th><th>Content type</th><th>Version</th><th>Updated</th></tr></thead>
 <tbody>
 {%- for secret in store.secrets %}
-<tr><td>{{ secret.name }}</td><td><small>{{ secret.kind }}</small></td><td>v{{ secret.version }}</td><td><small>{{ secret.updated_at }}</small></td></tr>
+<tr><td>{{ secret.name }}</td><td><small>{{ secret.kind }}</small></td><td><small>{{ secret.content_type }}</small></td><td>v{{ secret.version }}</td><td><small>{{ secret.updated_at }}</small></td></tr>
 {%- endfor %}
 </tbody>
 </table>
@@ -464,6 +464,7 @@ async fn team_page(
         by_store.entry(secret.store.clone()).or_default().push(json!({
             "name": secret.name,
             "kind": secret.kind,
+            "content_type": secret.content_type,
             "version": secret.version,
             "updated_at": format_time(secret.updated_at),
         }));

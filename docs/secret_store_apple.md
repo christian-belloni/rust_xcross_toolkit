@@ -24,10 +24,10 @@ name the application or the secret files.
 <pre>
 load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile")
 
-apple_profile(<a href="#apple_profile-name">name</a>, <a href="#apple_profile-kind">kind</a>, <a href="#apple_profile-signing">signing</a>)
+apple_profile(<a href="#apple_profile-name">name</a>, <a href="#apple_profile-kind">kind</a>, <a href="#apple_profile-match_certificates">match_certificates</a>, <a href="#apple_profile-min_days">min_days</a>, <a href="#apple_profile-signing">signing</a>)
 </pre>
 
-Exposes one provisioning profile as a file (e.g. for rules_apple), validated for expiry, bundle id and team.
+Exposes one provisioning profile as a file (e.g. for rules_apple), validated for expiry, bundle id and team. The "metadata" output group has the expiry/bundle/team/certificate JSON.
 
 **ATTRIBUTES**
 
@@ -36,7 +36,34 @@ Exposes one provisioning profile as a file (e.g. for rules_apple), validated for
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="apple_profile-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="apple_profile-kind"></a>kind |  Profile kind to expose.   | String | optional |  `"app-store"`  |
+| <a id="apple_profile-match_certificates"></a>match_certificates |  Require the profile to contain the application signing certificate.   | Boolean | optional |  `False`  |
+| <a id="apple_profile-min_days"></a>min_days |  Fail when the profile expires sooner than this many days.   | Integer | optional |  `0`  |
 | <a id="apple_profile-signing"></a>signing |  An apple_signing target.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+
+
+<a id="apple_profile_setup"></a>
+
+## apple_profile_setup
+
+<pre>
+load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile_setup")
+
+apple_profile_setup(<a href="#apple_profile_setup-name">name</a>, <a href="#apple_profile_setup-bundle_id">bundle_id</a>, <a href="#apple_profile_setup-kind">kind</a>, <a href="#apple_profile_setup-secretctl">secretctl</a>, <a href="#apple_profile_setup-team">team</a>, <a href="#apple_profile_setup-team_id">team_id</a>)
+</pre>
+
+An executable (`bazel run`) that ensures a provisioning profile is in the secret store, prompting to create, download or import it. Reads the identity, credentials and passphrase from SECRETCTL_KEY_PATH, SECRETCTL_CREDENTIALS and SECRETCTL_PASSWORD (or SECRETCTL_PASSWORD_PATH).
+
+**ATTRIBUTES**
+
+
+| Name  | Description | Type | Mandatory | Default |
+| :------------- | :------------- | :------------- | :------------- | :------------- |
+| <a id="apple_profile_setup-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="apple_profile_setup-bundle_id"></a>bundle_id |  Application bundle id.   | String | required |  |
+| <a id="apple_profile_setup-kind"></a>kind |  Profile kind to ensure.   | String | optional |  `"app-store"`  |
+| <a id="apple_profile_setup-secretctl"></a>secretctl |  The secretctl executable.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/secretctl"`  |
+| <a id="apple_profile_setup-team"></a>team |  Team on the secret server.   | String | required |  |
+| <a id="apple_profile_setup-team_id"></a>team_id |  Apple team id.   | String | required |  |
 
 
 <a id="apple_signing"></a>
