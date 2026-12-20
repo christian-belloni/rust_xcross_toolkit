@@ -2,6 +2,7 @@
 
 mod client;
 mod crypto;
+mod signing;
 
 use std::env;
 use std::fs;
@@ -31,6 +32,8 @@ usage:
       [--store <store>] [--kind <kind>] [--content-type <type>]
   secretctl get --team <name> --secret <name> --output <file>
   secretctl list --team <name>
+  secretctl apple csr --output <csr.pem> [--key-output <key.pem>] [--common-name <name>]
+  secretctl apple self-signed --output <cert.pem> [--key-output <key.pem>] [--common-name <name>]
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
 
 Global options: [--key <identity.key>] [--credentials <file>]
@@ -57,6 +60,8 @@ struct Args {
     content_type: String,
     output_dir: String,
     prefix: String,
+    key_output: String,
+    common_name: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -94,6 +99,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "content-type" => args.content_type = value.clone(),
                 "output-dir" => args.output_dir = value.clone(),
                 "prefix" => args.prefix = value.clone(),
+                "key-output" => args.key_output = value.clone(),
+                "common-name" => args.common_name = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -506,6 +513,39 @@ fn run(args: &Args) -> Result<(), String> {
                 );
             }
             Ok(())
+        }
+        "apple" => {
+            let common_name = if args.common_name.is_empty() {
+                "rust_xcross_toolkit".to_string()
+            } else {
+                args.common_name.clone()
+            };
+            let key_output = if args.key_output.is_empty() {
+                args.output.clone() + ".key"
+            } else {
+                args.key_output.clone()
+            };
+            match args.subcommand.as_str() {
+                "csr" => {
+                    let (key, csr) = signing::certificate_request(&common_name)?;
+                    fs::write(&key_output, key)
+                        .map_err(|e| format!("cannot write {key_output}: {e}"))?;
+                    fs::write(&args.output, csr)
+                        .map_err(|e| format!("cannot write {}: {e}", args.output))?;
+                    println!("Wrote {} and {}", args.output, key_output);
+                    Ok(())
+                }
+                "self-signed" => {
+                    let (key, certificate) = signing::self_signed(&common_name)?;
+                    fs::write(&key_output, key)
+                        .map_err(|e| format!("cannot write {key_output}: {e}"))?;
+                    fs::write(&args.output, certificate)
+                        .map_err(|e| format!("cannot write {}: {e}", args.output))?;
+                    println!("Wrote {} and {}", args.output, key_output);
+                    Ok(())
+                }
+                other => Err(format!("unknown apple subcommand: {other}")),
+            }
         }
         "export" => {
             check_name(&args.team, "the team name")?;
