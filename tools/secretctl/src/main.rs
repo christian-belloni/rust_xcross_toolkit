@@ -1,5 +1,6 @@
 //! Client for the secret store: identity, envelopes and server flows.
 
+mod appstore;
 mod client;
 mod crypto;
 mod signing;
@@ -34,6 +35,11 @@ usage:
   secretctl list --team <name>
   secretctl apple csr --output <csr.pem> [--key-output <key.pem>] [--common-name <name>]
   secretctl apple self-signed --output <cert.pem> [--key-output <key.pem>] [--common-name <name>]
+  secretctl apple certificate --type <TYPE> --output <cert.der>
+      [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
+  secretctl apple profile --bundle-id <id> --kind app-store|development|ad-hoc
+      --output <profile.mobileprovision> [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
+  secretctl apple show --team <name>
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
 
 Global options: [--key <identity.key>] [--credentials <file>]
@@ -62,6 +68,12 @@ struct Args {
     prefix: String,
     key_output: String,
     common_name: String,
+    asc_key: String,
+    key_id: String,
+    issuer: String,
+    certificate_type: String,
+    bundle_id: String,
+    profile_kind: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -101,6 +113,12 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "prefix" => args.prefix = value.clone(),
                 "key-output" => args.key_output = value.clone(),
                 "common-name" => args.common_name = value.clone(),
+                "asc-key" => args.asc_key = value.clone(),
+                "key-id" => args.key_id = value.clone(),
+                "issuer" => args.issuer = value.clone(),
+                "type" => args.certificate_type = value.clone(),
+                "bundle-id" => args.bundle_id = value.clone(),
+                "kind" => args.profile_kind = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -533,6 +551,64 @@ fn run(args: &Args) -> Result<(), String> {
                     fs::write(&args.output, csr)
                         .map_err(|e| format!("cannot write {}: {e}", args.output))?;
                     println!("Wrote {} and {}", args.output, key_output);
+                    Ok(())
+                }
+                "certificate" | "profile" => {
+                    let key_path = if args.asc_key.is_empty() {
+                        std::env::var("ASC_KEY_PATH").map_err(|_| {
+                            "set --asc-key or $ASC_KEY_PATH to the App Store Connect key".to_string()
+                        })?
+                    } else {
+                        args.asc_key.clone()
+                    };
+                    let key = fs::read(&key_path)
+                        .map_err(|e| format!("cannot read {key_path}: {e}"))?;
+                    let api = appstore::Api::new(&args.issuer, &args.key_id, &key)?;
+
+                    let entries = if args.subcommand == "certificate" {
+                        api.certificates(&args.certificate_type)?
+                    } else {
+                        api.profiles(&args.bundle_id, &args.profile_kind)?
+                    };
+                    let newest = entries
+                        .iter()
+                        .max_by_key(|entry| entry["expiration"].as_str().unwrap_or(""))
+                        .ok_or_else(|| "no matching entry in the App Store Connect account".to_string())?;
+                    let id = newest["id"].as_str().unwrap_or("");
+                    let content = if args.subcommand == "certificate" {
+                        api.certificate_content(id)?
+                    } else {
+                        api.profile_content(id)?
+                    };
+                    let bytes = STANDARD
+                        .decode(content)
+                        .map_err(|e| format!("invalid content: {e}"))?;
+                    fs::write(&args.output, bytes)
+                        .map_err(|e| format!("cannot write {}: {e}", args.output))?;
+                    println!(
+                        "Wrote {} ({}, expires {}) to {}",
+                        newest["name"].as_str().unwrap_or(""),
+                        id,
+                        newest["expiration"].as_str().unwrap_or(""),
+                        args.output
+                    );
+                    Ok(())
+                }
+                "show" => {
+                    let credentials = credentials(args)?;
+                    let client = credentials.client();
+                    let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
+                    for metadata in listing.as_array().into_iter().flatten() {
+                        let name = metadata["name"].as_str().unwrap_or("");
+                        if name.starts_with("apple/") {
+                            println!(
+                                "{:40} {:10} v{}",
+                                name,
+                                metadata["kind"].as_str().unwrap_or(""),
+                                metadata["version"],
+                            );
+                        }
+                    }
                     Ok(())
                 }
                 "self-signed" => {

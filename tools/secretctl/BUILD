@@ -11,6 +11,7 @@ _DEPS = [
     "@secretctl_crates//argon2",
     "@secretctl_crates//base64",
     "@secretctl_crates//hkdf",
+    "@secretctl_crates//jsonwebtoken",
     "@secretctl_crates//keystore-pkcs12",
     "@secretctl_crates//ml-kem",
     "@secretctl_crates//rand",
@@ -27,6 +28,7 @@ _DEPS = [
 rust_binary(
     name = "secretctl",
     srcs = [
+        "src/appstore.rs",
         "src/client.rs",
         "src/crypto.rs",
         "src/main.rs",
@@ -41,6 +43,7 @@ rust_binary(
 rust_test(
     name = "secretctl_test",
     srcs = [
+        "src/appstore.rs",
         "src/client.rs",
         "src/crypto.rs",
         "src/main.rs",
