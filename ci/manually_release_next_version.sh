@@ -18,7 +18,7 @@
 #     (the Windows and Linux targets are cross-compiled with the LLVM
 #     toolchain, the same flags the release workflow uses).
 #
-# Usage: ci/manually_release_next_version.sh [--dry-run]
+# Usage: ci/manually_release_next_version.sh [--dry-run] [--version <x.y.z>]
 #        ci/manually_release_next_version.sh --binaries-only <tag>
 #
 # --binaries-only retries the last step for an already published release
@@ -30,6 +30,7 @@ cd "$ROOT"
 
 DRY_RUN=0
 BINARIES_ONLY=""
+VERSION=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
@@ -37,13 +38,21 @@ while [ $# -gt 0 ]; do
             BINARIES_ONLY="${2:?--binaries-only needs a tag}"
             shift
             ;;
+        --version)
+            VERSION="${2:?--version needs a version}"
+            shift
+            ;;
         *)
-            echo "usage: $0 [--dry-run] [--binaries-only <tag>]" >&2
+            echo "usage: $0 [--dry-run] [--version <x.y.z>] [--binaries-only <tag>]" >&2
             exit 2
             ;;
     esac
     shift
 done
+if [ -n "$VERSION" ] && [ -n "$BINARIES_ONLY" ]; then
+    echo "--version cannot be combined with --binaries-only" >&2
+    exit 2
+fi
 
 run() {
     if [ "$DRY_RUN" = 1 ]; then
@@ -78,7 +87,16 @@ else
     # Next patch version, from MODULE.bazel.
     CURRENT=$(sed -n 's/^    version = "\([0-9]*\.[0-9]*\.[0-9]*\)",$/\1/p' MODULE.bazel | head -1)
     [ -n "$CURRENT" ] || { echo "cannot read the version from MODULE.bazel" >&2; exit 1; }
-    NEXT=$(echo "$CURRENT" | awk -F. '{print $1"."$2"."$3+1}')
+    if [ -n "$VERSION" ]; then
+        NEXT="$VERSION"
+    else
+        NEXT=$(echo "$CURRENT" | awk -F. '{print $1"."$2"."$3+1}')
+    fi
+    echo "$NEXT" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
+        echo "invalid version: $NEXT (expected x.y.z)" >&2
+        exit 1
+    }
+    [ "$NEXT" != "$CURRENT" ] || { echo "already at $CURRENT" >&2; exit 1; }
     TAG="v$NEXT"
     echo "Releasing $CURRENT -> $NEXT"
 fi
@@ -105,7 +123,7 @@ run python3 - "$CURRENT" "$NEXT" <<'PY'
 import sys
 
 current, next_version = sys.argv[1], sys.argv[2]
-for path in ["MODULE.bazel", "README.md", "AGENTS.md"]:
+for path in ["MODULE.bazel", "README.md", "AGENTS.md", "docs/getting_started.md"]:
     text = open(path).read()
     # Only the module version in MODULE.bazel, all snippet references elsewhere.
     # The release URL carries both the tag and the file name: replace it first.

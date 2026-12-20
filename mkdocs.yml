@@ -20,6 +20,7 @@ nav:
   - Home: index.md
   - Getting started:
       - Overview: getting_started.md
+      - Compatibility: compatibility.md
       - UniFFI rules: uniffi_library.md
       - Toolchains: toolchains.md
       - Credentials: credentials.md

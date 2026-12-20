@@ -16,6 +16,7 @@ python3 - <<'PY'
 import pathlib
 
 replacements = {
+    "docs/compatibility.md": "compatibility.md",
     "docs/credentials.md": "credentials.md",
     "docs/getting_started.md": "getting_started.md",
     "docs/toolchains.md": "toolchains.md",

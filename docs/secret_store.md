@@ -4,7 +4,7 @@ A zero-knowledge secrets service for build credentials (certificates,
 passwords, API keys), partitioned by teams and users, with a Bazel
 integration that fetches secrets at build time.
 
-Status: phases 1-5 implemented on the `secret-store` branch (crypto core, server MVP, administration, client flows, Bazel integration).
+Status: implemented - crypto core, server and dashboards, client flows, Bazel integration, and Apple/Android signing conventions.
 
 ## Binaries
 

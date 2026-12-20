@@ -69,6 +69,8 @@ bazel run --config=android_arm64 //examples/android_app:play_status_summary
   variants in the source-built package. Keep the parent package's
   `default_visibility` at `//toolchains:__subpackages__`.
 - **Edition 2024** for Rust.
+- Public API changes follow `docs/compatibility.md`: semver, deprecation first,
+  and `private/` stays internal.
 - **Docs are generated.** After changing a rule docstring run `docs/update.sh`
   and commit the markdown. The site is built from `docs/` with MkDocs Material
   (`.github/workflows/pages.yaml`, deployed on tags).
@@ -140,12 +142,12 @@ Current helper tools:
 
 ## Known issues / next steps
 
-- **v0.8.1 is published** (source archive + reused binaries). Releases since
-  0.6.1 are cut with `skip_tests=true` while iterating, and the tag-triggered CI
+- **v0.9.0 is published** (source archive + binaries). Releases since 0.6.1
+  are cut with `skip_tests=true` while iterating, and the tag-triggered CI
   tests are disabled (re-enable the `v*` trigger in `ci.yaml`); earlier
   test-gated runs failed on `macos-latest` and the iOS simulator job (both
   15m01s, likely timeouts) plus the parked Windows leg. Those jobs still need
-  triage.
+  triage before 1.0.
 - Windows test leg is parked: upstream `rules_rs` Windows bootstrap issue.
 - macOS packaging tools are host-provided (pkgbuild/productbuild/hdiutil);
   Apple signing is portable through the `codesign` wrapper (`codesign` or

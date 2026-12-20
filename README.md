@@ -8,8 +8,10 @@ that exposes a Rust library to Swift, Kotlin, Python and Ruby, and packaging,
 signing and store upload rules for Windows, Android, iOS and macOS.
 
 > **Status:** Swift, Kotlin/JVM, Android and Python binding targets are
-> supported, together with packaging and store rules for Windows, Android, iOS
-> and macOS. APIs may change without notice.
+> supported, together with packaging, signing and store rules for Windows,
+> Android, iOS and macOS. The public Bazel API follows
+> [semver](docs/compatibility.md) from 1.0. macOS and Linux are supported
+> hosts; Windows is best effort.
 
 Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christian-belloni.github.io/rust_xcross_toolkit/)
 
