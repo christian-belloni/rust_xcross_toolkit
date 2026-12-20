@@ -1,4 +1,5 @@
 """Repository rule for injecting a signing certificate from the environment."""
+visibility(["//rust_xcross_toolkit/signing:__pkg__"])
 
 _ENV = "SIGNING_CERTIFICATE_PATH"
 _LEGACY_ENV = "MSIX_CERTIFICATE_PATH"

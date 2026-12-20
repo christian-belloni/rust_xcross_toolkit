@@ -2,6 +2,8 @@
 
 load("@bazel_lib//lib:copy_file.bzl", "copy_file_action")
 
+visibility(["//docs:__pkg__", "//rust_xcross_toolkit/uniffi:__pkg__"])
+
 def toml_quote(value):
     """Quotes a string for use as a TOML basic string."""
     return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

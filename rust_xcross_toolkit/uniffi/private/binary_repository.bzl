@@ -1,4 +1,5 @@
 """Repository rule for prebuilt uniffi-bindgen binaries."""
+visibility(["//docs:__pkg__", "//rust_xcross_toolkit/uniffi:__pkg__"])
 
 _DEFAULT_URL_TEMPLATE = "https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v{version}/uniffi-bindgen-{version}-{triple}.tar.gz"
 

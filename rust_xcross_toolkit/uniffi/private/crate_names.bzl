@@ -2,6 +2,8 @@
 
 load("@rules_rust//rust/private:providers.bzl", "CrateInfo")
 
+visibility(["//docs:__pkg__", "//rust_xcross_toolkit/uniffi:__pkg__"])
+
 CrateNamesInfo = provider(
     doc = "UniFFI-enabled Rust crate names collected from a dependency graph.",
     fields = {

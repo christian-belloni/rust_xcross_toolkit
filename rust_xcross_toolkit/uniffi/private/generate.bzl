@@ -2,6 +2,8 @@
 
 load("//toolchains:uniffi_toolchain.bzl", "UNIFFI_TOOLCHAIN_TYPE")
 
+visibility(["//docs:__pkg__", "//rust_xcross_toolkit/uniffi:__pkg__"])
+
 _SHARED_LIBRARY_EXTENSIONS = [".dylib", ".so", ".dll"]
 _STATIC_LIBRARY_EXTENSIONS = [".a", ".lib"]
 

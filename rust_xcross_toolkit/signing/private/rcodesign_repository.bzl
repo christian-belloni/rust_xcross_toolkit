@@ -1,4 +1,5 @@
 """Repository rule for the prebuilt rcodesign binary."""
+visibility(["//rust_xcross_toolkit/signing:__pkg__"])
 
 _DEFAULT_URL_TEMPLATE = "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F{version}/apple-codesign-{version}-{triple}.{ext}"
 

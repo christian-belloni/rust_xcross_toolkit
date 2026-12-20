@@ -7,6 +7,8 @@ provider field into labels that native rules (``cc_import``, ``kt_jvm_library``,
 
 load("//rust_xcross_toolkit/uniffi:providers.bzl", "UniffiInfo")
 
+visibility(["//docs:__pkg__", "//rust_xcross_toolkit/uniffi:__pkg__"])
+
 _MODULE_FILE_SUFFIXES = {
     "ffi_header": "FFI.h",
     "ffi_modulemap": "FFI.modulemap",

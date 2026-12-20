@@ -8,6 +8,7 @@ Secret names may be hierarchical (`apple/profiles/<team>/<bundle>/...`); the
 generated repository mirrors them as directories. With `all = True` every
 secret of the team (optionally filtered by `prefix`) is exported.
 """
+visibility(["//rust_xcross_toolkit/secret_store:__pkg__"])
 
 # Generated top-level names that would collide with the repository's own files.
 _RESERVED = ["BUILD.bazel", "MODULE.bazel", "REPO.bazel", "WORKSPACE", "secrets"]

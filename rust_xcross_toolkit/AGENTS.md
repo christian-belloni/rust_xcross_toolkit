@@ -71,6 +71,9 @@ bazel run --config=android_arm64 //examples/android_app:play_status_summary
 - **Edition 2024** for Rust.
 - Public API changes follow `docs/compatibility.md`: semver, deprecation first,
   and `private/` stays internal.
+- `private/` packages hold shared implementation only. Their `.bzl` files
+  declare `visibility([...])` for the owning package (and `//docs` where
+  Stardoc reads them directly); nothing else may load them.
 - **Docs are generated.** After changing a rule docstring run `docs/update.sh`
   and commit the markdown. The site is built from `docs/` with MkDocs Material
   (`.github/workflows/pages.yaml`, deployed on tags).
