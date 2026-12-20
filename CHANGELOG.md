@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 (2026-12-21)
+
+- 1.0: the public Bazel API (documented rules, macros, provider fields, module-extension tags and toolchain labels) is stable under semver; see `docs/compatibility.md`
+- Declared the host support matrix: macOS and Linux supported, Windows best effort, Bazel 8.7 or newer
+- Added `SECURITY.md` with private vulnerability reporting
+- `ASC_CA_CERT` pins App Store Connect TLS, closing the last open pinning finding
+- Security audit triaged: every recorded finding is fixed, mitigated or explicitly accepted
+- `ci/manually_release_next_version.sh` accepts `--version <x.y.z>` for non-patch releases and updates `docs/getting_started.md`
+- Documentation cleanup: secret store status, agent notes and the compatibility page
+
 ## 0.9.0 (2026-12-20)
 
 - `examples/full_stack` and a getting started guide: one example covering UniFFI, the secret store, codesigning, packaging, notarization and store uploads/status

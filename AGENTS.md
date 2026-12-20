@@ -21,13 +21,13 @@ Use **edition 2024** for Rust crates you build with it.
 
 ```starlark
 # MODULE.bazel
-bazel_dep(name = "rust_xcross_toolkit", version = "0.9.0")
+bazel_dep(name = "rust_xcross_toolkit", version = "1.0.0")
 
 # Not on the Bazel Central Registry yet: use the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-0.9.0",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v0.9.0/rust_xcross_toolkit-0.9.0.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-1.0.0",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.0/rust_xcross_toolkit-1.0.0.tar.gz"],
 )
 
 ```
