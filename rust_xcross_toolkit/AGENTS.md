@@ -119,12 +119,20 @@ Current helper tools:
   (`tools/<tool>/{Cargo.toml,Cargo.lock,src}`) and the rules wiring it into a
   toolchain. Unchanged tools copy the previous assets under the new version
   names. `force_binaries=true` overrides.
-- **Review the documentation before every release.** Check the repository
-  `README.md` (version snippet, repository layout, links to the guides), the
-  version pins in the root `AGENTS.md`, the hand-written guides in `docs/`
-  (and the generated pages) against the code being released, and
-  `CHANGELOG.md`. Propose a plan of the updates first and get it approved
-  before bumping the version.
+- **Before every release:**
+  1. **Security audit of the whole library**: crypto, authentication, secrets
+     handling, path validation, action cache exposure. Report critical issues
+     (and record them in the relevant audit log).
+  2. **Documentation review**: check the repository `README.md` (version
+     snippet, repository layout, links to the guides), the version pins in the
+     root `AGENTS.md`, the hand-written guides in `docs/` (and the generated
+     pages) against the code being released, and `CHANGELOG.md`; fix stale,
+     incomplete or incorrect statements.
+  3. **Dependency check**: every `bazel_dep` in `MODULE.bazel` and every Rust
+     tool's `Cargo.lock` (`cargo update --dry-run --manifest-path
+     tools/<tool>/Cargo.toml`) must be up to date; update what is stale.
+  4. Propose a plan of the updates first and get it approved before bumping
+     the version.
 - Release steps: bump `MODULE.bazel` version, `CHANGELOG.md`, README snippet,
   commit `Release X`, tag `vX`, push, then cancel/dispatch as above.
 - Beware running `git commit` in parallel with file edits: a commit can absorb
