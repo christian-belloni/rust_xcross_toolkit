@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 (2026-12-20)
+
+- New secret store: a zero-knowledge secrets service (`secret_store` server, `secretctl` client) for team and user credentials, with dashboards, Postgres/S3 backends and a Bazel extension that fetches and decrypts secrets at build time
+- Post-quantum envelopes (ML-KEM-768 + X25519, AES-256-GCM), Argon2id-protected identities and admin re-wrap recovery
+- Apple conventions infer Developer ID certificates, App Store Connect keys and provisioning profiles; Android conventions cover the keystore, per-alias key passwords and the Play service account; `keystore_check`/`profile_check` validate them before signing
+- `signing_config` accepts password files as labels, and `secret_file` re-exports fetched secrets
+- Pico CSS dashboards with a sidebar shell, team summary, status labels and flash feedback
+- `manually_release_next_version.sh` cuts a release and attaches locally cross-compiled binaries
+
 ## 0.7.7 (2026-12-18)
 
 - Portable notarization uploads the artifact to Apple's S3 location (two-phase Notary API upload) instead of posting it inline, which failed with 413 for real installers
