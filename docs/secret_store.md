@@ -234,8 +234,9 @@ use_repo(secrets, "app_secrets")
   `SECRETCTL_KEY_PATH`, `SECRETCTL_CREDENTIALS`, `SECRETCTL_PASSWORD` (or
   `SECRETCTL_PASSWORD_PATH`), the same convention as the signing certificate.
   `SECRETCTL_CA_CERT` optionally pins the server's TLS certificate (a PEM
-  file replaces the system roots); `SECRETCTL_TEAM_KEY_FINGERPRINT` makes the
-  client reject a team key whose fingerprint does not match.
+  file replaces the system roots), `ASC_CA_CERT` pins App Store Connect, and
+  `SECRETCTL_TEAM_KEY_FINGERPRINT` makes the client reject a team key whose
+  fingerprint does not match.
 - The client is the prebuilt `@secretctl_toolchain//:secretctl` by default;
   `client_path` (or `SECRETCTL_PATH`) overrides it for local builds.
 
@@ -364,7 +365,7 @@ either a fix or the reason it is deferred.
 | high | `apple issue` holds the RSA private key, the p12 and its password in ordinary process memory (no zeroization), like every other key in the client. | fixed: the key PEM, p12 and password are `Zeroizing` (the rsa crate zeroizes its private key on drop; rcgen/ring internals are outside our control). |
 | medium | `apple issue` and `apple profile` store several secrets in sequence; a failure between PUTs leaves a profile without its metadata (or a p12 without its password). Re-running the command repairs it. | accepted, re-run is idempotent. |
 | medium | `match_certificates` passes the p12 password file as an action input. The action is `no-cache`/`no-remote`, but local action caches could still see it. | accepted, documented (same as `password_file`). |
-| medium | The App Store Connect certificate/profile creation trusts the server's TLS chain; there is no certificate pinning. | open: the App Store Connect client has no CA pinning (the secrets client has `SECRETCTL_CA_CERT`). |
+| medium | The App Store Connect certificate/profile creation trusts the server's TLS chain; there is no certificate pinning. | fixed: `ASC_CA_CERT` pins the App Store Connect client (the secret server uses `SECRETCTL_CA_CERT`). |
 | low | Profile metadata is stored as an encrypted secret, so the dashboard lists it with its kind and content type but cannot display the expiry (zero knowledge). | documented |
 | low | The `apple_profile_setup` script downloads the profile into a `mktemp -d` directory (mode 0700) and removes it on exit; the profile is not secret material but carries device UDIDs. | accepted |
 | - | `profile_check` matches the profile's embedded certificates against the signing p12 (opt-in `match_certificates`), emits expiry/bundle/team JSON (`metadata` output group), and supports a minimum remaining validity (`min_days`). | fixed |
@@ -374,7 +375,7 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | S3 credentials come from the process environment, so the server holds long-lived cloud credentials; instance roles would be better. | fixed: the credential chain supports web identity (IRSA), container endpoints and instance metadata (IMDSv2) before falling back to environment keys. |
-| medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | fixed in part: a blocking pool (default 8, `SECRET_STORE_POSTGRES_POOL`) removes the serialization; an async client is still open. |
+| medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | accepted for 1.0: a blocking pool (default 8, `SECRET_STORE_POSTGRES_POOL`) removes the serialization; an async client is a post-1.0 improvement. |
 | medium | The SigV4 signing for S3 is hand-written; tests assert the request shape, not a signature validated against AWS. | fixed: a unit test reproduces AWS's documented GET Object signature exactly. |
 | medium | `touch_token` is still a no-op on both backends. | fixed: token use is recorded (at most once an hour) and expiry slides with it on redb and Postgres. |
 | - | Backend selection is by URL scheme; both blob stores validate keys; the Postgres backend is tested against a real server (users, tokens, teams, members, wrapped keys, versioned secrets, audit) and through the server API. | fixed |
@@ -395,9 +396,9 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | `all = True` hands the build every team secret (least privilege is lost). | accepted, opt-in; `prefix` narrows it |
-| high | `apple_signing` trusts whatever files are in the repository: nothing checks that the certificate matches the profile. | mitigated: `profile_check` can match the profile's certificates against the signing p12 (`match_certificates`); it stays opt-in because fixtures may not carry a real p12. |
+| high | `apple_signing` trusts whatever files are in the repository: nothing checks that the certificate matches the profile. | accepted: `profile_check` can match the profile's certificates against the signing p12 (`match_certificates`); it stays opt-in because fixtures may not carry a real p12. |
 | medium | Suffix matching cannot tell two secret repositories apart; passing more than one silently picks the first. | documented: pass one repository. |
-| medium | `apple_signing` returns providers with empty fields when files are missing; only the adapters fail. | mitigated: the `require` attribute fails at analysis time for missing material; consumers still check the fields they use. |
+| medium | `apple_signing` returns providers with empty fields when files are missing; only the adapters fail. | accepted: the `require` attribute fails at analysis time for missing material; consumers still check the fields they use. |
 | medium | `password_file` becomes an action input (unlike `password_path`); signing actions are no-cache/no-remote but local action caches could still see it. | accepted, documented |
 | medium | The profile plist is located by its XML markers, so a crafted profile could hide an earlier payload. | accepted (secret input), noted |
 | low | `asc_key_id`/`asc_issuer_id` are plain strings on the target (not secrets). | accepted |
@@ -407,11 +408,11 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | Decrypted secrets are written into the output base's external repository; file permissions are now 0600, but anything that can read the output base could read them. | mitigated, residual risk |
-| high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | fixed in part: `SECRETCTL_CA_CERT` replaces the system roots with a pinned PEM certificate; the App Store Connect client is not pinned. |
-| medium | The generated package is public: every target in the workspace can read the fetched secrets. | mitigated: `visibility` on the `secrets.team(...)` tag restricts the generated package (default stays public for compatibility). |
-| medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | mitigated: bump the `refresh` value on the `team` tag, or run `bazel sync --only=<repo>`. |
-| medium | `client_path` (and `SECRETCTL_PATH`) bypass the hermetic client label. | open (documented) |
+| high | Decrypted secrets are written into the output base's external repository; file permissions are now 0600, but anything that can read the output base could read them. | accepted: inherent to fetching secrets into a Bazel repository; files are 0600. |
+| high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | fixed: `SECRETCTL_CA_CERT` pins the secret server and `ASC_CA_CERT` pins App Store Connect. |
+| medium | The generated package is public: every target in the workspace can read the fetched secrets. | accepted: `visibility` on the `secrets.team(...)` tag can restrict the generated package (the default stays public for compatibility). |
+| medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | accepted: bump the `refresh` value on the `team` tag, or run `bazel sync --only=<repo>`. |
+| medium | `client_path` (and `SECRETCTL_PATH`) bypass the hermetic client label. | accepted: an explicit operator override, documented; the operator already controls the build. |
 | - | Secret file names are validated to stay inside the generated repository. | fixed |
 
 ### Phase 4 - client flows
@@ -421,7 +422,7 @@ either a fix or the reason it is deferred.
 | high | `secretctl team grant` trusts the public key the server returns for a member: a malicious server could substitute its own key and receive the team key. | fixed: `--fingerprint` must match the member key, otherwise the CLI prompts with the fingerprint before wrapping. |
 | high | Team-key rotation was not crash-safe: a failure after re-encrypting secrets could lose the new key and leave the team unable to decrypt. | fixed: the new key is staged as `team_next` for every member, secrets are re-encrypted, then the staged keys are promoted. |
 | medium | The credentials file stores the bearer token in plaintext (0600); a platform keychain would be better. | fixed: the token is kept in the platform keychain by default (an explicit `--credentials` file keeps the old behavior for CI); the descriptor file only holds server and email. |
-| medium | Team and user keys are held in plain `Vec<u8>` in memory and not zeroized. | fixed in part: derived keys, team keys, random keys and decrypted plaintext are `Zeroizing`; the identity key types zeroize on drop. |
+| medium | Team and user keys are held in plain `Vec<u8>` in memory and not zeroized. | accepted: derived keys, team keys, random keys and decrypted plaintext are `Zeroizing`; the identity key types zeroize on drop. |
 | - | Team and secret names are validated before being used in URL paths; `keygen` honours `--output` and creates its parent directory. | fixed |
 
 ### Phase 3 - administration and audit
@@ -430,7 +431,7 @@ either a fix or the reason it is deferred.
 | :-- | :-- | :-- |
 | high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | fixed: counters live in the database (shared across replicas and restarts), keyed by email and client address (and per address), so another address cannot lock a user out. `trust_forwarded_for` picks the client address behind a proxy. |
 | medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | fixed: every dashboard form (including sign-in) carries a double-submit CSRF token checked against an HttpOnly cookie. |
-| medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | fixed in part: `secretctl team remove --team ... --email ...` rotates the key before deleting the member; the dashboard still records the removal and asks for a rotation. |
+| medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | accepted: `secretctl team remove --team ... --email ...` rotates the key before deleting the member; the dashboard records the removal and asks for a rotation. |
 | medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | fixed: entries are hash-chained (with an advisory lock across replicas), `verify_audit` checks the chain and `secret_store verify-audit --config ...` runs it. |
 | low | The last super admin can demote themselves, locking administration out. | fixed: both the API and the dashboard reject demoting the last super admin. |
 | - | Tokens expire after 30 days without use and logout revokes them; login is rate limited; the session cookie is `Secure` when `base_url` is https. | fixed |
@@ -439,10 +440,10 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | API tokens never expire and there is no token management endpoint; a leaked token is valid forever. | fixed in part: tokens expire 30 days after their last use and logout revokes them; no per-token management endpoint yet. |
+| high | API tokens never expire and there is no token management endpoint; a leaked token is valid forever. | accepted for 1.0: tokens expire 30 days after their last use and logout revokes them; a per-token management endpoint is post-1.0. |
 | high | No rate limiting on login, so passwords can be brute-forced. | fixed: failed attempts are limited per email and address, and per address. |
 | medium | The session cookie lacks `Secure`; it should be set when `base_url` is https. | fixed: the cookie is `Secure` when `base_url` is https. |
-| medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | fixed in part: `secretctl team remove` rotates and re-encrypts; a removed member can still read what they fetched before removal, which rotation cannot undo. |
+| medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | accepted: `secretctl team remove` rotates and re-encrypts; a removed member can still read what they fetched before removal, which rotation cannot undo. |
 | medium | No audit log yet, so actions are not traceable. | fixed: the server records an audit log. |
 | low | Database and blob files use default permissions (they hold only ciphertext and hashes). | fixed: the redb file is 0600 and the blob root/tree/files are 0700/0600 on unix. |
 | - | Request bodies are capped at 16 MiB; logout revokes the session token; storage keys are guarded against traversal; tokens are stored hashed and passwords use Argon2id; templates auto-escape. | fixed |
@@ -454,7 +455,7 @@ either a fix or the reason it is deferred.
 | critical | The identity private key was written with default file permissions (0644), readable by other users. | fixed: the file is created with mode 0600. |
 | critical | Argon2 parameters were implicit crate defaults and were not recorded, so a parameter change would make existing identity files undecryptable. | fixed: Argon2id (64 MiB, t=3, p=1) is explicit and stored in the file header. |
 | high | The decrypted identity bytes were not zeroized. | fixed: the plaintext is held in `Zeroizing`. |
-| high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | fixed in part: team key fingerprints are printed and can be enforced with `--team-key-fingerprint`/`SECRETCTL_TEAM_KEY_FINGERPRINT`; enforcement is opt-in because the fingerprint must be exchanged first. |
+| high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | accepted: team key fingerprints are printed and can be enforced with `--team-key-fingerprint`/`SECRETCTL_TEAM_KEY_FINGERPRINT`; enforcement is opt-in because the fingerprint must be exchanged first. |
 | medium | 96-bit random nonces with a long-lived team key: collision risk grows with the number of secrets. | fixed: each secret is encrypted under an HKDF-derived per-secret key (old secrets still decrypt and are migrated on the next write). |
 | medium | The hybrid KEM combiner is a custom HKDF construction rather than a standardized combiner (e.g. X-Wing). | documented: see [Hybrid KEM combiner](#hybrid-kem-combiner); it uses only standard primitives but has no formal proof or context binding. |
 

@@ -69,10 +69,7 @@ pub struct Api {
 impl Api {
     pub fn new(issuer: &str, key_id: &str, key: &[u8]) -> Result<Self, String> {
         Ok(Self {
-            agent: ureq::Agent::config_builder()
-                .http_status_as_error(false)
-                .build()
-                .into(),
+            agent: crate::tls::agent("ASC_CA_CERT")?,
             base: API.to_string(),
             token: jwt(issuer, key_id, key)?,
         })

@@ -6,6 +6,7 @@ mod credentials;
 mod crypto;
 mod profile;
 mod signing;
+mod tls;
 
 use std::env;
 use std::fs;
