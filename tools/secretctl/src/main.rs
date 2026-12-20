@@ -331,7 +331,8 @@ fn store_secrets(args: &Args, entries: &[(&str, &[u8], &str, &str)]) -> Result<(
     let identity = load_identity(args)?;
     let team_key = unwrap_team_key(&client, &identity, &args.team)?;
     for (name, plaintext, kind, content_type) in entries {
-        let ciphertext = crypto::encrypt(&team_key, plaintext)?;
+        let key = crypto::secret_key(&team_key, name);
+        let ciphertext = crypto::encrypt(&key[..], plaintext)?;
         // Conventional names carry their store: android/... is Android.
         let store = if args.store.is_empty() {
             inferred_store(name)
@@ -533,7 +534,7 @@ fn run(args: &Args) -> Result<(), String> {
                         secrets.push((
                             name.to_string(),
                             metadata.clone(),
-                            crypto::decrypt(&old_key, &ciphertext)?,
+                            crypto::decrypt_secret(&old_key, name, &ciphertext)?,
                         ));
                     }
 
@@ -560,7 +561,8 @@ fn run(args: &Args) -> Result<(), String> {
                     }
 
                     for (name, metadata, plaintext) in &secrets {
-                        let ciphertext = crypto::encrypt(&new_key[..], plaintext)?;
+                        let key = crypto::secret_key(&new_key[..], name);
+                        let ciphertext = crypto::encrypt(&key[..], plaintext)?;
                         client.put(
                             &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
                             &json!({
@@ -605,7 +607,7 @@ fn run(args: &Args) -> Result<(), String> {
             let ciphertext = STANDARD
                 .decode(response["ciphertext"].as_str().unwrap_or(""))
                 .map_err(|e| e.to_string())?;
-            let plaintext = crypto::decrypt(&team_key, &ciphertext)?;
+            let plaintext = crypto::decrypt_secret(&team_key, &args.secret, &ciphertext)?;
             fs::write(&args.output, &*plaintext)
                 .map_err(|e| format!("cannot write {}: {e}", args.output))?;
             println!("Wrote {} to {}", args.secret, args.output);
@@ -932,7 +934,7 @@ fn run(args: &Args) -> Result<(), String> {
                 let ciphertext = STANDARD
                     .decode(response["ciphertext"].as_str().unwrap_or(""))
                     .map_err(|e| e.to_string())?;
-                let plaintext = crypto::decrypt(&team_key, &ciphertext)?;
+                let plaintext = crypto::decrypt_secret(&team_key, name, &ciphertext)?;
                 let path = safe_join(&root, name)?;
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent)

@@ -317,7 +317,7 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | `secretctl team grant` trusts the public key the server returns for a member: a malicious server could substitute its own key and receive the team key. | open: require fingerprint confirmation before wrapping (the out-of-band flow is documented but not enforced). |
+| high | `secretctl team grant` trusts the public key the server returns for a member: a malicious server could substitute its own key and receive the team key. | fixed: `--fingerprint` must match the member key, otherwise the CLI prompts with the fingerprint before wrapping. |
 | high | Team-key rotation was not crash-safe: a failure after re-encrypting secrets could lose the new key and leave the team unable to decrypt. | fixed: the new key is staged as `team_next` for every member, secrets are re-encrypted, then the staged keys are promoted. |
 | medium | The credentials file stores the bearer token in plaintext (0600); a platform keychain would be better. | open |
 | medium | Team and user keys are held in plain `Vec<u8>` in memory and not zeroized. | fixed in part: derived keys, team keys, random keys and decrypted plaintext are `Zeroizing`; the identity key types zeroize on drop. |
@@ -340,9 +340,9 @@ either a fix or the reason it is deferred.
 | :-- | :-- | :-- |
 | high | API tokens never expire and there is no token management endpoint; a leaked token is valid forever. | fixed in part: tokens expire 30 days after their last use and logout revokes them; no per-token management endpoint yet. |
 | high | No rate limiting on login, so passwords can be brute-forced. | fixed: failed attempts are limited per email and address, and per address. |
-| medium | The session cookie lacks `Secure`; it should be set when `base_url` is https. | open |
+| medium | The session cookie lacks `Secure`; it should be set when `base_url` is https. | fixed: the cookie is `Secure` when `base_url` is https. |
 | medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | open: rotation workflow (Phase 3). |
-| medium | No audit log yet, so actions are not traceable. | open (Phase 3). |
+| medium | No audit log yet, so actions are not traceable. | fixed: the server records an audit log. |
 | low | Database and blob files use default permissions (they hold only ciphertext and hashes). | open |
 | - | Request bodies are capped at 16 MiB; logout revokes the session token; storage keys are guarded against traversal; tokens are stored hashed and passwords use Argon2id; templates auto-escape. | fixed |
 
@@ -354,7 +354,7 @@ either a fix or the reason it is deferred.
 | critical | Argon2 parameters were implicit crate defaults and were not recorded, so a parameter change would make existing identity files undecryptable. | fixed: Argon2id (64 MiB, t=3, p=1) is explicit and stored in the file header. |
 | high | The decrypted identity bytes were not zeroized. | fixed: the plaintext is held in `Zeroizing`. |
 | high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | open: members must verify a team key fingerprint out of band (Phase 3). |
-| medium | 96-bit random nonces with a long-lived team key: collision risk grows with the number of secrets. | open: derive per-secret keys before Phase 2. |
+| medium | 96-bit random nonces with a long-lived team key: collision risk grows with the number of secrets. | fixed: each secret is encrypted under an HKDF-derived per-secret key (old secrets still decrypt and are migrated on the next write). |
 | medium | The hybrid KEM combiner is a custom HKDF construction rather than a standardized combiner (e.g. X-Wing). | open: document the construction; only standard primitives are used. |
 
 ## Phases

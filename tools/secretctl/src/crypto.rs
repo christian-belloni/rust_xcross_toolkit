@@ -257,6 +257,30 @@ pub fn decrypt(key: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> 
     Ok(Zeroizing::new(open(&key, sealed)?))
 }
 
+/// The key for one secret: HKDF of the team key with the secret name, so a
+/// 96-bit random GCM nonce is never reused across different secrets.
+pub fn secret_key(team_key: &[u8], name: &str) -> Zeroizing<[u8; KEY_LEN]> {
+    let hkdf = Hkdf::<Sha256>::new(Some(b"secretctl secret key v1"), team_key);
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    hkdf.expand(name.as_bytes(), &mut *key)
+        .expect("32 bytes is a valid HKDF output length");
+    key
+}
+
+/// Decrypts a secret stored before per-secret keys existed: the team key
+/// itself was the encryption key.
+pub fn decrypt_secret(
+    team_key: &[u8],
+    name: &str,
+    sealed: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    let key = secret_key(team_key, name);
+    match decrypt(&key[..], sealed) {
+        Ok(plaintext) => Ok(plaintext),
+        Err(_) => decrypt(team_key, sealed),
+    }
+}
+
 /// A fresh random 32-byte key.
 pub fn random_key() -> Zeroizing<[u8; KEY_LEN]> {
     let mut key = Zeroizing::new([0u8; KEY_LEN]);
@@ -371,6 +395,22 @@ mod tests {
             let mode = fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn derives_a_key_per_secret() {
+        let team_key = [7u8; 32];
+        let one = secret_key(&team_key, "apple/a.p12");
+        let two = secret_key(&team_key, "apple/b.p12");
+        assert_ne!(&*one, &*two);
+        assert_eq!(&*one, &*secret_key(&team_key, "apple/a.p12"));
+        let sealed = encrypt(&one[..], b"value").unwrap();
+        assert_eq!(&*decrypt(&one[..], &sealed).unwrap(), b"value");
+        assert!(decrypt(&two[..], &sealed).is_err());
+
+        // Secrets written before per-secret keys still decrypt.
+        let legacy = encrypt(&team_key, b"old").unwrap();
+        assert_eq!(&*decrypt_secret(&team_key, "apple/a.p12", &legacy).unwrap(), b"old");
     }
 
     #[test]
