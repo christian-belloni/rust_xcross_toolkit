@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use redb::{Database as Redb, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 const USERS: TableDefinition<u64, &str> = TableDefinition::new("users");
 const USERS_BY_EMAIL: TableDefinition<&str, u64> = TableDefinition::new("users_by_email");
@@ -104,6 +105,72 @@ pub struct AuditEntry {
     pub action: String,
     pub object: String,
     pub timestamp: u64,
+    /// Hash of the previous entry (empty for entries written before chaining).
+    #[serde(default)]
+    pub previous: String,
+    /// Hash of this entry (empty for entries written before chaining).
+    #[serde(default)]
+    pub hash: String,
+}
+
+impl AuditEntry {
+    pub(crate) fn chained(
+        actor: &str,
+        action: &str,
+        object: &str,
+        timestamp: u64,
+        previous: String,
+    ) -> Self {
+        let mut entry = AuditEntry {
+            actor: actor.to_string(),
+            action: action.to_string(),
+            object: object.to_string(),
+            timestamp,
+            previous,
+            hash: String::new(),
+        };
+        entry.hash = entry.compute_hash();
+        entry
+    }
+
+    fn compute_hash(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"secretctl audit v1\n");
+        hasher.update(self.previous.as_bytes());
+        hasher.update(b"\n");
+        hasher.update(self.actor.as_bytes());
+        hasher.update(b"\n");
+        hasher.update(self.action.as_bytes());
+        hasher.update(b"\n");
+        hasher.update(self.object.as_bytes());
+        hasher.update(b"\n");
+        hasher.update(self.timestamp.to_be_bytes());
+        hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
+/// Verifies a newest-first audit chain up to the first pre-chain entry.
+pub fn verify_audit(entries: &[AuditEntry]) -> Result<(), String> {
+    let mut newer: Option<&AuditEntry> = None;
+    for entry in entries {
+        if entry.hash.is_empty() {
+            // Entries written before the chain existed are not verifiable.
+            return Ok(());
+        }
+        if entry.compute_hash() != entry.hash {
+            return Err(format!("audit entry {} was modified", entry.action));
+        }
+        if let Some(newer) = newer {
+            if entry.hash != newer.previous {
+                return Err(format!(
+                    "audit entry {} has a broken chain link",
+                    newer.action
+                ));
+            }
+        }
+        newer = Some(entry);
+    }
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -466,13 +533,16 @@ impl Database for RedbDatabase {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         let id = self.next_id(&write, "audit")?;
         {
-            let entry = AuditEntry {
-                actor: actor.to_string(),
-                action: action.to_string(),
-                object: object.to_string(),
-                timestamp: now(),
-            };
             let mut audit = write.open_table(AUDIT).map_err(|e| e.to_string())?;
+            let previous = audit
+                .get(id.saturating_sub(1))
+                .map_err(|e| e.to_string())?
+                .map(|value| serde_json::from_str::<AuditEntry>(value.value()))
+                .transpose()
+                .map_err(|e| e.to_string())?
+                .map(|entry| entry.hash)
+                .unwrap_or_default();
+            let entry = AuditEntry::chained(actor, action, object, now(), previous);
             audit
                 .insert(id, serde_json::to_string(&entry).map_err(|e| e.to_string())?.as_str())
                 .map_err(|e| e.to_string())?;
@@ -781,6 +851,36 @@ mod tests {
         write.commit().unwrap();
         assert_eq!(database.login_attempts("old", 60).unwrap(), 0);
         assert_eq!(database.record_login_attempt("old", 60).unwrap(), 1);
+    }
+
+    #[test]
+    fn chains_audit_entries() {
+        let (_directory, database) = database();
+        database.audit("a@example.com", "login", "api").unwrap();
+        database.audit("a@example.com", "put", "secret:x").unwrap();
+        database.audit("a@example.com", "logout", "api").unwrap();
+
+        let entries = database.audit_entries(10).unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].action, "logout");
+        assert_eq!(entries[0].previous, entries[1].hash);
+        verify_audit(&entries).unwrap();
+
+        let mut tampered = entries.clone();
+        tampered[0].object = "changed".to_string();
+        assert!(verify_audit(&tampered).is_err());
+
+        let mut tampered = entries.clone();
+        tampered[1].hash = "00".to_string();
+        assert!(verify_audit(&tampered).is_err());
+
+        // A legacy (unchained) prefix is accepted as the end of the chain.
+        let mut legacy = entries.clone();
+        for entry in &mut legacy {
+            entry.hash = String::new();
+            entry.previous = String::new();
+        }
+        verify_audit(&legacy).unwrap();
     }
 
     #[test]

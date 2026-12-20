@@ -45,7 +45,8 @@ usage:
   secret_store create-user --config <config.json> --email <email>
       [--role user|super_admin]
       [--password-env <name> | --password-path <file>]
-  secret_store create-admin ...  (create-user with --role super_admin)";
+  secret_store create-admin ...  (create-user with --role super_admin)
+  secret_store verify-audit --config <config.json> [--limit <entries>]";
 
 fn password(options: &HashMap<String, String>) -> Result<String, String> {
     if let Some(path) = options.get("--password-path") {
@@ -109,6 +110,19 @@ fn run(argv: &[String]) -> Result<(), String> {
 
     match command.as_str() {
         "serve" => serve(config),
+        "verify-audit" => {
+            let limit = match options.get("--limit") {
+                Some(limit) => limit
+                    .parse()
+                    .map_err(|_| format!("invalid --limit: {limit}"))?,
+                None => 100_000,
+            };
+            let database = database(&config.database)?;
+            let entries = database.audit_entries(limit)?;
+            db::verify_audit(&entries)?;
+            println!("Audit chain OK ({} entries checked)", entries.len());
+            Ok(())
+        }
         "create-user" | "create-admin" => {
             let email = options
                 .get("--email")

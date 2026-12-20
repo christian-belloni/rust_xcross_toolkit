@@ -301,7 +301,8 @@ alias is the one non-file input, so it is required.
 ## Deployment
 
 - One static binary plus a JSON config file (`listen`, `database`,
-  `storage`, `base_url`, `trust_forwarded_for`). Set `trust_forwarded_for`
+  `storage`, `base_url`, `trust_forwarded_for`). `secret_store verify-audit
+  --config config.json` checks the audit hash chain. Set `trust_forwarded_for`
   only behind a proxy that overwrites `X-Forwarded-For`: it switches login
   rate limiting from the peer address to the forwarded client address.
 - TLS is terminated by a proxy or ingress; the server speaks plain HTTP.
@@ -355,7 +356,7 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | S3 credentials come from the process environment, so the server holds long-lived cloud credentials; instance roles would be better. | fixed: the credential chain supports web identity (IRSA), container endpoints and instance metadata (IMDSv2) before falling back to environment keys. |
-| medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | open: add a connection pool and an async client. |
+| medium | One Postgres connection behind a mutex serializes every query, and the sync client parks a tokio worker per call (`block_in_place`). | fixed in part: a blocking pool (default 8, `SECRET_STORE_POSTGRES_POOL`) removes the serialization; an async client is still open. |
 | medium | The SigV4 signing for S3 is hand-written; tests assert the request shape, not a signature validated against AWS. | fixed: a unit test reproduces AWS's documented GET Object signature exactly. |
 | medium | `touch_token` is still a no-op on both backends. | fixed: token use is recorded (at most once an hour) and expiry slides with it on redb and Postgres. |
 | - | Backend selection is by URL scheme; both blob stores validate keys; the Postgres backend is tested against a real server (users, tokens, teams, members, wrapped keys, versioned secrets, audit) and through the server API. | fixed |
@@ -412,7 +413,7 @@ either a fix or the reason it is deferred.
 | high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | fixed: counters live in the database (shared across replicas and restarts), keyed by email and client address (and per address), so another address cannot lock a user out. `trust_forwarded_for` picks the client address behind a proxy. |
 | medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | fixed: every dashboard form (including sign-in) carries a double-submit CSRF token checked against an HttpOnly cookie. |
 | medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | open (client rotation, Phase 4) |
-| medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | open |
+| medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | fixed: entries are hash-chained (with an advisory lock across replicas), `verify_audit` checks the chain and `secret_store verify-audit --config ...` runs it. |
 | low | The last super admin can demote themselves, locking administration out. | fixed: both the API and the dashboard reject demoting the last super admin. |
 | - | Tokens expire after 30 days without use and logout revokes them; login is rate limited; the session cookie is `Secure` when `base_url` is https. | fixed |
 
