@@ -71,13 +71,13 @@ fn open(key: &[u8; KEY_LEN], sealed: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|_| "decryption failed (wrong key or corrupted data)".to_string())
 }
 
-fn derive_key(x25519_shared: &[u8], mlkem_shared: &[u8]) -> [u8; KEY_LEN] {
+fn derive_key(x25519_shared: &[u8], mlkem_shared: &[u8]) -> Zeroizing<[u8; KEY_LEN]> {
     let mut input = Zeroizing::new(Vec::with_capacity(x25519_shared.len() + mlkem_shared.len()));
     input.extend_from_slice(x25519_shared);
     input.extend_from_slice(mlkem_shared);
     let hkdf = Hkdf::<Sha256>::new(None, &input);
-    let mut key = [0u8; KEY_LEN];
-    hkdf.expand(HKDF_INFO, &mut key)
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    hkdf.expand(HKDF_INFO, &mut *key)
         .expect("32 bytes is a valid HKDF output length");
     key
 }
@@ -241,24 +241,26 @@ pub(crate) fn write_private(path: &Path, contents: &[u8]) -> Result<(), String> 
 
 /// Encrypts `plaintext` with a 32-byte key (nonce prefixed to the output).
 pub fn encrypt(key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, String> {
-    let key: [u8; KEY_LEN] = key
-        .try_into()
-        .map_err(|_| "the encryption key must be 32 bytes".to_string())?;
+    let key = Zeroizing::new(
+        <[u8; KEY_LEN]>::try_from(key)
+            .map_err(|_| "the encryption key must be 32 bytes".to_string())?,
+    );
     seal(&key, plaintext)
 }
 
 /// Decrypts data produced by [`encrypt`].
-pub fn decrypt(key: &[u8], sealed: &[u8]) -> Result<Vec<u8>, String> {
-    let key: [u8; KEY_LEN] = key
-        .try_into()
-        .map_err(|_| "the encryption key must be 32 bytes".to_string())?;
-    open(&key, sealed)
+pub fn decrypt(key: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    let key = Zeroizing::new(
+        <[u8; KEY_LEN]>::try_from(key)
+            .map_err(|_| "the encryption key must be 32 bytes".to_string())?,
+    );
+    Ok(Zeroizing::new(open(&key, sealed)?))
 }
 
 /// A fresh random 32-byte key.
-pub fn random_key() -> [u8; KEY_LEN] {
-    let mut key = [0u8; KEY_LEN];
-    rand::rng().fill_bytes(&mut key);
+pub fn random_key() -> Zeroizing<[u8; KEY_LEN]> {
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    rand::rng().fill_bytes(&mut *key);
     key
 }
 
@@ -268,12 +270,12 @@ fn derive_password_key(
     memory_kib: u32,
     iterations: u32,
     parallelism: u32,
-) -> Result<[u8; KEY_LEN], String> {
+) -> Result<Zeroizing<[u8; KEY_LEN]>, String> {
     let params = Params::new(memory_kib, iterations, parallelism, Some(KEY_LEN))
         .map_err(|e| format!("invalid Argon2 parameters: {e}"))?;
-    let mut key = [0u8; KEY_LEN];
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(password, salt, &mut key)
+        .hash_password_into(password, salt, &mut *key)
         .map_err(|e| format!("cannot derive a key from the password: {e}"))?;
     Ok(key)
 }
@@ -298,7 +300,7 @@ pub fn wrap(recipient: &PublicKey, key: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// Unwraps a key wrapped for this identity.
-pub fn unwrap(identity: &Identity, envelope: &[u8]) -> Result<Vec<u8>, String> {
+pub fn unwrap(identity: &Identity, envelope: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
     if !envelope.starts_with(ENVELOPE_MAGIC) {
         return Err("not a secret store envelope".to_string());
     }
@@ -320,7 +322,7 @@ pub fn unwrap(identity: &Identity, envelope: &[u8]) -> Result<Vec<u8>, String> {
     let mlkem_shared = identity.mlkem.decapsulate(&ciphertext);
 
     let derived = derive_key(x25519_shared.as_bytes(), mlkem_shared.as_ref());
-    open(&derived, sealed)
+    Ok(Zeroizing::new(open(&derived, sealed)?))
 }
 
 #[cfg(test)]
@@ -332,7 +334,7 @@ mod tests {
         let identity = Identity::generate();
         let key = [42u8; 32];
         let envelope = wrap(&identity.public_key(), &key).unwrap();
-        assert_eq!(unwrap(&identity, &envelope).unwrap(), key);
+        assert_eq!(&*unwrap(&identity, &envelope).unwrap(), &key);
     }
 
     #[test]

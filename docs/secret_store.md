@@ -319,7 +319,7 @@ either a fix or the reason it is deferred.
 | high | `secretctl team grant` trusts the public key the server returns for a member: a malicious server could substitute its own key and receive the team key. | open: require fingerprint confirmation before wrapping (the out-of-band flow is documented but not enforced). |
 | high | Team-key rotation was not crash-safe: a failure after re-encrypting secrets could lose the new key and leave the team unable to decrypt. | fixed: the new key is staged as `team_next` for every member, secrets are re-encrypted, then the staged keys are promoted. |
 | medium | The credentials file stores the bearer token in plaintext (0600); a platform keychain would be better. | open |
-| medium | Team and user keys are held in plain `Vec<u8>` in memory and not zeroized. | open |
+| medium | Team and user keys are held in plain `Vec<u8>` in memory and not zeroized. | fixed in part: derived keys, team keys, random keys and decrypted plaintext are `Zeroizing`; the identity key types zeroize on drop. |
 | - | Team and secret names are validated before being used in URL paths; `keygen` honours `--output` and creates its parent directory. | fixed |
 
 ### Phase 3 - administration and audit

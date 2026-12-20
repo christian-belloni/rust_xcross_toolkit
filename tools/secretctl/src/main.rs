@@ -308,7 +308,7 @@ fn unwrap_team_key(
     client: &Client,
     identity: &crypto::Identity,
     team: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
     let response = client.get(&format!("/api/v1/teams/{team}/keys"))?;
     let ciphertext = response["ciphertext"]
         .as_str()
@@ -411,7 +411,8 @@ fn run(args: &Args) -> Result<(), String> {
             let envelope = fs::read(&args.input)
                 .map_err(|e| format!("cannot read {}: {e}", args.input))?;
             let key = crypto::unwrap(&identity, &envelope)?;
-            fs::write(&args.output, key).map_err(|e| format!("cannot write {}: {e}", args.output))
+            fs::write(&args.output, &*key)
+                .map_err(|e| format!("cannot write {}: {e}", args.output))
         }
         "publish-key" => {
             let credentials = credentials(args)?;
@@ -461,7 +462,7 @@ fn run(args: &Args) -> Result<(), String> {
                     ensure_identity(&client, &identity)?;
                     client.post("/api/v1/teams", &json!({ "name": args.team }))?;
                     let key = crypto::random_key();
-                    let wrapped = crypto::wrap(&identity.public_key(), &key)?;
+                    let wrapped = crypto::wrap(&identity.public_key(), &key[..])?;
                     client.put(
                         &format!("/api/v1/teams/{}/keys/{}", args.team, credentials.email),
                         &json!({ "ciphertext": STANDARD.encode(wrapped) }),
@@ -547,7 +548,7 @@ fn run(args: &Args) -> Result<(), String> {
                             continue;
                         };
                         let email = member["email"].as_str().unwrap_or("").to_string();
-                        let wrapped = crypto::wrap(&public_key_from(public)?, &new_key)?;
+                        let wrapped = crypto::wrap(&public_key_from(public)?, &new_key[..])?;
                         client.put(
                             &format!("/api/v1/teams/{}/keys/{}", args.team, email),
                             &json!({
@@ -559,7 +560,7 @@ fn run(args: &Args) -> Result<(), String> {
                     }
 
                     for (name, metadata, plaintext) in &secrets {
-                        let ciphertext = crypto::encrypt(&new_key, plaintext)?;
+                        let ciphertext = crypto::encrypt(&new_key[..], plaintext)?;
                         client.put(
                             &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
                             &json!({
@@ -605,7 +606,7 @@ fn run(args: &Args) -> Result<(), String> {
                 .decode(response["ciphertext"].as_str().unwrap_or(""))
                 .map_err(|e| e.to_string())?;
             let plaintext = crypto::decrypt(&team_key, &ciphertext)?;
-            fs::write(&args.output, plaintext)
+            fs::write(&args.output, &*plaintext)
                 .map_err(|e| format!("cannot write {}: {e}", args.output))?;
             println!("Wrote {} to {}", args.secret, args.output);
             Ok(())
@@ -937,7 +938,7 @@ fn run(args: &Args) -> Result<(), String> {
                     fs::create_dir_all(parent)
                         .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
                 }
-                fs::write(&path, plaintext)
+                fs::write(&path, &*plaintext)
                     .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
                 // Machine-readable for the Bazel repository rule.
                 println!("{name}");
