@@ -215,6 +215,9 @@ use_repo(secrets, "app_secrets")
 - `visibility` on the `team` tag (default `["//visibility:public"]`) sets the
   visibility of the generated package and its exported files, so a team can
   restrict who may reference its secrets.
+- Bazel caches fetched repositories. After rotating secrets, change the
+  `refresh` value on the `team` tag (or run `bazel sync --only=<repo>`) to
+  refetch them.
 - `signing_config`, `appstore_credentials` and rules_apple accept the files
   directly; see [credentials.md](credentials.md) for the pairing.
 - The identity key, credentials and passphrase come from attributes or from
@@ -397,7 +400,7 @@ either a fix or the reason it is deferred.
 | high | Decrypted secrets are written into the output base's external repository; file permissions are now 0600, but anything that can read the output base could read them. | mitigated, residual risk |
 | high | The repository rule trusts the credentials from the environment and the server's TLS chain; there is no certificate pinning. | fixed in part: `SECRETCTL_CA_CERT` replaces the system roots with a pinned PEM certificate; the App Store Connect client is not pinned. |
 | medium | The generated package is public: every target in the workspace can read the fetched secrets. | mitigated: `visibility` on the `secrets.team(...)` tag restricts the generated package (default stays public for compatibility). |
-| medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | open (documented) |
+| medium | Rotated secrets are not refetched automatically (Bazel caches repositories); `bazel sync --only=<repo>` is needed. | mitigated: bump the `refresh` value on the `team` tag, or run `bazel sync --only=<repo>`. |
 | medium | `client_path` (and `SECRETCTL_PATH`) bypass the hermetic client label. | open (documented) |
 | - | Secret file names are validated to stay inside the generated repository. | fixed |
 

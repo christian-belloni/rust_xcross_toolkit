@@ -46,6 +46,9 @@ _team_tag = tag_class(
         "prefix": attr.string(
             doc = "Only export secrets whose name starts with this prefix (with all = True).",
         ),
+        "refresh": attr.string(
+            doc = "Opaque value; change it to force a refetch after rotating secrets.",
+        ),
         "secrets": attr.string_dict(
             doc = "File name in the repository to secret name on the server.",
         ),
@@ -104,6 +107,7 @@ def _secrets_extension_impl(mctx):
                 password_env = tag.password_env,
                 password_path = tag.password_path,
                 prefix = tag.prefix,
+                refresh = tag.refresh,
                 secrets = declared,
                 team = tag.team,
                 timeout = tag.timeout,

@@ -143,6 +143,9 @@ secret_store_repository = repository_rule(
         "secrets": attr.string_dict(
             doc = "File name in the repository to secret name on the server.",
         ),
+        "refresh": attr.string(
+            doc = "Opaque value; changing it forces the repository to be refetched.",
+        ),
         "team": attr.string(
             doc = "Team on the server; defaults to the repository name.",
         ),
