@@ -81,7 +81,12 @@ fn serve(config: Config) -> Result<(), String> {
             .await
             .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
         println!("Secret store listening on http://{}", config.listen);
-        axum::serve(listener, app).await.map_err(|e| e.to_string())
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .map_err(|e| e.to_string())
     })
 }
 

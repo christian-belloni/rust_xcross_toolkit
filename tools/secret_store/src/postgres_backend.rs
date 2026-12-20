@@ -7,8 +7,11 @@ use postgres::{Client, NoTls, Row};
 
 use crate::db::{AuditEntry, Database, Member, SecretMetadata, User};
 
-/// Tokens expire after this long (seconds), matching the redb backend.
+/// Tokens expire after this long (seconds) without use, matching redb.
 const TOKEN_LIFETIME: i64 = 30 * 24 * 60 * 60;
+
+/// One last-used update per hour instead of one per request.
+const TOKEN_TOUCH_INTERVAL: i64 = 60 * 60;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users (
@@ -26,8 +29,10 @@ CREATE TABLE IF NOT EXISTS identities (
 CREATE TABLE IF NOT EXISTS api_tokens (
     token_hash TEXT PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id),
-    created_at BIGINT NOT NULL
+    created_at BIGINT NOT NULL,
+    last_used_at BIGINT
 );
+ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS last_used_at BIGINT;
 CREATE TABLE IF NOT EXISTS teams (
     id BIGSERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
@@ -178,7 +183,8 @@ impl Database for PostgresDatabase {
         self.with_client(|client| {
             client
                 .execute(
-                    "INSERT INTO api_tokens (token_hash, user_id, created_at) VALUES ($1, $2, $3)",
+                    "INSERT INTO api_tokens (token_hash, user_id, created_at, last_used_at)
+                     VALUES ($1, $2, $3, $3)",
                     &[&token_hash, &(user as i64), &now()],
                 )
                 .map(|_| ())
@@ -199,7 +205,8 @@ impl Database for PostgresDatabase {
         self.with_client(|client| {
             let row = client
                 .query_opt(
-                    "SELECT users.id, users.email, users.password_hash, users.role, api_tokens.created_at
+                    "SELECT users.id, users.email, users.password_hash, users.role,
+                            COALESCE(api_tokens.last_used_at, api_tokens.created_at)
                      FROM api_tokens JOIN users ON users.id = api_tokens.user_id
                      WHERE api_tokens.token_hash = $1",
                     &[&token_hash],
@@ -216,9 +223,18 @@ impl Database for PostgresDatabase {
     
         })
     }
-    fn touch_token(&self, _token_hash: &str) -> Result<(), String> {
+    fn touch_token(&self, token_hash: &str) -> Result<(), String> {
         self.with_client(|client| {
-            Ok(())
+            let now = now();
+            client
+                .execute(
+                    "UPDATE api_tokens SET last_used_at = $2
+                     WHERE token_hash = $1
+                       AND COALESCE(last_used_at, created_at) < $3",
+                    &[&token_hash, &now, &(now - TOKEN_TOUCH_INTERVAL)],
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
     
         })
     }
@@ -517,6 +533,8 @@ mod tests {
             database.user_by_token_hash(&format!("token-{user}")).unwrap().unwrap().id,
             user
         );
+        database.touch_token(&format!("token-{user}")).unwrap();
+        database.touch_token("missing-token").unwrap();
 
         let team_name = format!("team-{}", std::process::id());
         let team = database.create_team(&team_name, user).unwrap();

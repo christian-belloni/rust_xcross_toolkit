@@ -18,6 +18,10 @@ pub struct Config {
     /// Public URL, used by dashboards and clients.
     #[serde(default)]
     pub base_url: String,
+    /// Trust the first X-Forwarded-For entry as the client address. Enable
+    /// only behind a proxy that overwrites the header.
+    #[serde(default)]
+    pub trust_forwarded_for: bool,
 }
 
 fn default_listen() -> String {

@@ -30,7 +30,7 @@ usage:
   secretctl logout [--credentials <file>]
   secretctl team create --team <name>
   secretctl team invite --team <name> --email <email> [--role member|admin]
-  secretctl team grant --team <name> --email <email>
+  secretctl team grant --team <name> --email <email> [--fingerprint <fp>] [--yes]
   secretctl team rotate --team <name>
   secretctl put --team <name> --secret <name> --input <file>
       [--store <store>] [--kind <kind>] [--content-type <type>]
@@ -81,6 +81,7 @@ struct Args {
     certificate_type: String,
     bundle_id: String,
     devices: String,
+    fingerprint: String,
     yes: bool,
     no_create: bool,
 }
@@ -134,6 +135,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "type" => args.certificate_type = value.clone(),
                 "bundle-id" => args.bundle_id = value.clone(),
                 "devices" => args.devices = value.clone(),
+                "fingerprint" => args.fingerprint = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -490,7 +492,25 @@ fn run(args: &Args) -> Result<(), String> {
                     let public = member["public_key"]
                         .as_str()
                         .ok_or_else(|| format!("{} has not uploaded a public key", args.email))?;
-                    let wrapped = crypto::wrap(&public_key_from(public)?, &team_key)?;
+                    let recipient = public_key_from(public)?;
+                    let fingerprint = recipient.fingerprint();
+                    if !args.fingerprint.is_empty() {
+                        if args.fingerprint != fingerprint {
+                            return Err(format!(
+                                "{}'s key fingerprint is {fingerprint}, not {}",
+                                args.email, args.fingerprint
+                            ));
+                        }
+                    } else {
+                        confirm(
+                            &format!(
+                                "Grant the team key of {} to {} (key {fingerprint})?",
+                                args.team, args.email
+                            ),
+                            args.yes,
+                        )?;
+                    }
+                    let wrapped = crypto::wrap(&recipient, &team_key)?;
                     client.put(
                         &format!("/api/v1/teams/{}/keys/{}", args.team, args.email),
                         &json!({ "ciphertext": STANDARD.encode(wrapped) }),

@@ -22,8 +22,12 @@ const SECRETS: TableDefinition<(&str, &str), &str> = TableDefinition::new("secre
 const AUDIT: TableDefinition<u64, &str> = TableDefinition::new("audit");
 const NEXT_ID: TableDefinition<&str, u64> = TableDefinition::new("next_id");
 
-/// Tokens expire after this long (seconds).
+/// Tokens expire after this long (seconds) without use.
 const TOKEN_LIFETIME: u64 = 30 * 24 * 60 * 60;
+
+/// Rewriting a token's last use on every request would be a write per call;
+/// one update per hour keeps the sliding expiry accurate enough.
+const TOKEN_TOUCH_INTERVAL: u64 = 60 * 60;
 
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -77,6 +81,14 @@ struct IdentityRecord {
 struct TokenRecord {
     user: u64,
     created_at: u64,
+    #[serde(default)]
+    last_used_at: u64,
+}
+
+impl TokenRecord {
+    fn last_used(&self) -> u64 {
+        self.last_used_at.max(self.created_at)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -163,6 +175,7 @@ impl Database for RedbDatabase {
             let record = serde_json::to_string(&TokenRecord {
                 user,
                 created_at: now(),
+                last_used_at: now(),
             })
             .map_err(|e| e.to_string())?;
             let mut tokens = write.open_table(TOKENS).map_err(|e| e.to_string())?;
@@ -192,13 +205,37 @@ impl Database for RedbDatabase {
             return Ok(None);
         };
         let record: TokenRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
-        if now().saturating_sub(record.created_at) > TOKEN_LIFETIME {
+        if now().saturating_sub(record.last_used()) > TOKEN_LIFETIME {
             return Ok(None);
         }
         Self::user_from(&read, record.user)
     }
-    fn touch_token(&self, _token_hash: &str) -> Result<(), String> {
-        Ok(())
+    fn touch_token(&self, token_hash: &str) -> Result<(), String> {
+        let record = {
+            let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+            let tokens = read.open_table(TOKENS).map_err(|e| e.to_string())?;
+            tokens
+                .get(token_hash)
+                .map_err(|e| e.to_string())?
+                .map(|value| value.value().to_string())
+        };
+        let Some(record) = record else {
+            return Ok(());
+        };
+        let mut record: TokenRecord = serde_json::from_str(&record).map_err(|e| e.to_string())?;
+        if now().saturating_sub(record.last_used()) < TOKEN_TOUCH_INTERVAL {
+            return Ok(());
+        }
+        record.last_used_at = now();
+        let record = serde_json::to_string(&record).map_err(|e| e.to_string())?;
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut tokens = write.open_table(TOKENS).map_err(|e| e.to_string())?;
+            tokens
+                .insert(token_hash, record.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
     }
     fn create_team(&self, name: &str, owner: u64) -> Result<u64, String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
@@ -600,6 +637,46 @@ mod tests {
         database.create_token(user, "token-hash").unwrap();
         assert_eq!(database.user_by_token_hash("token-hash").unwrap().unwrap().id, user);
         assert!(database.user_by_token_hash("other").unwrap().is_none());
+    }
+
+    #[test]
+    fn tokens_slide_with_use() {
+        let (_directory, database) = database();
+        let user = database.create_user("slide@example.com", "hash", "user").unwrap();
+        let insert = |record: TokenRecord| {
+            let write = database.inner.begin_write().unwrap();
+            {
+                let mut tokens = write.open_table(TOKENS).unwrap();
+                let record = serde_json::to_string(&record).unwrap();
+                tokens.insert("token", record.as_str()).unwrap();
+            }
+            write.commit().unwrap();
+        };
+
+        // Created long ago but used recently: still valid.
+        insert(TokenRecord {
+            user,
+            created_at: now() - TOKEN_LIFETIME - 10,
+            last_used_at: now() - 10,
+        });
+        assert!(database.user_by_token_hash("token").unwrap().is_some());
+
+        // Unused for longer than the lifetime: expired.
+        insert(TokenRecord {
+            user,
+            created_at: now() - TOKEN_LIFETIME - 10,
+            last_used_at: now() - TOKEN_LIFETIME - 10,
+        });
+        assert!(database.user_by_token_hash("token").unwrap().is_none());
+
+        // Touching an old token moves its expiry.
+        insert(TokenRecord {
+            user,
+            created_at: now() - TOKEN_LIFETIME - 10,
+            last_used_at: now() - TOKEN_TOUCH_INTERVAL - 10,
+        });
+        database.touch_token("token").unwrap();
+        assert!(database.user_by_token_hash("token").unwrap().is_some());
     }
 
     #[test]

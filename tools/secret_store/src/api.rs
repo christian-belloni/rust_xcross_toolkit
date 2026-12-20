@@ -19,8 +19,10 @@ use crate::config::Config;
 use crate::db::{Database, User};
 use crate::storage::BlobStore;
 
-/// Failed logins allowed per email within [`LOGIN_WINDOW`].
+/// Failed logins allowed per email and address within [`LOGIN_WINDOW`].
 const LOGIN_ATTEMPTS: u32 = 5;
+/// Failed logins allowed per address within [`LOGIN_WINDOW`].
+const LOGIN_IP_ATTEMPTS: u32 = 100;
 const LOGIN_WINDOW: u64 = 60;
 
 fn now() -> u64 {
@@ -35,7 +37,8 @@ pub struct AppState {
     pub database: Arc<dyn Database>,
     pub storage: Arc<dyn BlobStore>,
     pub config: Config,
-    /// Failed login attempts per email: (count, window start).
+    /// Failed login attempts by key ("email\naddress" or "ip:address"):
+    /// (count, window start).
     pub logins: Arc<Mutex<HashMap<String, (u32, u64)>>>,
 }
 
@@ -170,26 +173,78 @@ struct LoginRequest {
     password: String,
 }
 
-fn too_many_attempts(state: &AppState, email: &str) -> bool {
-    let logins = state.logins.lock().expect("login mutex poisoned");
-    match logins.get(email) {
-        Some((count, started)) => *count >= LOGIN_ATTEMPTS && now().saturating_sub(*started) < LOGIN_WINDOW,
+/// The client address of a request: the peer address, or the first
+/// X-Forwarded-For entry when the deployment trusts its proxy.
+pub struct ClientIp(pub String);
+
+impl axum::extract::FromRequestParts<AppState> for ClientIp {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let peer = parts
+            .extensions
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .map(|axum::extract::ConnectInfo(address)| address.ip().to_string());
+        let forwarded = parts
+            .headers
+            .get("x-forwarded-for")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(',').next())
+            .map(|value| value.trim().to_string());
+        let address = if state.config.trust_forwarded_for {
+            forwarded.or(peer)
+        } else {
+            peer
+        };
+        Ok(ClientIp(address.unwrap_or_else(|| "unknown".to_string())))
+    }
+}
+
+fn exceeded(entry: Option<(u32, u64)>, limit: u32) -> bool {
+    match entry {
+        Some((count, started)) => {
+            count >= limit && now().saturating_sub(started) < LOGIN_WINDOW
+        }
         None => false,
     }
 }
 
-fn record_failure(state: &AppState, email: &str) {
-    let mut logins = state.logins.lock().expect("login mutex poisoned");
-    let entry = logins.entry(email.to_string()).or_insert((0, now()));
+fn too_many_attempts(state: &AppState, email: &str, ip: &str) -> bool {
+    let logins = state.logins.lock().expect("login mutex poisoned");
+    exceeded(logins.get(&format!("{email}\n{ip}")).copied(), LOGIN_ATTEMPTS)
+        || exceeded(logins.get(&format!("ip:{ip}")).copied(), LOGIN_IP_ATTEMPTS)
+}
+
+fn bump(logins: &mut HashMap<String, (u32, u64)>, key: String) {
+    let entry = logins.entry(key).or_insert((0, now()));
     if now().saturating_sub(entry.1) >= LOGIN_WINDOW {
         *entry = (0, now());
     }
     entry.0 += 1;
 }
 
-/// Checks the credentials, rate limited per email; audits successful logins.
-pub(crate) fn authenticate(state: &AppState, email: &str, password: &str) -> Result<User, ApiError> {
-    if too_many_attempts(state, email) {
+fn record_failure(state: &AppState, email: &str, ip: &str) {
+    let mut logins = state.logins.lock().expect("login mutex poisoned");
+    // Bound the map: drop entries outside the window when it grows.
+    if logins.len() >= 1024 {
+        logins.retain(|_, (_, started)| now().saturating_sub(*started) < LOGIN_WINDOW);
+    }
+    bump(&mut logins, format!("{email}\n{ip}"));
+    bump(&mut logins, format!("ip:{ip}"));
+}
+
+/// Checks the credentials, rate limited per email and address; audits
+/// successful logins.
+pub(crate) fn authenticate(
+    state: &AppState,
+    email: &str,
+    password: &str,
+    ip: &str,
+) -> Result<User, ApiError> {
+    if too_many_attempts(state, email, ip) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "too many login attempts; try again later",
@@ -201,20 +256,41 @@ pub(crate) fn authenticate(state: &AppState, email: &str, password: &str) -> Res
         None => false,
     };
     if !valid {
-        record_failure(state, email);
+        record_failure(state, email, ip);
         return Err(ApiError::unauthorized());
     }
     let user = user.expect("checked above");
-    state.logins.lock().expect("login mutex poisoned").remove(email);
+    state
+        .logins
+        .lock()
+        .expect("login mutex poisoned")
+        .remove(&format!("{email}\n{ip}"));
     state.database.audit(&user.email, "login", "api")?;
     Ok(user)
 }
 
+/// Rejects demoting the only remaining super admin.
+pub(crate) fn check_role_change(state: &AppState, target: &User, role: &str) -> Result<(), ApiError> {
+    if target.role == "super_admin" && role != "super_admin" {
+        let admins = state
+            .database
+            .users()?
+            .iter()
+            .filter(|user| user.role == "super_admin")
+            .count();
+        if admins <= 1 {
+            return Err(ApiError::bad_request("cannot demote the last super admin"));
+        }
+    }
+    Ok(())
+}
+
 async fn login(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Json(request): Json<LoginRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = authenticate(&state, &request.email, &request.password)?;
+    let user = authenticate(&state, &request.email, &request.password, &ip)?;
     let token = auth::new_token();
     state.database.create_token(user.id, &auth::token_hash(&token))?;
     Ok(Json(json!({ "token": token })))
@@ -271,8 +347,12 @@ async fn admin_set_role(
     if !matches!(request.role.as_str(), "user" | "super_admin") {
         return Err(ApiError::bad_request("role must be user or super_admin"));
     }
-    let target = user_id(&state, &email)?;
-    state.database.set_user_role(target, &request.role)?;
+    let target = state
+        .database
+        .user_by_email(&email)?
+        .ok_or_else(ApiError::not_found)?;
+    check_role_change(&state, &target, &request.role)?;
+    state.database.set_user_role(target.id, &request.role)?;
     state
         .database
         .audit(&user.email, "set-role", &format!("user:{email}"))?;

@@ -11,7 +11,7 @@ use minijinja::value::Serde;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::api::{self, ApiError, AppState, CurrentUser};
+use crate::api::{self, ApiError, AppState, ClientIp, CurrentUser};
 use crate::auth;
 use crate::db::User;
 
@@ -372,9 +372,10 @@ struct LoginForm {
 
 async fn login_form(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Form(form): Form<LoginForm>,
 ) -> Result<Response, ApiError> {
-    match api::authenticate(&state, &form.email, &form.password) {
+    match api::authenticate(&state, &form.email, &form.password, &ip) {
         Ok(user) => {
             let token = auth::new_token();
             state
@@ -641,6 +642,7 @@ async fn admin_set_role(
             .database
             .user_by_email(&email)?
             .ok_or_else(ApiError::not_found)?;
+        api::check_role_change(&state, &target, &form.role)?;
         state.database.set_user_role(target.id, &form.role)?;
         state
             .database
