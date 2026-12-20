@@ -1,8 +1,7 @@
 //! App Store Connect API client for certificates and provisioning profiles.
 //!
 //! Team keys authenticate with `iss`; individual keys use `sub: user` and no
-//! issuer. Certificate/profile *creation* lives in a later phase; this client
-//! lists and downloads material.
+//! issuer. This client lists, downloads and creates Apple signing material.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -85,23 +84,77 @@ impl Api {
         self
     }
 
+    fn finish(
+        &self,
+        method: &str,
+        path: &str,
+        mut response: ureq::http::Response<ureq::Body>,
+    ) -> Result<Value, String> {
+        let status = response.status();
+        let text = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| format!("{method} {path}: {e}"))?;
+        if !status.is_success() {
+            return Err(format!(
+                "{method} {path}: HTTP {}: {}",
+                status.as_u16(),
+                text.trim()
+            ));
+        }
+        serde_json::from_str(&text).map_err(|e| format!("{method} {path}: invalid response: {e}"))
+    }
+
     fn get(&self, path: &str) -> Result<Value, String> {
-        let mut response = self
+        let response = self
             .agent
             .get(format!("{}{}", self.base, path))
             .header("Authorization", format!("Bearer {}", self.token))
             .header("Accept", "application/json")
             .call()
             .map_err(|e| format!("GET {path}: {e}"))?;
-        let status = response.status();
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| format!("GET {path}: {e}"))?;
-        if !status.is_success() {
-            return Err(format!("GET {path}: HTTP {}: {}", status.as_u16(), text.trim()));
+        self.finish("GET", path, response)
+    }
+
+    fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        let body = serde_json::to_vec(body).map_err(|e| e.to_string())?;
+        let response = self
+            .agent
+            .post(format!("{}{}", self.base, path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .send(body)
+            .map_err(|e| format!("POST {path}: {e}"))?;
+        self.finish("POST", path, response)
+    }
+
+    /// Creates a certificate from a base64 DER certificate signing request.
+    /// Returns the base64 DER certificate content.
+    pub fn create_certificate(
+        &self,
+        certificate_type: &str,
+        csr_content: &str,
+    ) -> Result<String, String> {
+        let value = self.post(
+            "/v1/certificates",
+            &json!({
+                "data": {
+                    "type": "certificates",
+                    "attributes": {
+                        "certificateType": certificate_type,
+                        "csrContent": csr_content,
+                    },
+                },
+            }),
+        )?;
+        if let Some(content) = value["data"]["attributes"]["certificateContent"].as_str() {
+            return Ok(content.to_string());
         }
-        serde_json::from_str(&text).map_err(|e| format!("GET {path}: invalid response: {e}"))
+        let id = value["data"]["id"]
+            .as_str()
+            .ok_or_else(|| "the created certificate has no id".to_string())?;
+        self.certificate_content(id)
     }
 
     /// Lists certificates of a type: `[{"id", "name"}]`.
@@ -136,8 +189,11 @@ impl Api {
     pub fn profiles(&self, bundle_id: &str, kind: &str) -> Result<Vec<Value>, String> {
         let profile_type =
             profile_type(kind).ok_or_else(|| format!("unknown profile kind: {kind}"))?;
+        let Some(bundle) = self.bundle_id(bundle_id)? else {
+            return Ok(Vec::new());
+        };
         let value = self.get(&format!(
-            "/v1/profiles?filter%5BprofileType%5D={profile_type}&filter%5Bname%5D={bundle_id}&limit=200"
+            "/v1/bundleIds/{bundle}/profiles?filter%5BprofileType%5D={profile_type}&limit=200"
         ))?;
         Ok(value["data"]
             .as_array()
@@ -161,6 +217,134 @@ impl Api {
             .map(str::to_string)
             .ok_or_else(|| format!("profile {id} has no content"))
     }
+
+    /// The id of a bundle id resource, if it exists.
+    pub fn bundle_id(&self, identifier: &str) -> Result<Option<String>, String> {
+        let value = self.get(&format!(
+            "/v1/bundleIds?filter%5Bidentifier%5D={}",
+            encode_query(identifier)
+        ))?;
+        Ok(value["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|item| item["id"].as_str())
+            .map(str::to_string))
+    }
+
+    /// The id of a bundle id resource, creating it when it is missing.
+    pub fn ensure_bundle_id(&self, identifier: &str) -> Result<String, String> {
+        if let Some(id) = self.bundle_id(identifier)? {
+            return Ok(id);
+        }
+        let created = self.post(
+            "/v1/bundleIds",
+            &json!({
+                "data": {
+                    "type": "bundleIds",
+                    "attributes": {
+                        "identifier": identifier,
+                        "name": identifier,
+                        "platform": "IOS",
+                    },
+                },
+            }),
+        )?;
+        created["data"]["id"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| "the created bundle id has no id".to_string())
+    }
+
+    /// The id of a device, registering it when it is missing.
+    pub fn ensure_device(&self, udid: &str) -> Result<String, String> {
+        let value = self.get(&format!("/v1/devices?filter%5Budid%5D={}", encode_query(udid)))?;
+        if let Some(id) = value["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|item| item["id"].as_str())
+        {
+            return Ok(id.to_string());
+        }
+        let created = self.post(
+            "/v1/devices",
+            &json!({
+                "data": {
+                    "type": "devices",
+                    "attributes": {
+                        "name": udid,
+                        "platform": "IOS",
+                        "udid": udid,
+                    },
+                },
+            }),
+        )?;
+        created["data"]["id"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("the registered device {udid} has no id"))
+    }
+
+    /// Creates a profile and returns its base64 content.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_profile(
+        &self,
+        name: &str,
+        profile_type: &str,
+        bundle_id: &str,
+        certificate_ids: &[String],
+        device_ids: &[String],
+    ) -> Result<String, String> {
+        let certificates: Vec<Value> = certificate_ids
+            .iter()
+            .map(|id| json!({ "type": "certificates", "id": id }))
+            .collect();
+        let devices: Vec<Value> = device_ids
+            .iter()
+            .map(|id| json!({ "type": "devices", "id": id }))
+            .collect();
+        let mut relationships = json!({
+            "bundleId": { "data": { "type": "bundleIds", "id": bundle_id } },
+            "certificates": { "data": certificates },
+        });
+        if !devices.is_empty() {
+            relationships["devices"] = json!({ "data": devices });
+        }
+        let value = self.post(
+            "/v1/profiles",
+            &json!({
+                "data": {
+                    "type": "profiles",
+                    "attributes": {
+                        "name": name,
+                        "profileType": profile_type,
+                    },
+                    "relationships": relationships,
+                },
+            }),
+        )?;
+        if let Some(content) = value["data"]["attributes"]["profileContent"].as_str() {
+            return Ok(content.to_string());
+        }
+        let id = value["data"]["id"]
+            .as_str()
+            .ok_or_else(|| "the created profile has no id".to_string())?;
+        self.profile_content(id)
+    }
+}
+
+/// Percent-encodes a query value.
+fn encode_query(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (byte as char).to_string()
+            }
+            other => format!("%{other:02X}"),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -177,6 +361,12 @@ mod tests {
         assert_eq!(team["iss"], "issuer-id");
         assert!(team.get("sub").is_none());
         assert_eq!(team["exp"], 100 + TOKEN_LIFETIME);
+    }
+
+    #[test]
+    fn encodes_query_values() {
+        assert_eq!(encode_query("com.example.app-1_2~3"), "com.example.app-1_2~3");
+        assert_eq!(encode_query("a b&c=d"), "a%20b%26c%3Dd");
     }
 
     #[test]

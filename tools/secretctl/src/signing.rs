@@ -5,12 +5,13 @@
 //! that pairs an issued certificate with its key.
 
 use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use keystore_core::{
     Certificate, Entry, KeyStore, KeyStoreFormat, Password, PrivateKey,
 };
 use keystore_pkcs12::{Pkcs12Params, Pkcs12Store};
 use rand::RngExt;
+use rsa::pkcs8::EncodePrivateKey;
 use rcgen::{
     CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, KeyPair,
     KeyUsagePurpose,
@@ -25,9 +26,15 @@ fn distinguished_name(common_name: &str) -> DistinguishedName {
 /// A certificate signing request and the key it belongs to (PEM).
 ///
 /// The key must be kept: the certificate Apple issues from the CSR can only be
-/// paired with it.
+/// paired with it. Apple's certificate service accepts RSA 2048 requests only,
+/// and rcgen cannot generate RSA keys, so the key comes from the `rsa` crate.
 pub fn certificate_request(common_name: &str) -> Result<(String, String), String> {
-    let key = KeyPair::generate().map_err(|e| e.to_string())?;
+    let private = rsa::RsaPrivateKey::new(&mut rand::rng(), 2048)
+        .map_err(|e| format!("cannot generate an RSA key: {e}"))?;
+    let pem = private
+        .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+        .map_err(|e| format!("cannot encode the RSA key: {e}"))?;
+    let key = KeyPair::from_pem(&pem).map_err(|e| e.to_string())?;
     let mut params = CertificateParams::default();
     params.distinguished_name = distinguished_name(common_name);
     let request = params.serialize_request(&key).map_err(|e| e.to_string())?;
@@ -54,6 +61,22 @@ pub fn random_password() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The PEM text of a certificate request, the form the App Store Connect API
+/// expects in `csrContent`.
+pub fn csr_content(csr_pem: &str) -> Result<String, String> {
+    keystore_core::pem::decode_first(csr_pem, None)
+        .map_err(|e| format!("invalid certificate request: {e}"))?;
+    Ok(csr_pem.trim().to_string())
+}
+
+/// Converts the API's base64 DER certificate content to PEM.
+pub fn certificate_pem(content: &str) -> Result<String, String> {
+    let der = STANDARD
+        .decode(content)
+        .map_err(|e| format!("invalid certificate content: {e}"))?;
+    Ok(keystore_core::pem::encode("CERTIFICATE", &der))
 }
 
 /// Pairs a PEM private key with its PEM certificate into a PKCS#12 bundle
@@ -106,6 +129,7 @@ mod tests {
         let (key, csr) = certificate_request("Developer ID Application: Example").unwrap();
         assert!(key.contains("BEGIN PRIVATE KEY"), "{key}");
         assert!(csr.contains("BEGIN CERTIFICATE REQUEST"), "{csr}");
+        assert_eq!(csr_content(&csr).unwrap(), csr.trim());
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod signing;
 
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::SystemTime;
@@ -37,10 +38,13 @@ usage:
   secretctl list --team <name>
   secretctl apple csr --output <csr.pem> [--key-output <key.pem>] [--common-name <name>]
   secretctl apple self-signed --output <cert.pem> [--key-output <key.pem>] [--common-name <name>]
+  secretctl apple issue --team <name> --type developer-id-application|developer-id-installer
+      [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes]
   secretctl apple certificate --type <TYPE> --output <cert.der>
       [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
   secretctl apple profile --bundle-id <id> --kind app-store|development|ad-hoc
-      --output <profile.mobileprovision> [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
+      [--output <profile.mobileprovision>] [--team <name>]
+      [--devices <file>] [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes]
   secretctl apple import --team <name> --input <profile.mobileprovision>
   secretctl apple show --team <name>
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
@@ -76,6 +80,8 @@ struct Args {
     issuer: String,
     certificate_type: String,
     bundle_id: String,
+    devices: String,
+    yes: bool,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -91,7 +97,10 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut index = 0;
     while index < argv.len() {
         let argument = &argv[index];
-        if let Some(flag) = argument.strip_prefix("--") {
+        if argument == "--yes" {
+            args.yes = true;
+            index += 1;
+        } else if let Some(flag) = argument.strip_prefix("--") {
             let value = argv
                 .get(index + 1)
                 .ok_or_else(|| format!("--{flag} needs a value"))?;
@@ -120,6 +129,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "issuer" => args.issuer = value.clone(),
                 "type" => args.certificate_type = value.clone(),
                 "bundle-id" => args.bundle_id = value.clone(),
+                "devices" => args.devices = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -234,6 +244,45 @@ fn load_identity(args: &Args) -> Result<crypto::Identity, String> {
 
 fn credentials(args: &Args) -> Result<Credentials, String> {
     Credentials::load(&credentials_path(args))
+}
+
+/// An App Store Connect client from `--asc-key` (or `$ASC_KEY_PATH`).
+fn appstore_api(args: &Args) -> Result<appstore::Api, String> {
+    let key_path = if args.asc_key.is_empty() {
+        env::var("ASC_KEY_PATH")
+            .map_err(|_| "set --asc-key or $ASC_KEY_PATH to the App Store Connect key".to_string())?
+    } else {
+        args.asc_key.clone()
+    };
+    let key = fs::read(&key_path).map_err(|e| format!("cannot read {key_path}: {e}"))?;
+    appstore::Api::new(&args.issuer, &args.key_id, &key)
+}
+
+/// Asks before an App Store Connect mutation unless `--yes` was given.
+fn confirm(prompt: &str, yes: bool) -> Result<(), String> {
+    if yes {
+        return Ok(());
+    }
+    print!("{prompt} [y/N] ");
+    std::io::stdout().flush().map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    std::io::stdin()
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
+    if matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+        Ok(())
+    } else {
+        Err("aborted; pass --yes to skip the prompt".to_string())
+    }
+}
+
+/// The certificate type an iOS profile of `kind` needs.
+fn profile_certificate_type(kind: &str) -> &'static str {
+    if kind == "development" {
+        "IOS_DEVELOPMENT"
+    } else {
+        "IOS_DISTRIBUTION"
+    }
 }
 
 /// Makes sure the server knows this identity's public key.
@@ -565,33 +614,15 @@ fn run(args: &Args) -> Result<(), String> {
                     println!("Wrote {} and {}", args.output, key_output);
                     Ok(())
                 }
-                "certificate" | "profile" => {
-                    let key_path = if args.asc_key.is_empty() {
-                        std::env::var("ASC_KEY_PATH").map_err(|_| {
-                            "set --asc-key or $ASC_KEY_PATH to the App Store Connect key".to_string()
-                        })?
-                    } else {
-                        args.asc_key.clone()
-                    };
-                    let key = fs::read(&key_path)
-                        .map_err(|e| format!("cannot read {key_path}: {e}"))?;
-                    let api = appstore::Api::new(&args.issuer, &args.key_id, &key)?;
-
-                    let entries = if args.subcommand == "certificate" {
-                        api.certificates(&args.certificate_type)?
-                    } else {
-                        api.profiles(&args.bundle_id, &args.kind)?
-                    };
+                "certificate" => {
+                    let api = appstore_api(args)?;
+                    let entries = api.certificates(&args.certificate_type)?;
                     let newest = entries
                         .iter()
                         .max_by_key(|entry| entry["expiration"].as_str().unwrap_or(""))
-                        .ok_or_else(|| "no matching entry in the App Store Connect account".to_string())?;
+                        .ok_or_else(|| "no matching certificate in the App Store Connect account".to_string())?;
                     let id = newest["id"].as_str().unwrap_or("");
-                    let content = if args.subcommand == "certificate" {
-                        api.certificate_content(id)?
-                    } else {
-                        api.profile_content(id)?
-                    };
+                    let content = api.certificate_content(id)?;
                     let bytes = STANDARD
                         .decode(content)
                         .map_err(|e| format!("invalid content: {e}"))?;
@@ -604,6 +635,153 @@ fn run(args: &Args) -> Result<(), String> {
                         newest["expiration"].as_str().unwrap_or(""),
                         args.output
                     );
+                    Ok(())
+                }
+                "issue" => {
+                    let apple_type = match args.certificate_type.as_str() {
+                        "developer-id-application" => "DEVELOPER_ID_APPLICATION",
+                        "developer-id-installer" => "DEVELOPER_ID_INSTALLER",
+                        other => return Err(format!(
+                            "unknown --type {other}; use developer-id-application or developer-id-installer"
+                        )),
+                    };
+                    if args.team.is_empty() {
+                        return Err("--team is required".to_string());
+                    }
+                    let (key, csr) = signing::certificate_request(&common_name)?;
+                    confirm(
+                        &format!("Create a {apple_type} certificate and store it in {}?", args.team),
+                        args.yes,
+                    )?;
+                    let api = appstore_api(args)?;
+                    let content = api.create_certificate(apple_type, &signing::csr_content(&csr)?)?;
+                    let certificate = signing::certificate_pem(&content)?;
+                    let password = signing::random_password();
+                    let bundle = signing::pkcs12(&key, &certificate, &password)?;
+                    let base = format!("apple/{}", args.certificate_type);
+                    store_secret(
+                        args,
+                        &format!("{base}.p12"),
+                        &bundle,
+                        "p12",
+                        "application/x-pkcs12",
+                    )?;
+                    store_secret(
+                        args,
+                        &format!("{base}.password"),
+                        password.as_bytes(),
+                        "password",
+                        "text/plain",
+                    )?;
+                    Ok(())
+                }
+                "profile" => {
+                    if args.bundle_id.is_empty() {
+                        return Err("--bundle-id is required".to_string());
+                    }
+                    let profile_type = appstore::profile_type(&args.kind).ok_or_else(|| {
+                        "--kind must be one of app-store, development or ad-hoc".to_string()
+                    })?;
+                    if args.output.is_empty() && args.team.is_empty() {
+                        return Err("--output or --team is required".to_string());
+                    }
+                    let api = appstore_api(args)?;
+                    let existing = api.profiles(&args.bundle_id, &args.kind)?;
+                    let content = match existing
+                        .iter()
+                        .max_by_key(|entry| entry["expiration"].as_str().unwrap_or(""))
+                    {
+                        Some(entry) => {
+                            let id = entry["id"].as_str().unwrap_or("");
+                            println!(
+                                "Using {} ({}, expires {})",
+                                entry["name"].as_str().unwrap_or(""),
+                                id,
+                                entry["expiration"].as_str().unwrap_or("")
+                            );
+                            api.profile_content(id)?
+                        }
+                        None => {
+                            confirm(
+                                &format!(
+                                    "Create a {profile_type} profile for {}?",
+                                    args.bundle_id
+                                ),
+                                args.yes,
+                            )?;
+                            let bundle = api.ensure_bundle_id(&args.bundle_id)?;
+                            let certificate_type = profile_certificate_type(&args.kind);
+                            let certificate_ids: Vec<String> = api
+                                .certificates(certificate_type)?
+                                .iter()
+                                .filter_map(|entry| entry["id"].as_str().map(str::to_string))
+                                .collect();
+                            if certificate_ids.is_empty() {
+                                return Err(format!(
+                                    "no {certificate_type} certificate in the account; create one first"
+                                ));
+                            }
+                            let mut device_ids = Vec::new();
+                            if args.kind != "app-store" {
+                                if args.devices.is_empty() {
+                                    return Err(
+                                        "--devices <file> is required for development and ad-hoc profiles"
+                                            .to_string(),
+                                    );
+                                }
+                                let text = fs::read_to_string(&args.devices)
+                                    .map_err(|e| format!("cannot read {}: {e}", args.devices))?;
+                                for udid in text
+                                    .lines()
+                                    .map(str::trim)
+                                    .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                                {
+                                    device_ids.push(api.ensure_device(udid)?);
+                                }
+                            }
+                            api.create_profile(
+                                &args.bundle_id,
+                                profile_type,
+                                &bundle,
+                                &certificate_ids,
+                                &device_ids,
+                            )?
+                        }
+                    };
+                    let bytes = STANDARD
+                        .decode(content)
+                        .map_err(|e| format!("invalid profile content: {e}"))?;
+                    let info = profile::inspect(&bytes, SystemTime::now())?;
+                    if info.bundle_id != args.bundle_id {
+                        return Err(format!(
+                            "{} is for {}, not {}",
+                            info.name, info.bundle_id, args.bundle_id
+                        ));
+                    }
+                    if info.kind != args.kind {
+                        return Err(format!(
+                            "{} is a {} profile, not {}",
+                            info.name, info.kind, args.kind
+                        ));
+                    }
+                    if !args.output.is_empty() {
+                        fs::write(&args.output, &bytes)
+                            .map_err(|e| format!("cannot write {}: {e}", args.output))?;
+                        println!("Wrote {} to {}", info.name, args.output);
+                    }
+                    if !args.team.is_empty() {
+                        let name = format!(
+                            "apple/profiles/{}/{}/{}.mobileprovision",
+                            info.team_id, info.bundle_id, info.kind
+                        );
+                        store_secret(
+                            args,
+                            &name,
+                            &bytes,
+                            "mobileprovision",
+                            "application/octet-stream",
+                        )?;
+                    }
                     Ok(())
                 }
                 "import" => {

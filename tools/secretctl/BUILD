@@ -18,6 +18,7 @@ _DEPS = [
     "@secretctl_crates//plist",
     "@secretctl_crates//rand",
     "@secretctl_crates//rcgen",
+    "@secretctl_crates//rsa",
     "@secretctl_crates//serde",
     "@secretctl_crates//serde_json",
     "@secretctl_crates//sha2",
