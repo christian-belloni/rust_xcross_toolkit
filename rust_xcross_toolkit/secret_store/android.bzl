@@ -25,9 +25,15 @@ def _find(files, path):
 
 def _android_signing_impl(ctx):
     files = ctx.attr.secrets[DefaultInfo].files.to_list()
+    # A keystore can hold several aliases: prefer the password of the selected
+    # one and fall back to the shared key password.
+    key_password = (
+        _find(files, "android/keys/{}.password".format(ctx.attr.key_alias)) or
+        _find(files, "android/key.password")
+    )
     return [AndroidSigningInfo(
         key_alias = ctx.attr.key_alias,
-        key_password = _find(files, "android/key.password"),
+        key_password = key_password,
         keystore = _find(files, "android/keystore.jks"),
         play_service_account = _find(files, "android/play-service-account.json"),
         store_password = _find(files, "android/keystore.password"),

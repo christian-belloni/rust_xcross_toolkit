@@ -50,6 +50,65 @@ macOS only) is preferred over `//toolchains/portable` (prebuilt `rcodesign`,
 
 ## Usage
 
+### Secret store
+
+The toolkit ships a zero-knowledge secrets service (`secret_store` server,
+`secretctl` client) and a Bazel extension that fetches and decrypts secrets at
+build time:
+
+```starlark
+secrets = use_extension("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:extensions.bzl", "secrets")
+secrets.team(name = "app_secrets", team = "my_team", all = True)
+use_repo(secrets, "app_secrets")
+```
+
+The repository rule decrypts locally: export `SECRETCTL_KEY_PATH`,
+`SECRETCTL_CREDENTIALS` and `SECRETCTL_PASSWORD` (or `SECRETCTL_PASSWORD_PATH`).
+Secret names are hierarchical, so `apple/...` becomes `@app_secrets//:apple/...`.
+
+#### Apple conventions
+
+| Secret name | Content |
+| :-- | :-- |
+| `apple/developer-id-application.p12` / `.password` | Developer ID Application certificate and password |
+| `apple/developer-id-installer.p12` / `.password` | Developer ID Installer certificate and password |
+| `apple/asc-key.p8` | App Store Connect API key |
+| `apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision` | Profiles per kind (`app-store`, `development`, `ad-hoc`) |
+
+```starlark
+load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile", "apple_signing", "apple_signing_config", "appstore_credentials_from_signing")
+
+apple_signing(
+    name = "signing",
+    asc_issuer_id = "00000000-0000-0000-0000-000000000000",  # omit for individual keys
+    asc_key_id = "ABC123",
+    bundle_id = "com.example.app",
+    secrets = "@app_secrets",
+    team_id = "TEAM1234",
+)
+apple_signing_config(name = "installer_signing", signing = ":signing", role = "installer")
+appstore_credentials_from_signing(name = "appstore_credentials", signing = ":signing")
+apple_profile(name = "appstore_profile", signing = ":signing", kind = "app-store")
+# ios_application(..., provisioning_profile = ":appstore_profile")
+```
+
+#### Android conventions
+
+| Secret name | Content |
+| :-- | :-- |
+| `android/keystore.jks` | Team keystore (one keystore can sign many apps) |
+| `android/keystore.password` | Keystore password |
+| `android/keys/<alias>.password` | Key password per alias (`android/key.password` as fallback) |
+| `android/play-service-account.json` | Google Play service account |
+
+```starlark
+load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:android.bzl", "android_signing", "android_signing_config_from_secrets", "play_credentials_from_signing")
+
+android_signing(name = "android", key_alias = "upload", secrets = "@app_secrets")
+android_signing_config_from_secrets(name = "android_signing", signing = ":android")
+play_credentials_from_signing(name = "play_credentials", signing = ":android")
+```
+
 ### UniFFI bindings
 
 ```starlark

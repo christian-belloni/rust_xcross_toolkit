@@ -182,7 +182,8 @@ team id) with `profile_check`, outputting a checked copy.
 (one keystore can sign many applications):
 
 ```
-android/keystore.jks   android/keystore.password   android/key.password
+android/keystore.jks   android/keystore.password
+android/keys/<alias>.password   android/key.password (fallback)
 android/play-service-account.json
 ```
 
