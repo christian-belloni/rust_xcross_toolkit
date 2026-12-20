@@ -20,6 +20,156 @@ load("//rust_xcross_toolkit/secret_store:providers.bzl", "AdHocProfileInfo", "Ap
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 
+# Interactive setup script: ensures a profile is in the secret store.
+_SETUP_SCRIPT = """#!/usr/bin/env bash
+set -euo pipefail
+
+TEAM="@TEAM@"
+TEAM_ID="@TEAM_ID@"
+BUNDLE_ID="@BUNDLE_ID@"
+KIND="@KIND@"
+SECRET="apple/profiles/${TEAM_ID}/${BUNDLE_ID}/${KIND}.mobileprovision"
+
+resolve() {
+    local rel="$1" base prefix
+    for base in "${RUNFILES_DIR:-}" "$0.runfiles"; do
+        [ -d "$base" ] || continue
+        for prefix in @PREFIXES@; do
+            if [ -x "$base/$prefix/$rel" ]; then
+                echo "$base/$prefix/$rel"
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+
+SECRETCTL=$(resolve "@SECRETCTL@") || { echo "cannot find secretctl in runfiles" >&2; exit 1; }
+PROFILE_CHECK=$(resolve "@PROFILE_CHECK@") || { echo "cannot find profile_check in runfiles" >&2; exit 1; }
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/apple-profile-setup.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+profile="$work/profile.mobileprovision"
+
+check() {
+    if ! "$SECRETCTL" get --team "$TEAM" --secret "$SECRET" --output "$profile" 2>"$work/get.err"; then
+        cat "$work/get.err" >&2
+        return 1
+    fi
+    "$PROFILE_CHECK" --input "$profile" --output "$work/validated.mobileprovision" \\
+        --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID"
+}
+
+if check; then
+    echo "Profile $SECRET is present and valid."
+    exit 0
+fi
+
+echo "Profile $SECRET is missing or invalid."
+while true; do
+    read -r -p "[c]reate / [d]ownload / [i]mport / [q]uit: " choice || choice=q
+    case "$choice" in
+        c|C)
+            "$SECRETCTL" apple profile --team "$TEAM" --bundle-id "$BUNDLE_ID" --kind "$KIND" --yes
+            ;;
+        d|D)
+            "$SECRETCTL" apple profile --team "$TEAM" --bundle-id "$BUNDLE_ID" --kind "$KIND" --no-create
+            ;;
+        i|I)
+            read -r -p "Profile to import: " input
+            "$SECRETCTL" apple import --team "$TEAM" --input "$input" --bundle-id "$BUNDLE_ID"
+            ;;
+        q|Q)
+            exit 1
+            ;;
+        *)
+            continue
+            ;;
+    esac
+    if check; then
+        echo "Profile $SECRET is present and valid."
+        exit 0
+    fi
+    echo "Profile $SECRET is still missing or invalid."
+done
+"""
+
+def _runfile_path(ctx, file):
+    """The workspace-relative path of a file, without the repo prefix."""
+    path = file.short_path
+    repo = file.owner.workspace_name if file.owner else ""
+    if repo and path.startswith("../" + repo + "/"):
+        path = path[len("../" + repo + "/"):]
+    return path
+
+def _apple_profile_setup_impl(ctx):
+    secretctl = ctx.attr.secretctl[DefaultInfo].files_to_run
+    profile_check = ctx.attr._profile_check[DefaultInfo].files_to_run
+
+    # Runfiles roots differ by Bazel version and mode: _main for the main
+    # repository, the module name for the toolkit when it is a dependency.
+    prefixes = ["_main", ctx.workspace_name, ctx.attr.secretctl.label.workspace_name]
+    seen = []
+    for prefix in prefixes:
+        if prefix and prefix not in seen:
+            seen.append(prefix)
+
+    content = _SETUP_SCRIPT
+    for key, value in {
+        "BUNDLE_ID": ctx.attr.bundle_id,
+        "KIND": ctx.attr.kind,
+        "PREFIXES": " ".join(seen),
+        "PROFILE_CHECK": _runfile_path(ctx, profile_check.executable),
+        "SECRETCTL": _runfile_path(ctx, secretctl.executable),
+        "TEAM_ID": ctx.attr.team_id,
+        "TEAM": ctx.attr.team,
+    }.items():
+        content = content.replace("@" + key + "@", value)
+
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(script, content, is_executable = True)
+
+    runfiles = ctx.runfiles(files = [secretctl.executable, profile_check.executable])
+    runfiles = runfiles.merge(ctx.attr.secretctl[DefaultInfo].default_runfiles)
+    runfiles = runfiles.merge(ctx.attr._profile_check[DefaultInfo].default_runfiles)
+    return [DefaultInfo(executable = script, runfiles = runfiles)]
+
+apple_profile_setup = rule(
+    implementation = _apple_profile_setup_impl,
+    attrs = {
+        "bundle_id": attr.string(
+            doc = "Application bundle id.",
+            mandatory = True,
+        ),
+        "kind": attr.string(
+            default = "app-store",
+            doc = "Profile kind to ensure.",
+            values = ["ad-hoc", "app-store", "development"],
+        ),
+        "secretctl": attr.label(
+            cfg = "exec",
+            default = Label("//tools/secretctl:secretctl"),
+            doc = "The secretctl executable.",
+            executable = True,
+        ),
+        "team": attr.string(
+            doc = "Team on the secret server.",
+            mandatory = True,
+        ),
+        "team_id": attr.string(
+            doc = "Apple team id.",
+            mandatory = True,
+        ),
+        "_profile_check": attr.label(
+            cfg = "exec",
+            default = Label("//tools/profile_check:profile_check"),
+            executable = True,
+        ),
+    },
+    doc = "An executable (`bazel run`) that ensures a provisioning profile is in the secret store, prompting to create, download or import it. Reads the identity, credentials and passphrase from SECRETCTL_KEY_PATH, SECRETCTL_CREDENTIALS and SECRETCTL_PASSWORD (or SECRETCTL_PASSWORD_PATH).",
+    executable = True,
+)
+
 def _find(files, path):
     """Returns the file whose path ends with `path`, or None."""
     for file in files:

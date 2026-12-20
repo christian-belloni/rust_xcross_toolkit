@@ -44,7 +44,7 @@ usage:
       [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
   secretctl apple profile --bundle-id <id> --kind app-store|development|ad-hoc
       [--output <profile.mobileprovision>] [--team <name>]
-      [--devices <file>] [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes]
+      [--devices <file>] [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes] [--no-create]
   secretctl apple import --team <name> --input <profile.mobileprovision>
   secretctl apple show --team <name>
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
@@ -82,6 +82,7 @@ struct Args {
     bundle_id: String,
     devices: String,
     yes: bool,
+    no_create: bool,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -99,6 +100,9 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         let argument = &argv[index];
         if argument == "--yes" {
             args.yes = true;
+            index += 1;
+        } else if argument == "--no-create" {
+            args.no_create = true;
             index += 1;
         } else if let Some(flag) = argument.strip_prefix("--") {
             let value = argv
@@ -700,6 +704,12 @@ fn run(args: &Args) -> Result<(), String> {
                                 entry["expiration"].as_str().unwrap_or("")
                             );
                             api.profile_content(id)?
+                        }
+                        None if args.no_create => {
+                            return Err(format!(
+                                "no {profile_type} profile for {} exists",
+                                args.bundle_id
+                            ));
                         }
                         None => {
                             confirm(
