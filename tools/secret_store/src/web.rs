@@ -635,7 +635,11 @@ async fn remove_member(
         Ok(())
     })();
     Ok(match result {
-        Ok(()) => redirect_with(&format!("/teams/{name}"), "ok", &format!("Removed {email}")),
+        Ok(()) => redirect_with(
+            &format!("/teams/{name}"),
+            "ok",
+            &format!("Removed {email}; rotate the team key with `secretctl team rotate --team {name}`"),
+        ),
         Err(error) => redirect_with(&format!("/teams/{name}"), "error", error.message()),
     })
 }

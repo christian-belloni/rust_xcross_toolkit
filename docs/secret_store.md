@@ -412,7 +412,7 @@ either a fix or the reason it is deferred.
 | :-- | :-- | :-- |
 | high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | fixed: counters live in the database (shared across replicas and restarts), keyed by email and client address (and per address), so another address cannot lock a user out. `trust_forwarded_for` picks the client address behind a proxy. |
 | medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | fixed: every dashboard form (including sign-in) carries a double-submit CSRF token checked against an HttpOnly cookie. |
-| medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | open (client rotation, Phase 4) |
+| medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | fixed in part: `secretctl team remove --team ... --email ...` rotates the key before deleting the member; the dashboard still records the removal and asks for a rotation. |
 | medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | fixed: entries are hash-chained (with an advisory lock across replicas), `verify_audit` checks the chain and `secret_store verify-audit --config ...` runs it. |
 | low | The last super admin can demote themselves, locking administration out. | fixed: both the API and the dashboard reject demoting the last super admin. |
 | - | Tokens expire after 30 days without use and logout revokes them; login is rate limited; the session cookie is `Secure` when `base_url` is https. | fixed |
@@ -424,7 +424,7 @@ either a fix or the reason it is deferred.
 | high | API tokens never expire and there is no token management endpoint; a leaked token is valid forever. | fixed in part: tokens expire 30 days after their last use and logout revokes them; no per-token management endpoint yet. |
 | high | No rate limiting on login, so passwords can be brute-forced. | fixed: failed attempts are limited per email and address, and per address. |
 | medium | The session cookie lacks `Secure`; it should be set when `base_url` is https. | fixed: the cookie is `Secure` when `base_url` is https. |
-| medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | open: rotation workflow (Phase 3). |
+| medium | Removing a member leaves the team key unrotated, so the removed member can still decrypt old secrets and any wrapped keys they kept. | fixed in part: `secretctl team remove` rotates and re-encrypts; a removed member can still read what they fetched before removal, which rotation cannot undo. |
 | medium | No audit log yet, so actions are not traceable. | fixed: the server records an audit log. |
 | low | Database and blob files use default permissions (they hold only ciphertext and hashes). | open |
 | - | Request bodies are capped at 16 MiB; logout revokes the session token; storage keys are guarded against traversal; tokens are stored hashed and passwords use Argon2id; templates auto-escape. | fixed |

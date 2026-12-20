@@ -33,6 +33,7 @@ usage:
   secretctl team grant --team <name> --email <email> [--fingerprint <fp>] [--yes]
   secretctl team rotate --team <name>
   secretctl team fingerprint --team <name>
+  secretctl team remove --team <name> --email <email> [--yes]
   secretctl put --team <name> --secret <name> --input <file>
       [--store <store>] [--kind <kind>] [--content-type <type>]
   secretctl get --team <name> --secret <name> --output <file>
@@ -391,6 +392,84 @@ fn public_key_from(value: &str) -> Result<crypto::PublicKey, String> {
     crypto::PublicKey::from_bytes(&bytes)
 }
 
+/// Re-encrypts every team secret under a new team key and re-wraps it for
+/// the members (except `exclude`, e.g. one being removed).
+fn rotate_team_key(
+    args: &Args,
+    client: &Client,
+    identity: &crypto::Identity,
+    exclude: &str,
+) -> Result<(), String> {
+    let old_key = unwrap_team_key(args, client, identity)?;
+    let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
+    let mut secrets = Vec::new();
+    for metadata in listing.as_array().into_iter().flatten() {
+        let name = metadata["name"].as_str().unwrap_or("");
+        let response = client.get(&format!("/api/v1/teams/{}/secrets/{}", args.team, name))?;
+        let ciphertext = STANDARD
+            .decode(response["ciphertext"].as_str().unwrap_or(""))
+            .map_err(|e| e.to_string())?;
+        secrets.push((
+            name.to_string(),
+            metadata.clone(),
+            crypto::decrypt_secret(&old_key, name, &ciphertext)?,
+        ));
+    }
+
+    // Stage the new key for every remaining member first: the current key
+    // stays valid until the secrets are re-encrypted and the staged keys are
+    // promoted, so a failure never loses data.
+    let new_key = crypto::random_key();
+    let members = client.get(&format!("/api/v1/teams/{}/members", args.team))?;
+    let mut staged = Vec::new();
+    for member in members.as_array().into_iter().flatten() {
+        let Some(public) = member["public_key"].as_str() else {
+            continue;
+        };
+        let email = member["email"].as_str().unwrap_or("").to_string();
+        if email == exclude {
+            continue;
+        }
+        let wrapped = crypto::wrap(&public_key_from(public)?, &new_key[..])?;
+        client.put(
+            &format!("/api/v1/teams/{}/keys/{}", args.team, email),
+            &json!({
+                "ciphertext": STANDARD.encode(&wrapped),
+                "key_type": "team_next",
+            }),
+        )?;
+        staged.push((email, wrapped));
+    }
+
+    for (name, metadata, plaintext) in &secrets {
+        let key = crypto::secret_key(&new_key[..], name);
+        let ciphertext = crypto::encrypt(&key[..], plaintext)?;
+        client.put(
+            &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
+            &json!({
+                "ciphertext": STANDARD.encode(ciphertext),
+                "store": metadata["store"],
+                "kind": metadata["kind"],
+                "content_type": metadata["content_type"],
+            }),
+        )?;
+    }
+
+    for (email, wrapped) in &staged {
+        client.put(
+            &format!("/api/v1/teams/{}/keys/{}", args.team, email),
+            &json!({ "ciphertext": STANDARD.encode(wrapped) }),
+        )?;
+    }
+    println!(
+        "Rotated the team key of {} ({} secrets re-encrypted)",
+        args.team,
+        secrets.len()
+    );
+    println!("Team key fingerprint: {}", crypto::key_fingerprint(&new_key[..]));
+    Ok(())
+}
+
 fn run(args: &Args) -> Result<(), String> {
     match args.command.as_str() {
         "keygen" => {
@@ -551,72 +630,26 @@ fn run(args: &Args) -> Result<(), String> {
                     println!("{}", crypto::key_fingerprint(&team_key));
                     Ok(())
                 }
-                "rotate" => {
-                    let old_key = unwrap_team_key(args, &client, &identity)?;
-                    let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
-                    let mut secrets = Vec::new();
-                    for metadata in listing.as_array().into_iter().flatten() {
-                        let name = metadata["name"].as_str().unwrap_or("");
-                        let response =
-                            client.get(&format!("/api/v1/teams/{}/secrets/{}", args.team, name))?;
-                        let ciphertext = STANDARD
-                            .decode(response["ciphertext"].as_str().unwrap_or(""))
-                            .map_err(|e| e.to_string())?;
-                        secrets.push((
-                            name.to_string(),
-                            metadata.clone(),
-                            crypto::decrypt_secret(&old_key, name, &ciphertext)?,
-                        ));
+                "rotate" => rotate_team_key(args, &client, &identity, ""),
+                "remove" => {
+                    if args.email.is_empty() {
+                        return Err("--email is required".to_string());
                     }
-
-                    // Stage the new key for every member first: the current key
-                    // stays valid until the secrets are re-encrypted and the
-                    // staged keys are promoted, so a failure never loses data.
-                    let new_key = crypto::random_key();
-                    let members = client.get(&format!("/api/v1/teams/{}/members", args.team))?;
-                    let mut staged = Vec::new();
-                    for member in members.as_array().into_iter().flatten() {
-                        let Some(public) = member["public_key"].as_str() else {
-                            continue;
-                        };
-                        let email = member["email"].as_str().unwrap_or("").to_string();
-                        let wrapped = crypto::wrap(&public_key_from(public)?, &new_key[..])?;
-                        client.put(
-                            &format!("/api/v1/teams/{}/keys/{}", args.team, email),
-                            &json!({
-                                "ciphertext": STANDARD.encode(&wrapped),
-                                "key_type": "team_next",
-                            }),
-                        )?;
-                        staged.push((email, wrapped));
-                    }
-
-                    for (name, metadata, plaintext) in &secrets {
-                        let key = crypto::secret_key(&new_key[..], name);
-                        let ciphertext = crypto::encrypt(&key[..], plaintext)?;
-                        client.put(
-                            &format!("/api/v1/teams/{}/secrets/{}", args.team, name),
-                            &json!({
-                                "ciphertext": STANDARD.encode(ciphertext),
-                                "store": metadata["store"],
-                                "kind": metadata["kind"],
-                                "content_type": metadata["content_type"],
-                            }),
-                        )?;
-                    }
-
-                    for (email, wrapped) in &staged {
-                        client.put(
-                            &format!("/api/v1/teams/{}/keys/{}", args.team, email),
-                            &json!({ "ciphertext": STANDARD.encode(wrapped) }),
-                        )?;
-                    }
-                    println!(
-                        "Rotated the team key of {} ({} secrets re-encrypted)",
-                        args.team,
-                        secrets.len()
-                    );
-                    println!("Team key fingerprint: {}", crypto::key_fingerprint(&new_key[..]));
+                    confirm(
+                        &format!(
+                            "Remove {} from {} and rotate the team key?",
+                            args.email, args.team
+                        ),
+                        args.yes,
+                    )?;
+                    // Rotate without the removed member, then delete them: if
+                    // the deletion fails they still cannot read the new secrets.
+                    rotate_team_key(args, &client, &identity, &args.email)?;
+                    client.delete(&format!(
+                        "/api/v1/teams/{}/members/{}",
+                        args.team, args.email
+                    ))?;
+                    println!("Removed {} from {}", args.email, args.team);
                     Ok(())
                 }
                 other => Err(format!("unknown team subcommand: {other}")),
