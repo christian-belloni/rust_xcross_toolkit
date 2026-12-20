@@ -21,6 +21,7 @@ const WRAPPED_KEYS: TableDefinition<(&str, u64, &str), &[u8]> =
 const SECRETS: TableDefinition<(&str, &str), &str> = TableDefinition::new("secrets");
 const AUDIT: TableDefinition<u64, &str> = TableDefinition::new("audit");
 const NEXT_ID: TableDefinition<&str, u64> = TableDefinition::new("next_id");
+const LOGIN_ATTEMPTS: TableDefinition<&str, &str> = TableDefinition::new("login_attempts");
 
 /// Tokens expire after this long (seconds) without use.
 const TOKEN_LIFETIME: u64 = 30 * 24 * 60 * 60;
@@ -89,6 +90,12 @@ impl TokenRecord {
     fn last_used(&self) -> u64 {
         self.last_used_at.max(self.created_at)
     }
+}
+
+#[derive(Serialize, Deserialize)]
+struct LoginAttempts {
+    count: u32,
+    started_at: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -237,6 +244,70 @@ impl Database for RedbDatabase {
         }
         write.commit().map_err(|e| e.to_string())
     }
+    fn login_attempts(&self, key: &str, window: u64) -> Result<u32, String> {
+        let read = self.inner.begin_read().map_err(|e| e.to_string())?;
+        let attempts = read.open_table(LOGIN_ATTEMPTS).map_err(|e| e.to_string())?;
+        let record = attempts
+            .get(key)
+            .map_err(|e| e.to_string())?
+            .map(|value| value.value().to_string());
+        drop(attempts);
+        match record {
+            Some(record) => {
+                let record: LoginAttempts =
+                    serde_json::from_str(&record).map_err(|e| e.to_string())?;
+                if now().saturating_sub(record.started_at) >= window {
+                    Ok(0)
+                } else {
+                    Ok(record.count)
+                }
+            }
+            None => Ok(0),
+        }
+    }
+
+    fn record_login_attempt(&self, key: &str, window: u64) -> Result<u32, String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        let count = {
+            let mut attempts = write.open_table(LOGIN_ATTEMPTS).map_err(|e| e.to_string())?;
+            let record = attempts
+                .get(key)
+                .map_err(|e| e.to_string())?
+                .map(|value| value.value().to_string());
+            let mut record = match record {
+                Some(record) => serde_json::from_str::<LoginAttempts>(&record)
+                    .map_err(|e| e.to_string())?,
+                None => LoginAttempts {
+                    count: 0,
+                    started_at: now(),
+                },
+            };
+            if now().saturating_sub(record.started_at) >= window {
+                record = LoginAttempts {
+                    count: 0,
+                    started_at: now(),
+                };
+            }
+            record.count += 1;
+            let text = serde_json::to_string(&record).map_err(|e| e.to_string())?;
+            attempts
+                .insert(key, text.as_str())
+                .map_err(|e| e.to_string())?;
+            record.count
+        };
+        write.commit().map_err(|e| e.to_string())?;
+        Ok(count)
+    }
+
+    fn clear_login_attempts(&self, key: &str) -> Result<(), String> {
+        let write = self.inner.begin_write().map_err(|e| e.to_string())?;
+        {
+            let mut attempts = write.open_table(LOGIN_ATTEMPTS).map_err(|e| e.to_string())?;
+            attempts.remove(key).map_err(|e| e.to_string())?;
+        }
+        write.commit().map_err(|e| e.to_string())
+    }
+
     fn create_team(&self, name: &str, owner: u64) -> Result<u64, String> {
         let write = self.inner.begin_write().map_err(|e| e.to_string())?;
         let id = self.next_id(&write, "teams")?;
@@ -531,6 +602,7 @@ impl RedbDatabase {
             write.open_table(SECRETS).map_err(|e| e.to_string())?;
             write.open_table(AUDIT).map_err(|e| e.to_string())?;
             write.open_table(NEXT_ID).map_err(|e| e.to_string())?;
+            write.open_table(LOGIN_ATTEMPTS).map_err(|e| e.to_string())?;
         }
         write.commit().map_err(|e| e.to_string())?;
         Ok(Self {
@@ -576,6 +648,12 @@ pub trait Database: Send + Sync {
     fn delete_token(&self, token_hash: &str) -> Result<(), String>;
     fn user_by_token_hash(&self, token_hash: &str) -> Result<Option<User>, String>;
     fn touch_token(&self, _token_hash: &str) -> Result<(), String>;
+    /// Failed logins recorded for `key` within `window` seconds.
+    fn login_attempts(&self, key: &str, window: u64) -> Result<u32, String>;
+    /// Records a failed login and returns the count in the window.
+    fn record_login_attempt(&self, key: &str, window: u64) -> Result<u32, String>;
+    /// Forgets the failed logins for `key`.
+    fn clear_login_attempts(&self, key: &str) -> Result<(), String>;
     fn create_team(&self, name: &str, owner: u64) -> Result<u64, String>;
     fn team_id_by_name(&self, name: &str) -> Result<Option<u64>, String>;
     fn teams_for_user(&self, user: u64) -> Result<Vec<(u64, String, String)>, String>;
@@ -677,6 +755,32 @@ mod tests {
         });
         database.touch_token("token").unwrap();
         assert!(database.user_by_token_hash("token").unwrap().is_some());
+    }
+
+    #[test]
+    fn counts_login_attempts() {
+        let (_directory, database) = database();
+        assert_eq!(database.login_attempts("key", 60).unwrap(), 0);
+        assert_eq!(database.record_login_attempt("key", 60).unwrap(), 1);
+        assert_eq!(database.record_login_attempt("key", 60).unwrap(), 2);
+        assert_eq!(database.login_attempts("key", 60).unwrap(), 2);
+        database.clear_login_attempts("key").unwrap();
+        assert_eq!(database.login_attempts("key", 60).unwrap(), 0);
+
+        // An entry outside the window counts as zero and restarts.
+        let write = database.inner.begin_write().unwrap();
+        {
+            let mut attempts = write.open_table(LOGIN_ATTEMPTS).unwrap();
+            let old = serde_json::to_string(&LoginAttempts {
+                count: 9,
+                started_at: now() - 120,
+            })
+            .unwrap();
+            attempts.insert("old", old.as_str()).unwrap();
+        }
+        write.commit().unwrap();
+        assert_eq!(database.login_attempts("old", 60).unwrap(), 0);
+        assert_eq!(database.record_login_attempt("old", 60).unwrap(), 1);
     }
 
     #[test]

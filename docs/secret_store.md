@@ -96,6 +96,7 @@ substitute a key without being detected, because members compare fingerprints.
 | `secrets` | id, owner (`team:<id>`/`user:<id>`), store (`play`/`apple`/`microsoft`/`generic`), kind, name, version, content_type, ciphertext |
 | `wrapped_keys` | owner, user_id, key_type (`team`/`user`), ciphertext |
 | `api_tokens` | user_id, token_hash, created_at, last_used_at |
+| `login_attempts` | key (email + address), count, started_at |
 | `audit_log` | actor, action, object, timestamp |
 
 Metadata (names, owners, timestamps) is not encrypted. Secret values are.
@@ -326,7 +327,7 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | fixed in part: attempts are keyed by email and client address (and per address), so another address cannot lock a user out; shared state across replicas is still open. |
+| high | The login rate limiter is per process, keyed by email: it resets on restart, is not shared across replicas, and lets anyone lock a user out for the window. | fixed: counters live in the database (shared across replicas and restarts), keyed by email and client address (and per address), so another address cannot lock a user out. `trust_forwarded_for` picks the client address behind a proxy. |
 | medium | Dashboard forms rely on the `SameSite=Strict` session cookie only, with no CSRF token. | fixed: every dashboard form (including sign-in) carries a double-submit CSRF token checked against an HttpOnly cookie. |
 | medium | Removing a member cannot rotate the team key server-side (zero knowledge); the dashboard only records the removal in the audit log and the admin must run `secretctl team rotate`. | open (client rotation, Phase 4) |
 | medium | The audit log is append-only by convention but not tamper-evident (no hash chain). | open |

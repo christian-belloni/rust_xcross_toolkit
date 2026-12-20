@@ -1,7 +1,7 @@
 //! JSON API (v1) and authentication extractor.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Path, State};
@@ -37,9 +37,6 @@ pub struct AppState {
     pub database: Arc<dyn Database>,
     pub storage: Arc<dyn BlobStore>,
     pub config: Config,
-    /// Failed login attempts by key ("email\naddress" or "ip:address"):
-    /// (count, window start).
-    pub logins: Arc<Mutex<HashMap<String, (u32, u64)>>>,
 }
 
 /// An API error rendered as `{"error": "..."}`.
@@ -203,37 +200,32 @@ impl axum::extract::FromRequestParts<AppState> for ClientIp {
     }
 }
 
-fn exceeded(entry: Option<(u32, u64)>, limit: u32) -> bool {
-    match entry {
-        Some((count, started)) => {
-            count >= limit && now().saturating_sub(started) < LOGIN_WINDOW
-        }
-        None => false,
-    }
+fn attempt_key(email: &str, ip: &str) -> String {
+    format!("{email}\n{ip}")
 }
 
-fn too_many_attempts(state: &AppState, email: &str, ip: &str) -> bool {
-    let logins = state.logins.lock().expect("login mutex poisoned");
-    exceeded(logins.get(&format!("{email}\n{ip}")).copied(), LOGIN_ATTEMPTS)
-        || exceeded(logins.get(&format!("ip:{ip}")).copied(), LOGIN_IP_ATTEMPTS)
+fn too_many_attempts(state: &AppState, email: &str, ip: &str) -> Result<bool, ApiError> {
+    if state
+        .database
+        .login_attempts(&attempt_key(email, ip), LOGIN_WINDOW)?
+        >= LOGIN_ATTEMPTS
+    {
+        return Ok(true);
+    }
+    Ok(state
+        .database
+        .login_attempts(&format!("ip:{ip}"), LOGIN_WINDOW)?
+        >= LOGIN_IP_ATTEMPTS)
 }
 
-fn bump(logins: &mut HashMap<String, (u32, u64)>, key: String) {
-    let entry = logins.entry(key).or_insert((0, now()));
-    if now().saturating_sub(entry.1) >= LOGIN_WINDOW {
-        *entry = (0, now());
-    }
-    entry.0 += 1;
-}
-
-fn record_failure(state: &AppState, email: &str, ip: &str) {
-    let mut logins = state.logins.lock().expect("login mutex poisoned");
-    // Bound the map: drop entries outside the window when it grows.
-    if logins.len() >= 1024 {
-        logins.retain(|_, (_, started)| now().saturating_sub(*started) < LOGIN_WINDOW);
-    }
-    bump(&mut logins, format!("{email}\n{ip}"));
-    bump(&mut logins, format!("ip:{ip}"));
+fn record_failure(state: &AppState, email: &str, ip: &str) -> Result<(), ApiError> {
+    state
+        .database
+        .record_login_attempt(&attempt_key(email, ip), LOGIN_WINDOW)?;
+    state
+        .database
+        .record_login_attempt(&format!("ip:{ip}"), LOGIN_WINDOW)?;
+    Ok(())
 }
 
 /// Checks the credentials, rate limited per email and address; audits
@@ -244,7 +236,7 @@ pub(crate) fn authenticate(
     password: &str,
     ip: &str,
 ) -> Result<User, ApiError> {
-    if too_many_attempts(state, email, ip) {
+    if too_many_attempts(state, email, ip)? {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "too many login attempts; try again later",
@@ -256,15 +248,13 @@ pub(crate) fn authenticate(
         None => false,
     };
     if !valid {
-        record_failure(state, email, ip);
+        record_failure(state, email, ip)?;
         return Err(ApiError::unauthorized());
     }
     let user = user.expect("checked above");
     state
-        .logins
-        .lock()
-        .expect("login mutex poisoned")
-        .remove(&format!("{email}\n{ip}"));
+        .database
+        .clear_login_attempts(&attempt_key(email, ip))?;
     state.database.audit(&user.email, "login", "api")?;
     Ok(user)
 }

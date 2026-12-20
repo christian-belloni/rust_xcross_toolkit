@@ -67,7 +67,6 @@ fn serve(config: Config) -> Result<(), String> {
         database,
         storage,
         config: config.clone(),
-        logins: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
     };
     // Secrets are small; cap request bodies to keep the server bounded.
     let app = api::router()

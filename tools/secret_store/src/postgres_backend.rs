@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS secrets (
     updated_at BIGINT NOT NULL,
     UNIQUE (owner, name)
 );
+CREATE TABLE IF NOT EXISTS login_attempts (
+    key TEXT PRIMARY KEY,
+    count BIGINT NOT NULL,
+    started_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit (
     id BIGSERIAL PRIMARY KEY,
     actor TEXT NOT NULL,
@@ -238,6 +243,57 @@ impl Database for PostgresDatabase {
     
         })
     }
+    fn login_attempts(&self, key: &str, window: u64) -> Result<u32, String> {
+        self.with_client(|client| {
+            let row = client
+                .query_opt(
+                    "SELECT count, started_at FROM login_attempts WHERE key = $1",
+                    &[&key],
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(row
+                .map(|row| {
+                    let count: i64 = row.get(0);
+                    let started: i64 = row.get(1);
+                    if now() - started >= window as i64 {
+                        0
+                    } else {
+                        count as u32
+                    }
+                })
+                .unwrap_or(0))
+        })
+    }
+
+    fn record_login_attempt(&self, key: &str, window: u64) -> Result<u32, String> {
+        self.with_client(|client| {
+            let now = now();
+            let cutoff = now - window as i64;
+            let row = client
+                .query_one(
+                    "INSERT INTO login_attempts (key, count, started_at) VALUES ($1, 1, $2)
+                     ON CONFLICT (key) DO UPDATE SET
+                       count = CASE WHEN login_attempts.started_at < $3 THEN 1
+                                    ELSE login_attempts.count + 1 END,
+                       started_at = CASE WHEN login_attempts.started_at < $3 THEN $2
+                                         ELSE login_attempts.started_at END
+                     RETURNING count",
+                    &[&key, &now, &cutoff],
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(row.get::<_, i64>(0) as u32)
+        })
+    }
+
+    fn clear_login_attempts(&self, key: &str) -> Result<(), String> {
+        self.with_client(|client| {
+            client
+                .execute("DELETE FROM login_attempts WHERE key = $1", &[&key])
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+    }
+
     fn create_team(&self, name: &str, owner: u64) -> Result<u64, String> {
         self.with_client(|client| {
             let row = client
@@ -535,6 +591,13 @@ mod tests {
         );
         database.touch_token(&format!("token-{user}")).unwrap();
         database.touch_token("missing-token").unwrap();
+
+        let attempt = format!("login-{}", std::process::id());
+        assert_eq!(database.record_login_attempt(&attempt, 60).unwrap(), 1);
+        assert_eq!(database.record_login_attempt(&attempt, 60).unwrap(), 2);
+        assert_eq!(database.login_attempts(&attempt, 60).unwrap(), 2);
+        database.clear_login_attempts(&attempt).unwrap();
+        assert_eq!(database.login_attempts(&attempt, 60).unwrap(), 0);
 
         let team_name = format!("team-{}", std::process::id());
         let team = database.create_team(&team_name, user).unwrap();
