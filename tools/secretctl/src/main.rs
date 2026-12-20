@@ -50,7 +50,8 @@ usage:
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
 
 Global options: [--key <identity.key>] [--credentials <file>]
-                [--password-env <name> | --password-path <file>]";
+                [--password-env <name> | --password-path <file>]
+                [--team-key-fingerprint <fp>]";
 
 #[derive(Default)]
 struct Args {
@@ -82,6 +83,7 @@ struct Args {
     bundle_id: String,
     devices: String,
     fingerprint: String,
+    team_key_fingerprint: String,
     yes: bool,
     no_create: bool,
 }
@@ -136,6 +138,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                 "bundle-id" => args.bundle_id = value.clone(),
                 "devices" => args.devices = value.clone(),
                 "fingerprint" => args.fingerprint = value.clone(),
+                "team-key-fingerprint" => args.team_key_fingerprint = value.clone(),
                 other => return Err(format!("unknown argument: --{other}")),
             }
             index += 2;
@@ -305,10 +308,11 @@ fn ensure_identity(client: &Client, identity: &crypto::Identity) -> Result<(), S
 }
 
 fn unwrap_team_key(
+    args: &Args,
     client: &Client,
     identity: &crypto::Identity,
-    team: &str,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
+    let team = &args.team;
     let response = client.get(&format!("/api/v1/teams/{team}/keys"))?;
     let ciphertext = response["ciphertext"]
         .as_str()
@@ -316,7 +320,23 @@ fn unwrap_team_key(
     let envelope = STANDARD
         .decode(ciphertext)
         .map_err(|e| format!("invalid wrapped key: {e}"))?;
-    crypto::unwrap(identity, &envelope)
+    let key = crypto::unwrap(identity, &envelope)?;
+    // The server could substitute another wrapped key; the fingerprint is
+    // exchanged out of band.
+    let expected = if args.team_key_fingerprint.is_empty() {
+        env::var("SECRETCTL_TEAM_KEY_FINGERPRINT").unwrap_or_default()
+    } else {
+        args.team_key_fingerprint.clone()
+    };
+    if !expected.is_empty() {
+        let actual = crypto::key_fingerprint(&key[..]);
+        if actual != expected {
+            return Err(format!(
+                "team key fingerprint is {actual}, not {expected}; the wrapped key may have been substituted"
+            ));
+        }
+    }
+    Ok(key)
 }
 
 /// Encrypts secrets for the team and stores them on the server with one
@@ -329,7 +349,7 @@ fn store_secrets(args: &Args, entries: &[(&str, &[u8], &str, &str)]) -> Result<(
     let credentials = credentials(args)?;
     let client = credentials.client()?;
     let identity = load_identity(args)?;
-    let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+    let team_key = unwrap_team_key(args, &client, &identity)?;
     for (name, plaintext, kind, content_type) in entries {
         let key = crypto::secret_key(&team_key, name);
         let ciphertext = crypto::encrypt(&key[..], plaintext)?;
@@ -469,6 +489,7 @@ fn run(args: &Args) -> Result<(), String> {
                         &json!({ "ciphertext": STANDARD.encode(wrapped) }),
                     )?;
                     println!("Created team {} with a new team key", args.team);
+                    println!("Team key fingerprint: {}", crypto::key_fingerprint(&key[..]));
                     Ok(())
                 }
                 "invite" => {
@@ -483,7 +504,7 @@ fn run(args: &Args) -> Result<(), String> {
                     Ok(())
                 }
                 "grant" => {
-                    let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+                    let team_key = unwrap_team_key(args, &client, &identity)?;
                     let members = client.get(&format!("/api/v1/teams/{}/members", args.team))?;
                     let member = members
                         .as_array()
@@ -518,10 +539,14 @@ fn run(args: &Args) -> Result<(), String> {
                         &json!({ "ciphertext": STANDARD.encode(wrapped) }),
                     )?;
                     println!("Granted the team key of {} to {}", args.team, args.email);
+                    println!(
+                        "Team key fingerprint: {}",
+                        crypto::key_fingerprint(&team_key)
+                    );
                     Ok(())
                 }
                 "rotate" => {
-                    let old_key = unwrap_team_key(&client, &identity, &args.team)?;
+                    let old_key = unwrap_team_key(args, &client, &identity)?;
                     let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
                     let mut secrets = Vec::new();
                     for metadata in listing.as_array().into_iter().flatten() {
@@ -585,6 +610,7 @@ fn run(args: &Args) -> Result<(), String> {
                         args.team,
                         secrets.len()
                     );
+                    println!("Team key fingerprint: {}", crypto::key_fingerprint(&new_key[..]));
                     Ok(())
                 }
                 other => Err(format!("unknown team subcommand: {other}")),
@@ -601,7 +627,7 @@ fn run(args: &Args) -> Result<(), String> {
             let credentials = credentials(args)?;
             let client = credentials.client()?;
             let identity = load_identity(args)?;
-            let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+            let team_key = unwrap_team_key(args, &client, &identity)?;
             let response =
                 client.get(&format!("/api/v1/teams/{}/secrets/{}", args.team, args.secret))?;
             let ciphertext = STANDARD
@@ -643,7 +669,7 @@ fn run(args: &Args) -> Result<(), String> {
             match args.subcommand.as_str() {
                 "csr" => {
                     let (key, csr) = signing::certificate_request(&common_name)?;
-                    fs::write(&key_output, key)
+                    fs::write(&key_output, &*key)
                         .map_err(|e| format!("cannot write {key_output}: {e}"))?;
                     fs::write(&args.output, csr)
                         .map_err(|e| format!("cannot write {}: {e}", args.output))?;
@@ -693,7 +719,7 @@ fn run(args: &Args) -> Result<(), String> {
                     let content = api.create_certificate(apple_type, &signing::csr_content(&csr)?)?;
                     let certificate = signing::certificate_pem(&content)?;
                     let password = signing::random_password();
-                    let bundle = signing::pkcs12(&key, &certificate, &password)?;
+                    let bundle = signing::pkcs12(key.as_str(), &certificate, password.as_str())?;
                     let base = format!("apple/{}", args.certificate_type);
                     store_secret(
                         args,
@@ -901,7 +927,7 @@ fn run(args: &Args) -> Result<(), String> {
                 }
                 "self-signed" => {
                     let (key, certificate) = signing::self_signed(&common_name)?;
-                    fs::write(&key_output, key)
+                    fs::write(&key_output, &*key)
                         .map_err(|e| format!("cannot write {key_output}: {e}"))?;
                     fs::write(&args.output, certificate)
                         .map_err(|e| format!("cannot write {}: {e}", args.output))?;
@@ -920,7 +946,7 @@ fn run(args: &Args) -> Result<(), String> {
             let client = credentials.client()?;
             let identity = load_identity(args)?;
             // One team-key unwrap for every secret.
-            let team_key = unwrap_team_key(&client, &identity, &args.team)?;
+            let team_key = unwrap_team_key(args, &client, &identity)?;
             let listing = client.get(&format!("/api/v1/teams/{}/secrets", args.team))?;
             let root = PathBuf::from(&args.output_dir);
             let mut exported = 0;

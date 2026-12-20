@@ -38,6 +38,11 @@ def _android_signing_impl(ctx):
         keystore = _find(files, "android/keystore.jks"),
         play_service_account = _find(files, "android/play-service-account.json"),
         store_password = _find(files, "android/keystore.password"),
+        upload_certificate = (
+            _find(files, "android/upload-certificate.pem") or
+            _find(files, "android/upload-certificate.der") or
+            _find(files, "android/upload-certificate.cer")
+        ),
     )]
 
 android_signing = rule(
@@ -79,6 +84,9 @@ def _android_signing_config_impl(ctx):
         if signing.key_password:
             args.add("--key-password-file", signing.key_password)
             inputs.append(signing.key_password)
+        if signing.upload_certificate:
+            args.add("--expected-certificate", signing.upload_certificate)
+            inputs.append(signing.upload_certificate)
         ctx.actions.run(
             inputs = inputs,
             executable = ctx.attr._keystore_check[DefaultInfo].files_to_run,

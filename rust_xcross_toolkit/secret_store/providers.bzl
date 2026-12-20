@@ -38,5 +38,6 @@ AndroidSigningInfo = provider(
         "keystore": "File or None: the keystore.",
         "play_service_account": "File or None: Google Play service account JSON.",
         "store_password": "File or None: keystore password file.",
+        "upload_certificate": "File or None: the certificate Google Play expects for uploads.",
     },
 )

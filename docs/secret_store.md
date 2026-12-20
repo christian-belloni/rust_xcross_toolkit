@@ -149,8 +149,14 @@ The server never distributes trust material. The flow is:
 5. **Revoke.** `secretctl team remove-member` rotates the team key, re-wraps
    it for the remaining members and marks the old secrets for re-encryption.
 
-The server stores public keys and wrapped keys as opaque data; it cannot
-substitute a key without being detected, because members compare fingerprints.
+The server stores public keys and wrapped keys as opaque data. Member keys are
+compared by fingerprint before wrapping, and the team key itself has a
+fingerprint (`secretctl team create/grant/rotate` print it, hex SHA-256 with a
+domain prefix) that can be shared out of band. Setting
+`--team-key-fingerprint` (or `SECRETCTL_TEAM_KEY_FINGERPRINT`) makes the client
+reject an unwrapped team key with a different fingerprint, which detects a
+server substituting another wrapped key. The check is opt-in because the
+fingerprint has to come from a trusted channel first.
 
 ## Data model
 
@@ -211,7 +217,8 @@ use_repo(secrets, "app_secrets")
   `SECRETCTL_KEY_PATH`, `SECRETCTL_CREDENTIALS`, `SECRETCTL_PASSWORD` (or
   `SECRETCTL_PASSWORD_PATH`), the same convention as the signing certificate.
   `SECRETCTL_CA_CERT` optionally pins the server's TLS certificate (a PEM
-  file replaces the system roots).
+  file replaces the system roots); `SECRETCTL_TEAM_KEY_FINGERPRINT` makes the
+  client reject a team key whose fingerprint does not match.
 - The client is the prebuilt `@secretctl_toolchain//:secretctl` by default;
   `client_path` (or `SECRETCTL_PATH`) overrides it for local builds.
 
@@ -272,7 +279,13 @@ invalid.
 android/keystore.jks   android/keystore.password
 android/keys/<alias>.password   android/key.password (fallback)
 android/play-service-account.json
+android/upload-certificate.pem
 ```
+
+When `android/upload-certificate.pem` (or `.der`/`.cer`) is present,
+`android_signing_config_from_secrets` checks that the keystore alias holds
+exactly that certificate - the one Google Play registered for uploads - before
+`apksigner` runs.
 
 ```starlark
 android_signing(name = "android", key_alias = "upload", secrets = "@app_secrets")
@@ -328,7 +341,7 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | `apple issue` holds the RSA private key, the p12 and its password in ordinary process memory (no zeroization), like every other key in the client. | open: same as the existing key-handling finding. |
+| high | `apple issue` holds the RSA private key, the p12 and its password in ordinary process memory (no zeroization), like every other key in the client. | fixed: the key PEM, p12 and password are `Zeroizing` (the rsa crate zeroizes its private key on drop; rcgen/ring internals are outside our control). |
 | medium | `apple issue` and `apple profile` store several secrets in sequence; a failure between PUTs leaves a profile without its metadata (or a p12 without its password). Re-running the command repairs it. | accepted, re-run is idempotent. |
 | medium | `match_certificates` passes the p12 password file as an action input. The action is `no-cache`/`no-remote`, but local action caches could still see it. | accepted, documented (same as `password_file`). |
 | medium | The App Store Connect certificate/profile creation trusts the server's TLS chain; there is no certificate pinning. | open: the App Store Connect client has no CA pinning (the secrets client has `SECRETCTL_CA_CERT`). |
@@ -350,7 +363,7 @@ either a fix or the reason it is deferred.
 
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
-| high | The keystore check validates the password and alias but not that the keystore holds Google's registered upload certificate. | open |
+| high | The keystore check validates the password and alias but not that the keystore holds Google's registered upload certificate. | fixed: an `android/upload-certificate.pem` in the secret tree (or `--expected-certificate`) is compared with the alias certificate before signing. |
 | medium | The Play service account JSON carries broad Play Console permissions; the store only records it as a team secret. | open |
 | medium | The checked keystore and profile copies were cacheable action outputs (copies of credentials). | fixed: both actions are `no-cache`/`no-remote`. |
 | medium | Suffix matching cannot tell two secret repositories apart (same as Apple). | documented |
@@ -421,7 +434,7 @@ either a fix or the reason it is deferred.
 | critical | The identity private key was written with default file permissions (0644), readable by other users. | fixed: the file is created with mode 0600. |
 | critical | Argon2 parameters were implicit crate defaults and were not recorded, so a parameter change would make existing identity files undecryptable. | fixed: Argon2id (64 MiB, t=3, p=1) is explicit and stored in the file header. |
 | high | The decrypted identity bytes were not zeroized. | fixed: the plaintext is held in `Zeroizing`. |
-| high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | open: members must verify a team key fingerprint out of band (Phase 3). |
+| high | Wrapped keys are anonymous: a malicious server can substitute an envelope and the receiver cannot tell. | fixed in part: team key fingerprints are printed and can be enforced with `--team-key-fingerprint`/`SECRETCTL_TEAM_KEY_FINGERPRINT`; enforcement is opt-in because the fingerprint must be exchanged first. |
 | medium | 96-bit random nonces with a long-lived team key: collision risk grows with the number of secrets. | fixed: each secret is encrypted under an HKDF-derived per-secret key (old secrets still decrypt and are migrated on the next write). |
 | medium | The hybrid KEM combiner is a custom HKDF construction rather than a standardized combiner (e.g. X-Wing). | documented: see [Hybrid KEM combiner](#hybrid-kem-combiner); it uses only standard primitives but has no formal proof or context binding. |
 

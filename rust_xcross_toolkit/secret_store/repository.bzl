@@ -109,6 +109,7 @@ secret_store_repository = repository_rule(
         "SECRETCTL_PASSWORD",
         "SECRETCTL_PASSWORD_PATH",
         "SECRETCTL_PATH",
+        "SECRETCTL_TEAM_KEY_FINGERPRINT",
     ],
     attrs = {
         "all": attr.bool(

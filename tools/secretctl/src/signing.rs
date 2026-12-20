@@ -16,6 +16,7 @@ use rcgen::{
     CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, KeyPair,
     KeyUsagePurpose,
 };
+use zeroize::Zeroizing;
 
 fn distinguished_name(common_name: &str) -> DistinguishedName {
     let mut name = DistinguishedName::new();
@@ -28,7 +29,7 @@ fn distinguished_name(common_name: &str) -> DistinguishedName {
 /// The key must be kept: the certificate Apple issues from the CSR can only be
 /// paired with it. Apple's certificate service accepts RSA 2048 requests only,
 /// and rcgen cannot generate RSA keys, so the key comes from the `rsa` crate.
-pub fn certificate_request(common_name: &str) -> Result<(String, String), String> {
+pub fn certificate_request(common_name: &str) -> Result<(Zeroizing<String>, String), String> {
     let private = rsa::RsaPrivateKey::new(&mut rand::rng(), 2048)
         .map_err(|e| format!("cannot generate an RSA key: {e}"))?;
     let pem = private
@@ -39,13 +40,13 @@ pub fn certificate_request(common_name: &str) -> Result<(String, String), String
     params.distinguished_name = distinguished_name(common_name);
     let request = params.serialize_request(&key).map_err(|e| e.to_string())?;
     Ok((
-        key.serialize_pem(),
+        Zeroizing::new(key.serialize_pem()),
         request.pem().map_err(|e| e.to_string())?,
     ))
 }
 
 /// A self-signed code-signing certificate for tests: (key PEM, certificate PEM).
-pub fn self_signed(common_name: &str) -> Result<(String, String), String> {
+pub fn self_signed(common_name: &str) -> Result<(Zeroizing<String>, String), String> {
     let key = KeyPair::generate().map_err(|e| e.to_string())?;
     let mut params = CertificateParams::new(Vec::<String>::new()).map_err(|e| e.to_string())?;
     params.distinguished_name = distinguished_name(common_name);
@@ -53,14 +54,14 @@ pub fn self_signed(common_name: &str) -> Result<(String, String), String> {
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::CodeSigning];
     let certificate = params.self_signed(&key).map_err(|e| e.to_string())?;
-    Ok((key.serialize_pem(), certificate.pem()))
+    Ok((Zeroizing::new(key.serialize_pem()), certificate.pem()))
 }
 
 /// A random password for generated keystores (32 bytes, base64url).
-pub fn random_password() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill(&mut bytes);
-    URL_SAFE_NO_PAD.encode(bytes)
+pub fn random_password() -> Zeroizing<String> {
+    let mut bytes = Zeroizing::new([0u8; 32]);
+    rand::rng().fill(&mut bytes[..]);
+    Zeroizing::new(URL_SAFE_NO_PAD.encode(&bytes[..]))
 }
 
 /// The PEM text of a certificate request, the form the App Store Connect API
@@ -81,7 +82,11 @@ pub fn certificate_pem(content: &str) -> Result<String, String> {
 
 /// Pairs a PEM private key with its PEM certificate into a PKCS#12 bundle
 /// protected by `password`.
-pub fn pkcs12(key_pem: &str, certificate_pem: &str, password: &str) -> Result<Vec<u8>, String> {
+pub fn pkcs12(
+    key_pem: &str,
+    certificate_pem: &str,
+    password: &str,
+) -> Result<Zeroizing<Vec<u8>>, String> {
     let key = keystore_core::pem::decode_first(key_pem, None)
         .map_err(|e| format!("invalid private key: {e}"))?;
     let certificate = keystore_core::pem::decode_first(certificate_pem, Some("CERTIFICATE"))
@@ -96,11 +101,15 @@ pub fn pkcs12(key_pem: &str, certificate_pem: &str, password: &str) -> Result<Ve
     );
     Pkcs12Store::with_params(&store, &Pkcs12Params::jdk_default())
         .and_then(|store| store.encode(&Password::new(password)))
+        .map(Zeroizing::new)
         .map_err(|e| format!("cannot write the p12: {e}"))
 }
 
 /// The PEM key and certificate of the first key entry in a PKCS#12 bundle.
-pub fn read_pkcs12(bytes: &[u8], password: &str) -> Result<(String, String), String> {
+pub fn read_pkcs12(
+    bytes: &[u8],
+    password: &str,
+) -> Result<(Zeroizing<String>, String), String> {
     let store = Pkcs12Store::parse(bytes, &Password::new(password))
         .map_err(|e| format!("cannot open the p12: {e}"))?;
     let view = store.to_key_store();
@@ -115,7 +124,7 @@ pub fn read_pkcs12(bytes: &[u8], password: &str) -> Result<(String, String), Str
         .1
         .ok_or_else(|| "the p12 key has no certificate".to_string())?;
     Ok((
-        keystore_core::pem::encode("PRIVATE KEY", &entry.0.0),
+        Zeroizing::new(keystore_core::pem::encode("PRIVATE KEY", &entry.0.0)),
         keystore_core::pem::encode("CERTIFICATE", &certificate.0),
     ))
 }
@@ -127,7 +136,7 @@ mod tests {
     #[test]
     fn generates_certificate_requests() {
         let (key, csr) = certificate_request("Developer ID Application: Example").unwrap();
-        assert!(key.contains("BEGIN PRIVATE KEY"), "{key}");
+        assert!(key.contains("BEGIN PRIVATE KEY"), "{}", key.as_str());
         assert!(csr.contains("BEGIN CERTIFICATE REQUEST"), "{csr}");
         assert_eq!(csr_content(&csr).unwrap(), csr.trim());
     }
@@ -135,7 +144,7 @@ mod tests {
     #[test]
     fn generates_self_signed_certificates() {
         let (key, certificate) = self_signed("Codesign Test").unwrap();
-        assert!(key.contains("BEGIN PRIVATE KEY"), "{key}");
+        assert!(key.contains("BEGIN PRIVATE KEY"), "{}", key.as_str());
         assert!(certificate.contains("BEGIN CERTIFICATE"), "{certificate}");
     }
 
@@ -143,17 +152,17 @@ mod tests {
     fn passwords_are_unique() {
         let one = random_password();
         assert_ne!(one, random_password());
-        assert!(one.len() >= 40, "{one}");
+        assert!(one.len() >= 40, "{}", one.as_str());
     }
 
     #[test]
     fn pairs_a_key_with_its_certificate() {
         let (key, certificate) = self_signed("Codesign Test").unwrap();
         let password = random_password();
-        let bundle = pkcs12(&key, &certificate, &password).unwrap();
+        let bundle = pkcs12(key.as_str(), &certificate, password.as_str()).unwrap();
 
-        let (read_key, read_certificate) = read_pkcs12(&bundle, &password).unwrap();
-        assert!(read_key.contains("BEGIN PRIVATE KEY"), "{read_key}");
+        let (read_key, read_certificate) = read_pkcs12(&bundle, password.as_str()).unwrap();
+        assert!(read_key.contains("BEGIN PRIVATE KEY"), "{}", read_key.as_str());
         assert!(read_certificate.contains("BEGIN CERTIFICATE"), "{read_certificate}");
         assert_eq!(
             keystore_core::pem::decode_first(&read_certificate, Some("CERTIFICATE")).unwrap(),

@@ -267,6 +267,19 @@ pub fn secret_key(team_key: &[u8], name: &str) -> Zeroizing<[u8; KEY_LEN]> {
     key
 }
 
+/// Hex SHA-256 of a team key, compared out of band so a substituted wrapped
+/// key can be detected.
+pub fn key_fingerprint(key: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"secretctl team key v1");
+    hasher.update(key);
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// Decrypts a secret stored before per-secret keys existed: the team key
 /// itself was the encryption key.
 pub fn decrypt_secret(
@@ -421,6 +434,14 @@ mod tests {
         // Secrets written before per-secret keys still decrypt.
         let legacy = encrypt(&team_key, b"old").unwrap();
         assert_eq!(&*decrypt_secret(&team_key, "apple/a.p12", &legacy).unwrap(), b"old");
+    }
+
+    #[test]
+    fn fingerprints_team_keys() {
+        let one = key_fingerprint(&[1u8; 32]);
+        assert_eq!(one.len(), 64);
+        assert_eq!(one, key_fingerprint(&[1u8; 32]));
+        assert_ne!(one, key_fingerprint(&[2u8; 32]));
     }
 
     #[test]
