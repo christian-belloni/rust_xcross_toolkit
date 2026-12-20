@@ -248,6 +248,18 @@ either a fix or the reason it is deferred.
 
 ## Security audit log
 
+### Phase 7 - Apple signing material generation
+
+| Severity | Finding | Status |
+| :-- | :-- | :-- |
+| high | `apple issue` holds the RSA private key, the p12 and its password in ordinary process memory (no zeroization), like every other key in the client. | open: same as the existing key-handling finding. |
+| medium | `apple issue` and `apple profile` store several secrets in sequence; a failure between PUTs leaves a profile without its metadata (or a p12 without its password). Re-running the command repairs it. | accepted, re-run is idempotent. |
+| medium | `match_certificates` passes the p12 password file as an action input. The action is `no-cache`/`no-remote`, but local action caches could still see it. | accepted, documented (same as `password_file`). |
+| medium | The App Store Connect certificate/profile creation trusts the server's TLS chain; there is no certificate pinning. | open (same as the secrets repository rule). |
+| low | Profile metadata is stored as an encrypted secret, so the dashboard lists it with its kind and content type but cannot display the expiry (zero knowledge). | documented |
+| low | The `apple_profile_setup` script downloads the profile into a `mktemp -d` directory (mode 0700) and removes it on exit; the profile is not secret material but carries device UDIDs. | accepted |
+| - | `profile_check` matches the profile's embedded certificates against the signing p12 (opt-in `match_certificates`), emits expiry/bundle/team JSON (`metadata` output group), and supports a minimum remaining validity (`min_days`). | fixed |
+
 ### Phase 6 - S3 and Postgres backends
 
 | Severity | Finding | Status |
@@ -274,7 +286,7 @@ either a fix or the reason it is deferred.
 | Severity | Finding | Status |
 | :-- | :-- | :-- |
 | high | `all = True` hands the build every team secret (least privilege is lost). | accepted, opt-in; `prefix` narrows it |
-| high | `apple_signing` trusts whatever files are in the repository: nothing checks that the certificate matches the profile. | open: `profile_check` validates expiry/bundle/team, not the certificate. |
+| high | `apple_signing` trusts whatever files are in the repository: nothing checks that the certificate matches the profile. | mitigated: `profile_check` can match the profile's certificates against the signing p12 (`match_certificates`); it stays opt-in because fixtures may not carry a real p12. |
 | medium | Suffix matching cannot tell two secret repositories apart; passing more than one silently picks the first. | documented: pass one repository. |
 | medium | `apple_signing` returns providers with empty fields when files are missing; only the adapters fail. | open: consumers must check the field they use. |
 | medium | `password_file` becomes an action input (unlike `password_path`); signing actions are no-cache/no-remote but local action caches could still see it. | accepted, documented |
