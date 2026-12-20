@@ -66,6 +66,41 @@ The repository rule decrypts locally: export `SECRETCTL_KEY_PATH`,
 `SECRETCTL_CREDENTIALS` and `SECRETCTL_PASSWORD` (or `SECRETCTL_PASSWORD_PATH`).
 Secret names are hierarchical, so `apple/...` becomes `@app_secrets//:apple/...`.
 
+#### Set up a team and upload secrets
+
+```sh
+# Server: create the first admin and run it (TLS is up to your proxy).
+secret_store create-admin --config config.json --email admin@example.com
+secret_store serve --config config.json
+
+# Every user: create an identity (protected by your passphrase) and sign in.
+secretctl keygen
+secretctl login --server https://secrets.example.com --email admin@example.com
+
+# Publish your public key so teammates can wrap the team key for you.
+secretctl publish-key
+
+# The first admin creates the team (it generates the team key).
+secretctl team create --team my_team
+
+# Invite a member (they publish their key first), then grant them the team key.
+secretctl team invite --team my_team --email dev@example.com
+secretctl team grant --team my_team --email dev@example.com
+
+# Upload and read secrets (encrypted locally with the team key).
+secretctl put --team my_team --secret apple/developer-id-application.p12 --input cert.p12
+secretctl list --team my_team
+secretctl get --team my_team --secret apple/developer-id-application.p12 --output cert.p12
+
+# After removing a member, rotate the team key.
+secretctl team rotate --team my_team
+```
+
+The identity lives in `~/.config/secretctl/identity.key` and the session in
+`~/.config/secretctl/credentials.json` (override with `--key` and
+`--credentials`). Passwords are read from `SECRETCTL_PASSWORD` or
+`--password-path`, never from the command line.
+
 #### Apple conventions
 
 | Secret name | Content |
