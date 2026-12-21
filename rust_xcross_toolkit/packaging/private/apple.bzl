@@ -101,7 +101,7 @@ def _extract_payload(ctx, toolchain, archive):
     """Extracts the .app payload from the rules_apple archive."""
     payload = ctx.actions.declare_directory(ctx.label.name + "/payload")
     args = ctx.actions.args()
-    args.add("--archive", archive)
+    args.add("--archive", archive.path)
     args.add("--payload-dir", payload.path)
     ctx.actions.run(
         inputs = [archive],
@@ -301,7 +301,7 @@ def _macos_dmg_impl(ctx):
         args.add("--payload-dir", payload.path)
         inputs = [payload]
     else:
-        args.add("--archive", archive)
+        args.add("--archive", archive.path)
     args.add("--output", out)
     args.add("--volume-name", ctx.attr.volume_name)
     work = ctx.actions.declare_directory(ctx.label.name + "/dmg_work")

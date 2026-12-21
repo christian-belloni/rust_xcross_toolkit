@@ -19,6 +19,18 @@ class WorkDirectoryTest(unittest.TestCase):
 
 
 class ExtractTest(unittest.TestCase):
+    def test_extracts_a_directory_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = os.path.join(directory, "Hello.app")
+            os.makedirs(os.path.join(app, "Contents", "MacOS"))
+            with open(os.path.join(app, "Contents", "MacOS", "Hello"), "wb") as f:
+                f.write(b"binary")
+            staging = os.path.join(directory, "staging")
+            self.assertEqual(extract(app, staging), "Hello.app")
+            self.assertTrue(
+                os.path.isfile(os.path.join(staging, "Hello.app", "Contents", "MacOS", "Hello"))
+            )
+
     def test_extracts_app(self):
         with tempfile.TemporaryDirectory() as directory:
             archive = os.path.join(directory, "app.zip")

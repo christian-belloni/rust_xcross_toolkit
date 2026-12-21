@@ -55,6 +55,11 @@ def find_tool(name):
 
 def extract(archive, staging):
     """Extracts the archive into staging and returns the .app name."""
+    if os.path.isdir(archive):
+        # rules_apple can provide the bundle as a tree artifact.
+        app = os.path.basename(archive.rstrip("/"))
+        copy(archive, os.path.join(staging, app))
+        return app
     with zipfile.ZipFile(archive) as bundle:
         app = find_app(bundle.namelist())
         for info in bundle.infolist():

@@ -93,6 +93,14 @@ fn set_mode(path: &Path, mode: u32) -> Result<(), String> {
 }
 
 fn extract(archive: &str, payload: &Path) -> Result<(), String> {
+    // rules_apple can provide the bundle as a tree artifact instead of a zip.
+    if Path::new(archive).is_dir() {
+        let source = Path::new(archive);
+        let name = source
+            .file_name()
+            .ok_or_else(|| format!("cannot name {archive}"))?;
+        return copy_tree(source, &payload.join(name));
+    }
     let file = fs::File::open(archive).map_err(|e| format!("cannot open {archive}: {e}"))?;
     let mut bundle =
         ZipArchive::new(file).map_err(|e| format!("{archive} is not a zip archive: {e}"))?;
@@ -314,6 +322,18 @@ mod tests {
 
     fn strings(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn extracts_a_directory_archive() {
+        let work = tempfile::tempdir().unwrap();
+        let app = work.path().join("Hello.app");
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        fs::write(app.join("Contents/MacOS/Hello"), b"binary").unwrap();
+
+        let payload = work.path().join("payload");
+        extract(app.to_str().unwrap(), &payload).unwrap();
+        assert_eq!(fs::read(payload.join("Hello.app/Contents/MacOS/Hello")).unwrap(), b"binary");
     }
 
     #[test]

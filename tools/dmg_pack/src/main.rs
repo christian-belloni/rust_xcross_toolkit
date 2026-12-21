@@ -91,6 +91,14 @@ fn set_mode(path: &Path, mode: u32) -> Result<(), String> {
 }
 
 fn extract(archive: &str, staging: &Path) -> Result<(), String> {
+    // rules_apple can provide the bundle as a tree artifact instead of a zip.
+    if Path::new(archive).is_dir() {
+        let source = Path::new(archive);
+        let name = source
+            .file_name()
+            .ok_or_else(|| format!("cannot name {archive}"))?;
+        return copy_tree(source, &staging.join(name));
+    }
     let file = fs::File::open(archive).map_err(|e| format!("cannot open {archive}: {e}"))?;
     let mut bundle =
         ZipArchive::new(file).map_err(|e| format!("{archive} is not a zip archive: {e}"))?;
@@ -295,6 +303,21 @@ mod tests {
         ]))
         .is_err());
         assert!(parse_args(&strings(&["--payload-dir", "p"])).is_err());
+    }
+
+    #[test]
+    fn extracts_a_directory_archive() {
+        let work = tempfile::tempdir().unwrap();
+        let app = work.path().join("Hello.app");
+        std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        std::fs::write(app.join("Contents/MacOS/Hello"), b"binary").unwrap();
+
+        let staging = work.path().join("staging");
+        extract(app.to_str().unwrap(), &staging).unwrap();
+        assert_eq!(
+            std::fs::read(staging.join("Hello.app/Contents/MacOS/Hello")).unwrap(),
+            b"binary"
+        );
     }
 
     #[test]

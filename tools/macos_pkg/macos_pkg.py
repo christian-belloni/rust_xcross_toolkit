@@ -64,6 +64,11 @@ def extract(archive, destination):
 
     Preserves Unix modes and symlinks, which `zipfile.extractall` drops.
     """
+    if os.path.isdir(archive):
+        # rules_apple can provide the bundle as a tree artifact.
+        app = os.path.basename(archive.rstrip("/"))
+        copy(archive, os.path.join(destination, app))
+        return app
     with zipfile.ZipFile(archive) as bundle:
         app = find_app(bundle.namelist())
         for info in bundle.infolist():
