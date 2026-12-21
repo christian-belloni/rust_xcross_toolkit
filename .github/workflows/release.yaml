@@ -145,7 +145,18 @@ jobs:
           } > notes.md
 
           if gh release view "$tag" >/dev/null 2>&1; then
+            # A re-cut tag changes the archive, so refresh the integrity in the
+            # notes while keeping the generated changelog.
+            changelog=$(gh release view "$tag" --json body --jq '.body' | sed -n '/^\*\*Full Changelog\*\*/,$p')
+            {
+              cat notes.md
+              if [ -n "$changelog" ]; then
+                echo
+                echo "$changelog"
+              fi
+            } > updated.md
             gh release upload "$tag" "dist/${source}" --clobber
+            gh release edit "$tag" --notes-file updated.md
           else
             gh release create "$tag" "dist/${source}" \
               --title "$tag" \
