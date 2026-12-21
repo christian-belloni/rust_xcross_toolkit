@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.7 (2026-12-21)
+
+- Stapling stages the artifact in a declared work directory instead of `TMPDIR` (`notary` and `notarytool`), exposed as the `staging` output group of `notarize`
+- The portable notary tool makes the artifact writable before rewriting it, and no longer uses a temporary directory
+
 ## 1.0.6 (2026-12-21)
 
 - `notary staple` stages the artifact in a temporary directory and copies the stapled result back, fixing `I/O error: Permission denied` from `rcodesign staple` in the portable toolchain
