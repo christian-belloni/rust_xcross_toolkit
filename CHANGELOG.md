@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 (2026-12-21)
+
+- Document the `rules_apple_codesign` archive override consumers need until it is on the Bazel Central Registry
+- Declare `rules_apple_codesign` 1.0.0 in `MODULE.bazel`
+- Windows release binaries are cross-compiled on Linux runners instead of macOS
+
 ## 1.0.2 (2026-12-21)
 
 - Apple codesigning and the Apple signing provider now live in the companion module `rules_apple_codesign` 1.0.0 (github.com/christian-belloni/rules_apple_codesign); the toolkit keeps the generic `SigningInfo`/`signing_config` and converts `AppleSigningInfo`
