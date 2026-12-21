@@ -50,7 +50,7 @@ rust_toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl",
 rust_toolchains.toolchain(
     edition = "2024",
     use_rust_redist = False,
-    version = "1.100.0",
+    version = "1.100.1",
 )
 use_repo(rust_toolchains, "default_rust_toolchains")
 
