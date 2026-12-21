@@ -680,13 +680,29 @@ fn appstore_publish(
         .as_str()
         .ok_or_else(|| format!("no App Store Connect app found for bundle id {bundle_id}: {apps}"))?;
 
-    // altool expects the API key at $HOME/.appstoreconnect/private_keys.
+    // altool expects the API key at $HOME/.appstoreconnect/private_keys. Use a
+    // unique private home and remove it afterwards: the key is a credential.
     let altool = resolve_altool(altool)?;
-    let home = std::env::temp_dir().join(format!("altool_home_{}", std::process::id()));
-    let keys = home.join(".appstoreconnect/private_keys");
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    let home = std::env::temp_dir().join(format!("altool_home_{}_{nonce}", std::process::id()));
+    let configuration = home.join(".appstoreconnect");
+    let keys = configuration.join("private_keys");
     fs::create_dir_all(&keys).map_err(|e| format!("cannot create {}: {e}", keys.display()))?;
-    fs::copy(credentials, keys.join(format!("AuthKey_{key_id}.p8")))
-        .map_err(|e| format!("cannot stage the API key: {e}"))?;
+    let key = keys.join(format!("AuthKey_{key_id}.p8"));
+    fs::copy(credentials, &key).map_err(|e| format!("cannot stage the API key: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for directory in [&home, &configuration, &keys] {
+            fs::set_permissions(directory, fs::Permissions::from_mode(0o700))
+                .map_err(|e| format!("cannot restrict {}: {e}", directory.display()))?;
+        }
+        fs::set_permissions(&key, fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("cannot restrict {}: {e}", key.display()))?;
+    }
 
     let status = Command::new(&altool)
         .args([
@@ -697,8 +713,9 @@ fn appstore_publish(
             "--apiIssuer", issuer_id,
         ])
         .env("HOME", &home)
-        .status()
-        .map_err(|e| format!("cannot run {altool}: {e}"))?;
+        .status();
+    let _ = fs::remove_dir_all(&home);
+    let status = status.map_err(|e| format!("cannot run {altool}: {e}"))?;
     if !status.success() {
         return Err(format!("altool exited with {status} (app {app_id})"));
     }
