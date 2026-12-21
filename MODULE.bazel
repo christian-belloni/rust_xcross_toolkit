@@ -19,7 +19,7 @@ bazel_dep(name = "rules_cc", version = "0.2.31")
 
 # Rust rules (rules_rs wraps a patched rules_rust).
 bazel_dep(name = "rules_rs", version = "0.2.7")
-bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
+bazel_dep(name = "llvm", version = "0.8.28", dev_dependency = True)
 
 # Foreign-language integration.
 bazel_dep(name = "rules_swift", version = "4.5.0")
