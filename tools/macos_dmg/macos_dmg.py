@@ -2,13 +2,34 @@
 """Builds a macOS disk image (.dmg) from a .app archive or payload."""
 
 import argparse
+import contextlib
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
 import zipfile
 
 from tools.payload_tree.payload_tree import copy
+
+
+@contextlib.contextmanager
+def work_directory(path):
+    """Yields a scratch directory: the declared one, or a temporary one."""
+    if path:
+        os.makedirs(path, exist_ok=True)
+        try:
+            yield path
+        finally:
+            for name in os.listdir(path):
+                entry = os.path.join(path, name)
+                if os.path.isdir(entry) and not os.path.islink(entry):
+                    shutil.rmtree(entry)
+                else:
+                    os.remove(entry)
+    else:
+        with tempfile.TemporaryDirectory() as temporary:
+            yield temporary
 
 
 def find_app(names):
@@ -69,11 +90,12 @@ def main():
     parser.add_argument("--payload-dir", default="")
     parser.add_argument("--output", required=True)
     parser.add_argument("--volume-name", default="Install")
+    parser.add_argument("--work-dir", default="")
     args = parser.parse_args()
     if bool(args.archive) == bool(args.payload_dir):
         parser.error("pass exactly one of --archive or --payload-dir")
 
-    with tempfile.TemporaryDirectory() as work:
+    with work_directory(args.work_dir) as work:
         staging = os.path.join(work, "staging")
         os.makedirs(staging)
         if args.payload_dir:

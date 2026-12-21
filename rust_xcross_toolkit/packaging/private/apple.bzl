@@ -183,8 +183,10 @@ def _macos_pkg_impl(ctx):
     unsigned = out
     if product_signing:
         unsigned = ctx.actions.declare_file(ctx.label.name + "/unsigned.pkg")
+    work = ctx.actions.declare_directory(ctx.label.name + "/pkg_work")
     assemble_args = ctx.actions.args()
     assemble_args.add("--payload-dir", signed.path)
+    assemble_args.add("--work-dir", work.path)
     assemble_args.add("--output", unsigned.path)
     if ctx.attr.identifier:
         assemble_args.add("--identifier", ctx.attr.identifier)
@@ -195,7 +197,7 @@ def _macos_pkg_impl(ctx):
         inputs = [signed] + verify_inputs,
         executable = toolchain.pkg_pack,
         arguments = [assemble_args],
-        outputs = [unsigned],
+        outputs = [unsigned, work],
         mnemonic = "MacosPkgAssemble",
         use_default_shell_env = True,
         progress_message = "Assembling macOS installer for %{label}",
@@ -302,12 +304,14 @@ def _macos_dmg_impl(ctx):
         args.add("--archive", archive)
     args.add("--output", out)
     args.add("--volume-name", ctx.attr.volume_name)
+    work = ctx.actions.declare_directory(ctx.label.name + "/dmg_work")
+    args.add("--work-dir", work.path)
 
     ctx.actions.run(
         inputs = inputs,
         executable = toolchain.dmg_pack,
         arguments = [args],
-        outputs = [out],
+        outputs = [out, work],
         mnemonic = "MacosDmg",
         use_default_shell_env = True,
         progress_message = "Building macOS disk image for %{label}",

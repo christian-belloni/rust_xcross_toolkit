@@ -7,7 +7,9 @@ the payload and the product archive.
 """
 
 import argparse
+import contextlib
 import os
+import shutil
 import plistlib
 import stat
 import subprocess
@@ -15,6 +17,25 @@ import tempfile
 import zipfile
 
 from tools.payload_tree.payload_tree import copy
+
+
+@contextlib.contextmanager
+def work_directory(path):
+    """Yields a scratch directory: the declared one, or a temporary one."""
+    if path:
+        os.makedirs(path, exist_ok=True)
+        try:
+            yield path
+        finally:
+            for name in os.listdir(path):
+                entry = os.path.join(path, name)
+                if os.path.isdir(entry) and not os.path.islink(entry):
+                    shutil.rmtree(entry)
+                else:
+                    os.remove(entry)
+    else:
+        with tempfile.TemporaryDirectory() as temporary:
+            yield temporary
 
 
 def find_app(names):
@@ -92,6 +113,7 @@ def main():
     parser.add_argument("--identifier", default="")
     parser.add_argument("--version", default="")
     parser.add_argument("--install-location", default="/Applications")
+    parser.add_argument("--work-dir", default="")
     args = parser.parse_args()
 
     if args.archive:
@@ -114,7 +136,7 @@ def main():
     if not version:
         raise SystemExit("cannot determine the version; pass --version")
 
-    with tempfile.TemporaryDirectory() as work:
+    with work_directory(args.work_dir) as work:
         # Sandboxed payload files are symlinks; pkgbuild would archive the
         # links instead of the application.
         staged = os.path.join(work, "payload")

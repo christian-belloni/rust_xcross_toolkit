@@ -12,7 +12,20 @@ from tools.macos_pkg.macos_pkg import (
     find_tool,
     payload_app,
     productbuild_argv,
+    work_directory,
 )
+
+
+class WorkDirectoryTest(unittest.TestCase):
+    def test_cleans_the_declared_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = os.path.join(directory, "work")
+            with work_directory(work) as path:
+                self.assertEqual(path, work)
+                with open(os.path.join(work, "file"), "w") as f:
+                    f.write("x")
+            self.assertTrue(os.path.isdir(work))
+            self.assertEqual(os.listdir(work), [])
 
 
 class ExtractTest(unittest.TestCase):

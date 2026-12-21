@@ -8,7 +8,7 @@
 use std::env;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use fstool::analyze::plan_size;
@@ -22,7 +22,8 @@ use zip::ZipArchive;
 const USAGE: &str = "\
 usage:
   dmg_pack --archive <app.zip> --output <image.dmg> [--volume-name <name>]
-  dmg_pack --payload-dir <dir> --output <image.dmg> [--volume-name <name>]";
+  dmg_pack --payload-dir <dir> --output <image.dmg> [--volume-name <name>]
+      [--work-dir <dir>]";
 
 #[derive(Default)]
 struct Args {
@@ -30,6 +31,7 @@ struct Args {
     payload_dir: String,
     output: String,
     volume_name: String,
+    work_dir: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -48,6 +50,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--payload-dir" => args.payload_dir = value.clone(),
             "--output" => args.output = value.clone(),
             "--volume-name" => args.volume_name = value.clone(),
+            "--work-dir" => args.work_dir = value.clone(),
             other => return Err(format!("unknown argument: {other}")),
         }
         index += 2;
@@ -207,8 +210,16 @@ fn create_dmg(image: &Path, output: &Path, volume_name: &str) -> Result<(), Stri
 }
 
 fn run(args: &Args) -> Result<(), String> {
-    let work = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let staging = work.path().join("staging");
+    let temporary;
+    let work = if args.work_dir.is_empty() {
+        temporary = Some(tempfile::tempdir().map_err(|e| e.to_string())?);
+        temporary.as_ref().unwrap().path().to_path_buf()
+    } else {
+        temporary = None;
+        fs::create_dir_all(&args.work_dir).map_err(|e| e.to_string())?;
+        PathBuf::from(&args.work_dir)
+    };
+    let staging = work.join("staging");
     if !args.archive.is_empty() {
         extract(&args.archive, &staging)?;
         symlink(Path::new("/Applications"), &staging.join("Applications"))?;
@@ -216,9 +227,12 @@ fn run(args: &Args) -> Result<(), String> {
         stage(Path::new(&args.payload_dir), &staging)?;
     }
 
-    let image = work.path().join("image.hfs");
+    let image = work.join("image.hfs");
     create_hfs_image(&staging, &image, &args.volume_name)?;
-    create_dmg(&image, Path::new(&args.output), &args.volume_name)?;
+    let result = create_dmg(&image, Path::new(&args.output), &args.volume_name);
+    let _ = fs::remove_dir_all(&staging);
+    let _ = fs::remove_file(&image);
+    result?;
     println!("Packaged {}", args.output);
     Ok(())
 }
@@ -318,6 +332,29 @@ mod tests {
         let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
         assert!(names.contains(&"Hello.app".to_string()), "{names:?}");
         assert!(names.contains(&"Applications".to_string()), "{names:?}");
+    }
+
+    #[test]
+    fn packages_into_the_work_dir() {
+        let work = tempfile::tempdir().unwrap();
+        let payload = work.path().join("payload");
+        std::fs::create_dir_all(payload.join("Hello.app")).unwrap();
+        std::fs::write(payload.join("Hello.app/Hello"), b"binary").unwrap();
+        let output = work.path().join("out.dmg");
+        let scratch = work.path().join("scratch");
+        run(&Args {
+            payload_dir: payload.to_str().unwrap().to_string(),
+            output: output.to_str().unwrap().to_string(),
+            volume_name: "Install".to_string(),
+            work_dir: scratch.to_str().unwrap().to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+
+        assert!(udif::check_dmg(&output));
+        // The declared work directory is left in place and empty.
+        assert!(scratch.is_dir());
+        assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0);
     }
 
     #[test]

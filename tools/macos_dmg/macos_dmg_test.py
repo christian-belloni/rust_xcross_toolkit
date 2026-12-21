@@ -3,7 +3,19 @@ import tempfile
 import unittest
 import zipfile
 
-from tools.macos_dmg.macos_dmg import extract, link_applications, stage
+from tools.macos_dmg.macos_dmg import extract, link_applications, stage, work_directory
+
+
+class WorkDirectoryTest(unittest.TestCase):
+    def test_cleans_the_declared_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = os.path.join(directory, "work")
+            with work_directory(work) as path:
+                self.assertEqual(path, work)
+                with open(os.path.join(work, "file"), "w") as f:
+                    f.write("x")
+            self.assertTrue(os.path.isdir(work))
+            self.assertEqual(os.listdir(work), [])
 
 
 class ExtractTest(unittest.TestCase):

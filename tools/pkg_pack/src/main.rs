@@ -9,7 +9,7 @@
 use std::env;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use embala_pkg::{FileSpec, PkgSpec, ProductSpec};
@@ -20,7 +20,7 @@ usage:
   pkg_pack --archive <app.zip> --payload-dir <dir>
   pkg_pack --payload-dir <dir> --output <installer.pkg>
       [--identifier <id>] [--version <version>]
-      [--install-location <path>]";
+      [--install-location <path>] [--work-dir <dir>]";
 
 #[derive(Default)]
 struct Args {
@@ -30,6 +30,7 @@ struct Args {
     identifier: String,
     version: String,
     install_location: String,
+    work_dir: String,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -50,6 +51,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--identifier" => args.identifier = value.clone(),
             "--version" => args.version = value.clone(),
             "--install-location" => args.install_location = value.clone(),
+            "--work-dir" => args.work_dir = value.clone(),
             other => return Err(format!("unknown argument: {other}")),
         }
         index += 2;
@@ -236,8 +238,16 @@ fn assemble(args: &Args) -> Result<(), String> {
 
     // embala ships symlinks verbatim, and sandboxed payload files are
     // symlinks: stage a materialized copy first.
-    let work = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let staged = work.path().join("payload");
+    let temporary;
+    let work = if args.work_dir.is_empty() {
+        temporary = Some(tempfile::tempdir().map_err(|e| e.to_string())?);
+        temporary.as_ref().unwrap().path().to_path_buf()
+    } else {
+        temporary = None;
+        fs::create_dir_all(&args.work_dir).map_err(|e| e.to_string())?;
+        PathBuf::from(&args.work_dir)
+    };
+    let staged = work.join("payload");
     copy_tree(payload, &staged)?;
 
     let bundle_name = app.trim_end_matches(".app").to_string();
@@ -251,7 +261,7 @@ fn assemble(args: &Args) -> Result<(), String> {
             version: version.clone(),
             install_location: args.install_location.clone(),
             files: vec![FileSpec {
-                src: staged,
+                src: staged.clone(),
                 dest: ".".to_string(),
                 mode: None,
             }],
@@ -260,7 +270,9 @@ fn assemble(args: &Args) -> Result<(), String> {
         }],
     };
 
-    embala_pkg::build(&product, Path::new(&args.output)).map_err(|e| e.to_string())?;
+    let result = embala_pkg::build(&product, Path::new(&args.output));
+    let _ = fs::remove_dir_all(&staged);
+    result.map_err(|e| e.to_string())?;
     println!("Packaged {app}");
     Ok(())
 }
@@ -452,13 +464,19 @@ mod tests {
         fs::write(contents.join("MacOS/Hello"), b"\xcf\xfa\xed\xfe").unwrap();
 
         let output = work.path().join("Hello.pkg");
+        let scratch = work.path().join("scratch");
         let args = Args {
             payload_dir: payload.to_str().unwrap().to_string(),
             output: output.to_str().unwrap().to_string(),
             install_location: "/Applications".to_string(),
+            work_dir: scratch.to_str().unwrap().to_string(),
             ..Default::default()
         };
         assemble(&args).unwrap();
+
+        // The declared work directory is left in place and empty.
+        assert!(scratch.is_dir());
+        assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
 
         let bytes = fs::read(&output).unwrap();
         assert_eq!(&bytes[0..4], b"xar!");
