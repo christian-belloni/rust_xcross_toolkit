@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6 (2026-12-21)
+
+- `notary staple` stages the artifact in a temporary directory and copies the stapled result back, fixing `I/O error: Permission denied` from `rcodesign staple` in the portable toolchain
+- `notarytool` does the same for its rcodesign backend
+
 ## 1.0.5 (2026-12-21)
 
 - `notarytool` staples rcodesign tickets in a temporary directory and copies the result back, so the portable backend never writes into the Bazel output tree
