@@ -282,7 +282,14 @@ def staple(args):
         return
 
     if args.mode == "rcodesign":
-        subprocess.run([_rcodesign(args), "staple", args.output], check=True)
+        # rcodesign rewrites the XAR in place and may create sibling files;
+        # staple a private copy and copy the result back, so the action only
+        # ever writes the declared output.
+        with tempfile.TemporaryDirectory() as work:
+            staged = os.path.join(work, os.path.basename(args.output))
+            copy_writable(args.output, staged)
+            subprocess.run([_rcodesign(args), "staple", staged], check=True)
+            copy_writable(staged, args.output)
         return
 
     stapler = args.stapler or find_tool("stapler")
