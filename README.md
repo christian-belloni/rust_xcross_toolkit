@@ -34,6 +34,15 @@ archive_override(
     strip_prefix = "rust_xcross_toolkit-1.0.2",
     urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.2/rust_xcross_toolkit-1.0.2.tar.gz"],
 )
+
+# rules_apple_codesign is not on the Bazel Central Registry either.
+bazel_dep(name = "rules_apple_codesign", version = "1.0.0")
+
+archive_override(
+    module_name = "rules_apple_codesign",
+    strip_prefix = "rules_apple_codesign-1.0.0",
+    urls = ["https://github.com/christian-belloni/rules_apple_codesign/releases/download/v1.0.0/rules_apple_codesign-1.0.0.tar.gz"],
+)
 ```
 
 No toolchain registration is needed: the toolkit registers a prebuilt
