@@ -136,9 +136,27 @@ bzl_library(
 )
 
 bzl_library(
+    name = "packaging_private_rules",
+    srcs = [
+        "//rust_xcross_toolkit/packaging/private:android.bzl",
+        "//rust_xcross_toolkit/packaging/private:apple.bzl",
+        "//rust_xcross_toolkit/packaging/private:windows.bzl",
+    ],
+    deps = [
+        ":packaging_providers",
+        ":packaging_toolchain",
+        ":signing_providers",
+        "@bazel_skylib//rules:common_settings",
+        "@rules_android//providers:providers_bzl",
+        "@rules_apple//apple:providers",
+    ],
+)
+
+bzl_library(
     name = "packaging_apple",
     srcs = ["//rust_xcross_toolkit/packaging:apple.bzl"],
     deps = [
+        ":packaging_private_rules",
         ":packaging_providers",
         ":packaging_toolchain",
         ":signing_providers",
@@ -151,6 +169,7 @@ bzl_library(
     name = "packaging_android",
     srcs = ["//rust_xcross_toolkit/packaging:android.bzl"],
     deps = [
+        ":packaging_private_rules",
         ":packaging_providers",
         "@rules_android//providers:providers_bzl",
     ],
@@ -160,6 +179,7 @@ bzl_library(
     name = "packaging_windows",
     srcs = ["//rust_xcross_toolkit/packaging:windows.bzl"],
     deps = [
+        ":packaging_private_rules",
         ":packaging_providers",
         ":packaging_toolchain",
     ],
