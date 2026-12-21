@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8 (2026-12-21)
+
+- Packaging stages its work in Bazel-declared directories instead of `TMPDIR` (`pkg_pack`, `dmg_pack`, `macos_pkg`, `macos_dmg`)
+- `store_upload` keeps its temporary altool home private (0700/0600) and removes it afterwards
+- The App Store Connect client and the secret server share the same TLS-pinning helper (`ASC_CA_CERT` / `SECRETCTL_CA_CERT`)
+
 ## 1.0.7 (2026-12-21)
 
 - Stapling stages the artifact in a declared work directory instead of `TMPDIR` (`notary` and `notarytool`), exposed as the `staging` output group of `notarize`
