@@ -43,6 +43,31 @@ bzl_library(
 )
 
 bzl_library(
+    name = "uniffi_private_rules",
+    srcs = [
+        "//rust_xcross_toolkit/uniffi/private:android.bzl",
+        "//rust_xcross_toolkit/uniffi/private:kotlin.bzl",
+        "//rust_xcross_toolkit/uniffi/private:python.bzl",
+        "//rust_xcross_toolkit/uniffi/private:swift.bzl",
+        "//rust_xcross_toolkit/uniffi/private:uniffi_library.bzl",
+    ],
+    deps = [
+        ":config",
+        ":crate_names",
+        ":extract",
+        ":generate",
+        ":providers",
+        ":uniffi_toolchain",
+        "@bazel_lib//lib:copy_file",
+        "@rules_cc//cc:defs",
+        "@rules_python//python:defs",
+        "@rules_rs//rs:rust_shared_library",
+        "@rules_rs//rs:rust_static_library",
+        "@rules_swift//swift",
+    ],
+)
+
+bzl_library(
     name = "uniffi_library",
     srcs = ["//rust_xcross_toolkit/uniffi:uniffi_library.bzl"],
     deps = [
@@ -51,6 +76,7 @@ bzl_library(
         ":extract",
         ":generate",
         ":providers",
+        ":uniffi_private_rules",
         ":uniffi_toolchain",
         "@bazel_lib//lib:copy_file",
         "@rules_rs//rs:rust_shared_library",
@@ -64,6 +90,7 @@ bzl_library(
     deps = [
         ":extract",
         ":providers",
+        ":uniffi_private_rules",
         "@bazel_lib//lib:copy_file",
         "@rules_cc//cc:defs",
         "@rules_swift//swift",
@@ -75,6 +102,7 @@ bzl_library(
     srcs = ["//rust_xcross_toolkit/uniffi:python.bzl"],
     deps = [
         ":providers",
+        ":uniffi_private_rules",
         "@bazel_lib//lib:copy_file",
         "@rules_python//python:defs",
     ],
@@ -141,6 +169,7 @@ bzl_library(
     name = "signing_config",
     srcs = ["//rust_xcross_toolkit/signing:config.bzl"],
     deps = [
+        ":signing_private",
         ":signing_providers",
         "@bazel_skylib//rules:common_settings",
     ],
@@ -152,6 +181,7 @@ bzl_library(
     deps = [
         ":packaging_providers",
         ":packaging_toolchain",
+        ":signing_private",
         ":signing_providers",
         ":store_providers",
         "@bazel_skylib//rules:common_settings",
@@ -164,7 +194,25 @@ bzl_library(
     deps = [
         ":packaging_providers",
         ":packaging_toolchain",
+        ":signing_private",
         ":signing_providers",
+    ],
+)
+
+bzl_library(
+    name = "signing_private",
+    srcs = [
+        "//rust_xcross_toolkit/signing/private:android.bzl",
+        "//rust_xcross_toolkit/signing/private:apple.bzl",
+        "//rust_xcross_toolkit/signing/private:config.bzl",
+        "//rust_xcross_toolkit/signing/private:windows.bzl",
+    ],
+    deps = [
+        ":packaging_providers",
+        ":packaging_toolchain",
+        ":signing_providers",
+        ":store_providers",
+        "@bazel_skylib//rules:common_settings",
     ],
 )
 
@@ -174,14 +222,31 @@ bzl_library(
     deps = [
         ":packaging_providers",
         ":packaging_toolchain",
+        ":signing_private",
         ":signing_providers",
+    ],
+)
+
+bzl_library(
+    name = "store_private_rules",
+    srcs = [
+        "//rust_xcross_toolkit/store/private:credentials.bzl",
+        "//rust_xcross_toolkit/store/private:upload.bzl",
+    ],
+    deps = [
+        ":packaging_providers",
+        ":store_providers",
+        ":store_toolchain",
     ],
 )
 
 bzl_library(
     name = "store_credentials",
     srcs = ["//rust_xcross_toolkit/store:credentials.bzl"],
-    deps = [":store_providers"],
+    deps = [
+        ":store_private_rules",
+        ":store_providers",
+    ],
 )
 
 bzl_library(
@@ -189,6 +254,7 @@ bzl_library(
     srcs = ["//rust_xcross_toolkit/store:upload.bzl"],
     deps = [
         ":packaging_providers",
+        ":store_private_rules",
         ":store_providers",
         ":store_toolchain",
     ],
@@ -326,10 +392,25 @@ bzl_library(
 )
 
 bzl_library(
+    name = "secret_store_private_rules",
+    srcs = [
+        "//rust_xcross_toolkit/secret_store/private:android.bzl",
+        "//rust_xcross_toolkit/secret_store/private:apple.bzl",
+    ],
+    deps = [
+        ":secret_store_private_find",
+        ":secret_store_providers",
+        ":signing_providers",
+        ":store_providers",
+    ],
+)
+
+bzl_library(
     name = "secret_store_apple",
     srcs = ["//rust_xcross_toolkit/secret_store:apple.bzl"],
     deps = [
         ":secret_store_private_find",
+        ":secret_store_private_rules",
         ":secret_store_providers",
         ":signing_providers",
         ":store_providers",
@@ -341,6 +422,7 @@ bzl_library(
     srcs = ["//rust_xcross_toolkit/secret_store:android.bzl"],
     deps = [
         ":secret_store_private_find",
+        ":secret_store_private_rules",
         ":secret_store_providers",
         ":signing_providers",
         ":store_providers",

@@ -4,9 +4,14 @@ package(default_visibility = [
 ])
 
 exports_files([
+    "android.bzl",
     "binary_repository.bzl",
     "config.bzl",
     "crate_names.bzl",
     "extract.bzl",
     "generate.bzl",
+    "uniffi_library.bzl",
+    "swift.bzl",
+    "python.bzl",
+    "kotlin.bzl",
 ])

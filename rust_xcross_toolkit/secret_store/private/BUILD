@@ -4,6 +4,9 @@ package(default_visibility = [
 ])
 
 exports_files([
+    "android.bzl",
+    "defs.bzl",
+    "apple.bzl",
     "find.bzl",
     "repository.bzl",
 ])
