@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.9 (2026-12-21)
+
+- `macos_pkg` and `macos_dmg` accept a tree-artifact `.app` bundle (rules_apple `apple.experimental.tree_artifact_outputs`), not only a zipped archive
+- `pkg_pack`, `dmg_pack`, `macos_pkg` and `macos_dmg` extract directory archives by copying the bundle into the payload
+
 ## 1.0.8 (2026-12-21)
 
 - Packaging stages its work in Bazel-declared directories instead of `TMPDIR` (`pkg_pack`, `dmg_pack`, `macos_pkg`, `macos_dmg`)
