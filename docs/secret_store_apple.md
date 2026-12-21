@@ -102,7 +102,7 @@ load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_
 apple_signing_config(<a href="#apple_signing_config-name">name</a>, <a href="#apple_signing_config-identity">identity</a>, <a href="#apple_signing_config-password_env">password_env</a>, <a href="#apple_signing_config-role">role</a>, <a href="#apple_signing_config-signing">signing</a>, <a href="#apple_signing_config-timestamp_url">timestamp_url</a>)
 </pre>
 
-Turns extracted Apple signing material into SigningInfo.
+Turns extracted Apple signing material into AppleSigningInfo and SigningInfo.
 
 **ATTRIBUTES**
 

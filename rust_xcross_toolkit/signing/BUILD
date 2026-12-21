@@ -9,6 +9,14 @@ exports_files([
     "windows.bzl",
 ])
 
+# Path to a file containing the signing password. It is read at execution time
+# so rotating the secret does not invalidate the action cache.
+string_flag(
+    name = "signing_password_path",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
 # Set by the `notarize` rule (a transition on its package input), so packaging
 # and signing rules can tell that their artifact is headed for notarization.
 # Can also be forced: --//rust_xcross_toolkit/signing:notarizing

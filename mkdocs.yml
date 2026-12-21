@@ -46,6 +46,8 @@ nav:
       - Windows: signing_windows.md
       - Android: signing_android.md
       - Apple (notarization): signing_apple.md
+      - Signing providers: signing_providers.md
+      - Signing config: signing_config.md
   - Store:
       - store_credentials: store_credentials.md
       - store_upload: store_upload.md

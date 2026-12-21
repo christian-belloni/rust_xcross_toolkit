@@ -1,5 +1,5 @@
 """Shared signing configuration."""
 
-load("@rules_apple_codesign//:signing.bzl", _signing_config = "signing_config")
+load("//rust_xcross_toolkit/signing/private:config.bzl", _signing_config = "signing_config")
 
 signing_config = _signing_config

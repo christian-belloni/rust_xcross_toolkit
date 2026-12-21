@@ -1,8 +1,9 @@
 """Implementation of the apple secret conventions."""
 
+load("@rules_apple_codesign//:providers.bzl", _AppleCodesignInfo = "AppleSigningInfo")
 load("//rust_xcross_toolkit/secret_store:providers.bzl", "AdHocProfileInfo", "AppStoreProfileInfo", "AppleSigningInfo", "DevelopmentProfileInfo")
 load("//rust_xcross_toolkit/secret_store/private:find.bzl", "find")
-load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo")
+load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo", "signing_info_from_apple")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
 
 # Interactive setup script: ensures a profile is in the secret store.
@@ -329,16 +330,16 @@ def _apple_signing_config_impl(ctx):
             ctx.attr.signing.label,
             ctx.attr.role,
         ))
-    return [SigningInfo(
+    apple = _AppleCodesignInfo(
         certificate = certificate,
-        extra = {},
         identity = ctx.attr.identity,
+        keychain = "",
         password_env = ctx.attr.password_env,
         password_file = password,
         password_path = password.path if password else "",
-        platform = "apple",
         timestamp_url = ctx.attr.timestamp_url,
-    )]
+    )
+    return [apple, signing_info_from_apple(apple)]
 
 apple_signing_config = rule(
     implementation = _apple_signing_config_impl,
@@ -364,7 +365,7 @@ apple_signing_config = rule(
             doc = "RFC3161 timestamp server, where supported. No default.",
         ),
     },
-    doc = "Turns extracted Apple signing material into SigningInfo.",
+    doc = "Turns extracted Apple signing material into AppleSigningInfo and SigningInfo.",
 )
 
 def _appstore_credentials_from_signing_impl(ctx):
