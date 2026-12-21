@@ -42,7 +42,7 @@ jobs:
       notary: ${{ steps.detect.outputs.notary }}
       secretctl: ${{ steps.detect.outputs.secretctl }}
       changed_tools: ${{ steps.detect.outputs.changed_tools }}
-      binaries: ${{ steps.detect.outputs.binaries }}
+      platforms: ${{ steps.detect.outputs.platforms }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,11 +78,7 @@ jobs:
             echo "$binary: $changed"
           done < <(python3 ci/binaries.py detect)
           echo "changed_tools=$changed_tools" >> "$GITHUB_OUTPUT"
-          force=""
-          if [ "${{ inputs.force_binaries }}" = "true" ]; then
-            force="--force"
-          fi
-          echo "binaries=$(python3 ci/binaries.py matrix --changed "$changed_tools" $force)" >> "$GITHUB_OUTPUT"
+          echo "platforms=$(python3 ci/binaries.py platform-matrix --changed "$changed_tools")" >> "$GITHUB_OUTPUT"
 
   tests:
     name: Tests
@@ -162,19 +158,19 @@ jobs:
   # runner usage. The attach job reuses the previous release's assets for tools
   # that did not change.
   binaries:
-    name: Binary ${{ matrix.tool }} (${{ matrix.triple }})
+    name: Binaries (${{ matrix.triple }})
     needs:
       - detect_changes
       - release
     if: ${{ always() && needs.release.result == 'success' && !inputs.skip_binaries }}
     continue-on-error: true
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 5
       matrix:
-        include: ${{ fromJSON(needs.detect_changes.outputs.binaries) }}
+        include: ${{ fromJSON(needs.detect_changes.outputs.platforms) }}
     steps:
       - uses: actions/checkout@v7
         if: ${{ !matrix.skip }}
@@ -187,20 +183,22 @@ jobs:
           disk-cache: rust_xcross_toolkit-${{ runner.os }}
           external-cache: true
           repository-cache: true
-      - name: Build
+      - name: Build and package
         if: ${{ !matrix.skip }}
-        run: bazel build -c opt ${{ matrix.target }} ${{ matrix.platform }}
-      - name: Package
-        if: ${{ !matrix.skip }}
+        env:
+          CHANGED: ${{ needs.detect_changes.outputs.changed_tools }}
+          TAG: ${{ inputs.tag_name || github.ref_name }}
         run: >-
-          python3 ci/package_binary.py
-          "${{ matrix.tool }}" "${{ matrix.triple }}"
-          "${{ inputs.tag_name || github.ref_name }}" dist
+          python3 ci/build_binaries.py
+          --triple "${{ matrix.triple }}"
+          --platform "${{ matrix.platform }}"
+          --changed "$CHANGED" --tag "$TAG" --dist dist
       - uses: actions/upload-artifact@v7
         if: ${{ !matrix.skip }}
         with:
-          name: binary-${{ matrix.tool }}-${{ matrix.triple }}
+          name: binary-${{ matrix.triple }}
           path: dist/*.tar.gz
+          if-no-files-found: ignore
 
   attach:
     name: Attach binaries

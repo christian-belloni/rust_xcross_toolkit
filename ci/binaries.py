@@ -71,50 +71,39 @@ PLATFORMS = [
 ]
 
 
-def matrix(changed, force=False):
-    """The matrix include entries for the changed tools (or every tool)."""
-    entries = []
-    for tool, info in TOOLS.items():
-        if not force and tool not in changed:
-            continue
-        for platform in PLATFORMS:
-            entries.append({
-                "tool": tool,
-                "target": info["target"],
-                "triple": platform["triple"],
-                "os": platform["os"],
-                "platform": platform["platform"],
-                "skip": False,
-            })
-    # GitHub rejects an empty matrix include.
-    if not entries:
-        entries.append({
-            "tool": "none",
-            "target": "",
-            "triple": "",
-            "os": "ubuntu-latest",
-            "platform": "",
-            "skip": True,
-        })
-    return entries
+def platform_matrix(changed):
+    """The matrix include entries for every platform with changed tools."""
+    if not changed:
+        # GitHub rejects an empty matrix include.
+        return [{"triple": "", "os": "ubuntu-latest", "platform": "", "skip": True}]
+    return [
+        {
+            "triple": platform["triple"],
+            "os": platform["os"],
+            "platform": platform["platform"],
+            "skip": False,
+        }
+        for platform in PLATFORMS
+    ]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    matrix_parser = commands.add_parser("matrix", help="Print the matrix include JSON.")
+    matrix_parser = commands.add_parser(
+        "platform-matrix", help="Print the platform matrix include JSON."
+    )
     matrix_parser.add_argument("--changed", default="", help="Comma-separated tool keys.")
-    matrix_parser.add_argument("--force", action="store_true", help="Include every tool.")
     commands.add_parser("tools", help="Print the tool keys, one per line.")
     commands.add_parser("detect", help="Print 'key binary asset' lines for change detection.")
     args = parser.parse_args()
 
-    if args.command == "matrix":
+    if args.command == "platform-matrix":
         changed = {tool for tool in args.changed.split(",") if tool}
         unknown = changed - set(TOOLS)
         if unknown:
             parser.error("unknown tools: %s" % ", ".join(sorted(unknown)))
-        print(json.dumps(matrix(changed, args.force), separators=(",", ":")))
+        print(json.dumps(platform_matrix(changed), separators=(",", ":")))
     elif args.command == "tools":
         print("\n".join(TOOLS))
     elif args.command == "detect":

@@ -120,12 +120,12 @@ Current helper tools:
 - **Binaries are reused per tool**: `ci/binaries_changed.py <tool>
   <previous-tag> <tag>` decides whether a Rust tool is rebuilt from its crate
   hub (`MODULE.bazel`), its sources (`tools/<tool>/{Cargo.toml,Cargo.lock,src}`)
-  and the rules wiring it into a toolchain. The release workflow then builds
-  every changed (tool, platform) pair in **one matrix** (`ci/binaries.py` holds
-  the metadata, `max-parallel: 6` bounds runner usage) and a single attach job
-  either uploads the built archives or copies the previous release's assets
-  under the new version names (`ci/attach_binaries.py`). `force_binaries=true`
-  overrides.
+  and the rules wiring it into a toolchain. The release workflow then has
+  **one job per platform** (`ci/binaries.py` holds the metadata) and each job
+  builds its changed tools sequentially (`ci/build_binaries.py`), so runner
+  usage is bounded by the platform matrix. A single attach job either uploads
+  the built archives or copies the previous release's assets under the new
+  version names (`ci/attach_binaries.py`). `force_binaries=true` overrides.
 - **Before every release:**
   1. **Security audit of the whole library**: crypto, authentication, secrets
      handling, path validation, action cache exposure. Report critical issues
