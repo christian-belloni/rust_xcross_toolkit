@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 (2026-12-21)
+
+- Apple codesigning and the Apple signing provider now live in the companion module `rules_apple_codesign` 1.0.0 (github.com/christian-belloni/rules_apple_codesign); the toolkit keeps the generic `SigningInfo`/`signing_config` and converts `AppleSigningInfo`
+- The Apple signing docs moved to the companion module; the generic signing docs stay here
+- The macOS packaging toolchain takes `codesign` from the `rules_apple_codesign` toolchain
+
 ## 1.0.1 (2026-12-21)
 
 - Internal: rule implementations moved into `private/` packages for every rule package; public `.bzl` files re-export them
