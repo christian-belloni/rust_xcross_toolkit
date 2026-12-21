@@ -191,7 +191,7 @@ jobs:
         run: >-
           python3 ci/build_binaries.py
           --triple "${{ matrix.triple }}"
-          --platform "${{ matrix.platform }}"
+          --platform="${{ matrix.platform }}"
           --changed "$CHANGED" --tag "$TAG" --dist dist
       - uses: actions/upload-artifact@v7
         if: ${{ !matrix.skip }}
