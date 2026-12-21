@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,15 @@ def write_json(path, value):
         json.dump(value, f, indent=2, sort_keys=True)
         f.write("\n")
 
+
+def copy_writable(source, destination):
+    """Copies an artifact, making the copy writable.
+
+    Bazel outputs can be read-only, but rcodesign rewrites the artifact in
+    place when it staples the ticket.
+    """
+    shutil.copyfile(source, destination)
+    os.chmod(destination, os.stat(destination).st_mode | stat.S_IWUSR)
 
 def progress_line(submission, status):
     return "notarization {}: {}".format(submission, status or "submitted")
@@ -267,7 +277,7 @@ def staple(args):
     if status != "Accepted":
         raise SystemExit("notarization is {}; nothing to staple".format(status or "unknown"))
 
-    shutil.copyfile(args.input, args.output)
+    copy_writable(args.input, args.output)
     if args.no_staple or args.dry_run:
         return
 

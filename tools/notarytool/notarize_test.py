@@ -1,9 +1,11 @@
 import argparse
 import os
+import stat
 import tempfile
 import unittest
 
 from tools.notarytool.notarize import (
+    copy_writable,
     notarization_result,
     notarytool_argv,
     notarytool_info_argv,
@@ -18,6 +20,18 @@ from tools.notarytool.notarize import (
 
 
 class NotarizeTest(unittest.TestCase):
+    def test_copy_writable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "in.pkg")
+            with open(source, "wb") as f:
+                f.write(b"pkg")
+            os.chmod(source, 0o444)
+            destination = os.path.join(directory, "out.pkg")
+            copy_writable(source, destination)
+            with open(destination, "rb") as f:
+                self.assertEqual(f.read(), b"pkg")
+            self.assertTrue(os.stat(destination).st_mode & stat.S_IWUSR)
+
     def test_notarytool_argv(self):
         self.assertEqual(
             notarytool_argv("/usr/bin/notarytool", "app.pkg", "key.p8", "key-id", "issuer-id"),
