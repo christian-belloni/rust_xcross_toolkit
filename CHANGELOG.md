@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.10 (2026-12-21)
+
+- The release workflow builds every changed (tool, platform) binary in one matrix capped at 6 concurrent jobs, and one attach job publishes or reuses the assets
+- Release tooling: `ci/binaries.py` (metadata and matrix), `ci/package_binary.py`, `ci/attach_binaries.py`
+- This release forces a full binary rebuild to exercise the new workflow
+
 ## 1.0.9 (2026-12-21)
 
 - `macos_pkg` and `macos_dmg` accept a tree-artifact `.app` bundle (rules_apple `apple.experimental.tree_artifact_outputs`), not only a zipped archive
