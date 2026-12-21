@@ -6,7 +6,6 @@ load("//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 # Register everything with: register_toolchains("//toolchains/native:all")
 declare_macos_packaging_toolchain(
     name = "macos_packaging",
-    codesign = "//tools/codesign:native",
     exec_compatible_with = ["@platforms//os:macos"],
 )
 

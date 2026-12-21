@@ -17,7 +17,8 @@ Documentation: [christian-belloni.github.io/rust_xcross_toolkit](https://christi
 
 New here? Start with the [getting started guide](docs/getting_started.md),
 which follows the full-stack example from a Rust core to signed and uploaded
-apps.
+apps. Apple codesigning and its signing configuration live in the companion
+module [rules_apple_codesign](https://github.com/christian-belloni/rules_apple_codesign).
 
 ## Installation
 

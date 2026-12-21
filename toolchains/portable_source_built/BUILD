@@ -5,11 +5,10 @@ load("//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 # Register everything with: register_toolchains("//toolchains/portable_source_built:all")
 declare_macos_packaging_toolchain(
     name = "macos_packaging",
-    codesign = "//tools/codesign:portable",
     dmg_pack = "//tools/dmg_pack:dmg_pack",
     notarize = "//tools/notary:notary",
     pkg_pack = "//tools/pkg_pack:pkg_pack",
-    staple = "@rcodesign//:rcodesign",
+    staple = "@rules_apple_codesign//:rcodesign",
 )
 
 # Source-built variant, used by this repository's own builds (see .bazelrc).

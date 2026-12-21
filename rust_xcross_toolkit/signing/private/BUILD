@@ -7,7 +7,5 @@ exports_files([
     "android.bzl",
     "apple.bzl",
     "certificate_repository.bzl",
-    "config.bzl",
-    "rcodesign_repository.bzl",
     "windows.bzl",
 ])

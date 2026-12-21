@@ -7,11 +7,10 @@ load("//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 # Register everything with: register_toolchains("//toolchains/portable:all")
 declare_macos_packaging_toolchain(
     name = "macos_packaging",
-    codesign = "//tools/codesign:portable",
     dmg_pack = "@dmg_pack_toolchain//:dmg_pack",
     notarize = "@notary_toolchain//:notary",
     pkg_pack = "@pkg_pack_toolchain//:pkg_pack",
-    staple = "@rcodesign//:rcodesign",
+    staple = "@rules_apple_codesign//:rcodesign",
     tags = ["manual"],
 )
 

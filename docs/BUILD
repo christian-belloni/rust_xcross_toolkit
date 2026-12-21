@@ -113,6 +113,7 @@ bzl_library(
 bzl_library(
     name = "packaging_toolchain",
     srcs = ["//toolchains:packaging_toolchain.bzl"],
+    deps = ["@rules_apple_codesign//:codesign_bzl"],
 )
 
 bzl_library(
@@ -128,6 +129,7 @@ bzl_library(
 bzl_library(
     name = "signing_providers",
     srcs = ["//rust_xcross_toolkit/signing:providers.bzl"],
+    deps = ["@rules_apple_codesign//:providers_bzl"],
 )
 
 bzl_library(
@@ -186,16 +188,6 @@ bzl_library(
 )
 
 bzl_library(
-    name = "signing_config",
-    srcs = ["//rust_xcross_toolkit/signing:config.bzl"],
-    deps = [
-        ":signing_private",
-        ":signing_providers",
-        "@bazel_skylib//rules:common_settings",
-    ],
-)
-
-bzl_library(
     name = "signing_apple",
     srcs = ["//rust_xcross_toolkit/signing:apple.bzl"],
     deps = [
@@ -224,7 +216,6 @@ bzl_library(
     srcs = [
         "//rust_xcross_toolkit/signing/private:android.bzl",
         "//rust_xcross_toolkit/signing/private:apple.bzl",
-        "//rust_xcross_toolkit/signing/private:config.bzl",
         "//rust_xcross_toolkit/signing/private:windows.bzl",
     ],
     deps = [
@@ -339,13 +330,6 @@ stardoc(
 )
 
 stardoc(
-    name = "signing_providers_doc",
-    out = "signing_providers.md",
-    input = "//rust_xcross_toolkit/signing:providers.bzl",
-    deps = [":signing_providers"],
-)
-
-stardoc(
     name = "store_providers_doc",
     out = "store_providers.md",
     input = "//rust_xcross_toolkit/store:providers.bzl",
@@ -371,13 +355,6 @@ stardoc(
     out = "packaging_windows.md",
     input = "//rust_xcross_toolkit/packaging:windows.bzl",
     deps = [":packaging_windows"],
-)
-
-stardoc(
-    name = "signing_config_doc",
-    out = "signing_config.md",
-    input = "//rust_xcross_toolkit/signing:config.bzl",
-    deps = [":signing_config"],
 )
 
 stardoc(

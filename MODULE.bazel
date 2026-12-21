@@ -17,6 +17,14 @@ bazel_dep(name = "apple_support", version = "2.14.0", repo_name = "build_bazel_a
 bazel_dep(name = "rules_apple", version = "5.5.0")
 bazel_dep(name = "rules_cc", version = "0.2.31")
 
+# Apple codesigning lives in its own module (github.com/christian-belloni/rules_apple_codesign).
+bazel_dep(name = "rules_apple_codesign", version = "0.1.0")
+git_override(
+    module_name = "rules_apple_codesign",
+    remote = "https://github.com/christian-belloni/rules_apple_codesign.git",
+    commit = "10106b97d6430b2be87e00c8fe4bbbc171ca905f",
+)
+
 # Rust rules (rules_rs wraps a patched rules_rust).
 bazel_dep(name = "rules_rs", version = "0.2.7")
 bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
@@ -325,11 +333,6 @@ register_toolchains("//toolchains/native:all")
 
 register_toolchains("//toolchains/portable:all")
 
-
-# Prebuilt rcodesign for cross-platform Apple signing and notarization.
-rcodesign = use_extension("//rust_xcross_toolkit/signing:extensions.bzl", "rcodesign")
-rcodesign.toolchain(version = "0.29.0")
-use_repo(rcodesign, "rcodesign")
 
 # Prebuilt Rust tools (release binaries), used by the default toolchains.
 prebuilt = use_extension("//toolchains:prebuilt_binaries.bzl", "prebuilt_binaries")

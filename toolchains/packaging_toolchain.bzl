@@ -1,5 +1,7 @@
 """The packaging toolchains: MSIX, Android and macOS."""
 
+load("@rules_apple_codesign//:codesign.bzl", "CODESIGN_TOOLCHAIN_TYPE")
+
 MSIX_TOOLCHAIN_TYPE = Label("//toolchains:msix_toolchain_type")
 
 def _msix_toolchain_impl(ctx):
@@ -124,7 +126,7 @@ def _executable(target):
 
 def _macos_packaging_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
-        codesign = ctx.attr.codesign[DefaultInfo].files_to_run,
+        codesign = ctx.toolchains[CODESIGN_TOOLCHAIN_TYPE].codesign,
         dmg_pack = ctx.attr.dmg_pack[DefaultInfo].files_to_run,
         notarize = ctx.attr.notarize[DefaultInfo].files_to_run,
         pkg_pack = ctx.attr.pkg_pack[DefaultInfo].files_to_run,
@@ -134,12 +136,6 @@ def _macos_packaging_toolchain_impl(ctx):
 macos_packaging_toolchain = rule(
     implementation = _macos_packaging_toolchain_impl,
     attrs = {
-        "codesign": attr.label(
-            cfg = "exec",
-            default = Label("//tools/codesign:portable"),
-            doc = "Signing wrapper that normalizes Apple's codesign and rcodesign.",
-            executable = True,
-        ),
         "dmg_pack": attr.label(
             cfg = "exec",
             default = Label("//tools/macos_dmg:macos_dmg"),
@@ -165,6 +161,7 @@ macos_packaging_toolchain = rule(
         ),
     },
     doc = "Provides the macOS packaging executables.",
+    toolchains = [CODESIGN_TOOLCHAIN_TYPE],
 )
 
 def declare_macos_packaging_toolchain(name, exec_compatible_with = [], tags = [], **kwargs):

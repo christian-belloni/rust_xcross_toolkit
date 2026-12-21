@@ -32,7 +32,7 @@ Provides the Android packaging executables (SDK tools from @androidsdk).
 <pre>
 load("@rust_xcross_toolkit//toolchains:packaging_toolchain.bzl", "macos_packaging_toolchain")
 
-macos_packaging_toolchain(<a href="#macos_packaging_toolchain-name">name</a>, <a href="#macos_packaging_toolchain-codesign">codesign</a>, <a href="#macos_packaging_toolchain-dmg_pack">dmg_pack</a>, <a href="#macos_packaging_toolchain-notarize">notarize</a>, <a href="#macos_packaging_toolchain-pkg_pack">pkg_pack</a>, <a href="#macos_packaging_toolchain-staple">staple</a>)
+macos_packaging_toolchain(<a href="#macos_packaging_toolchain-name">name</a>, <a href="#macos_packaging_toolchain-dmg_pack">dmg_pack</a>, <a href="#macos_packaging_toolchain-notarize">notarize</a>, <a href="#macos_packaging_toolchain-pkg_pack">pkg_pack</a>, <a href="#macos_packaging_toolchain-staple">staple</a>)
 </pre>
 
 Provides the macOS packaging executables.
@@ -43,7 +43,6 @@ Provides the macOS packaging executables.
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="macos_packaging_toolchain-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="macos_packaging_toolchain-codesign"></a>codesign |  Signing wrapper that normalizes Apple's codesign and rcodesign.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/codesign:portable"`  |
 | <a id="macos_packaging_toolchain-dmg_pack"></a>dmg_pack |  Tool that builds .dmg disk images.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/macos_dmg"`  |
 | <a id="macos_packaging_toolchain-notarize"></a>notarize |  Tool that notarizes and staples .pkg/.dmg files.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/notarytool:native"`  |
 | <a id="macos_packaging_toolchain-pkg_pack"></a>pkg_pack |  Tool that builds .pkg installers.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rust_xcross_toolkit//tools/macos_pkg"`  |

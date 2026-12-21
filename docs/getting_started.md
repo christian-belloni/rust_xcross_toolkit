@@ -24,7 +24,7 @@ secret store ──► apple_signing / android_signing ──► signing configs
 | UniFFI bindings | `uniffi_library` and the language adapters | [uniffi_library.md](uniffi_library.md) |
 | Secret store | `secrets.team`, `apple_signing`, `android_signing` | [secret_store.md](secret_store.md) |
 | Packaging | `macos_pkg`, `ios_package`, `android_bundle`, `msix_bundle` | [packaging_apple.md](packaging_apple.md), [packaging_android.md](packaging_android.md), [packaging_windows.md](packaging_windows.md) |
-| Signing | `signing_config`, `sign_macos`, `sign_android`, `sign_msix` | [signing_config.md](signing_config.md) |
+| Signing | `signing_config`, `sign_macos`, `sign_android`, `sign_msix` | [rules_apple_codesign: signing](https://github.com/christian-belloni/rules_apple_codesign/blob/master/docs/signing.md) |
 | Notarization | `notarize` | [signing_apple.md](signing_apple.md) |
 | Store | `*_upload`, `*_status` | [store_upload.md](store_upload.md), [store_status.md](store_status.md) |
 
@@ -342,7 +342,7 @@ bazel test //examples/full_stack:play_store_test --config=android_arm64
 - [packaging_apple.md](packaging_apple.md),
   [packaging_android.md](packaging_android.md) and
   [packaging_windows.md](packaging_windows.md) for full packaging attributes.
-- [signing_config.md](signing_config.md),
+- [rules_apple_codesign: signing](https://github.com/christian-belloni/rules_apple_codesign/blob/master/docs/signing.md),
   [signing_apple.md](signing_apple.md),
   [signing_android.md](signing_android.md) and
   [signing_windows.md](signing_windows.md) for signing and notarization.

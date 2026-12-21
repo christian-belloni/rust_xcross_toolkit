@@ -19,7 +19,7 @@ py_binary(
 py_binary(
     name = "portable",
     srcs = ["portable.py"],
-    data = ["@rcodesign"],
+    data = ["@rules_apple_codesign//:rcodesign"],
     main = "portable.py",
     visibility = ["//visibility:public"],
     deps = [
