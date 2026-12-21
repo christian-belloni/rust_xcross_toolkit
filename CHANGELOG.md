@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4 (2026-12-21)
+
+- `notarytool` makes the notarized copy writable before stapling, fixing the `I/O error: Permission denied` from `rcodesign staple`
+- Windows release binaries are cross-compiled on Linux runners (validated in the 1.0.3 release)
+
 ## 1.0.3 (2026-12-21)
 
 - Document the `rules_apple_codesign` archive override consumers need until it is on the Bazel Central Registry

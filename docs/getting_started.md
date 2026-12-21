@@ -43,13 +43,13 @@ Install the module with the version from the repository's home page:
 
 ```starlark
 # MODULE.bazel
-bazel_dep(name = "rust_xcross_toolkit", version = "1.0.3")
+bazel_dep(name = "rust_xcross_toolkit", version = "1.0.4")
 
 # Until the toolkit is on the Bazel Central Registry, fetch the release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-1.0.3",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.3/rust_xcross_toolkit-1.0.3.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-1.0.4",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.4/rust_xcross_toolkit-1.0.4.tar.gz"],
 )
 
 # rules_apple_codesign is not on the Bazel Central Registry either.
