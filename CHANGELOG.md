@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (2026-12-21)
+
+- Internal: rule implementations moved into `private/` packages for every rule package; public `.bzl` files re-export them
+- `load()` visibility is now declared (and enforced) for private `.bzl` files
+- No public API change
+
 ## 1.0.0 (2026-12-21)
 
 - 1.0: the public Bazel API (documented rules, macros, provider fields, module-extension tags and toolchain labels) is stable under semver; see `docs/compatibility.md`
