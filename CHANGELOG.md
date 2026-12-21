@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5 (2026-12-21)
+
+- `notarytool` staples rcodesign tickets in a temporary directory and copies the result back, so the portable backend never writes into the Bazel output tree
+
 ## 1.0.4 (2026-12-21)
 
 - `notarytool` makes the notarized copy writable before stapling, fixing the `I/O error: Permission denied` from `rcodesign staple`
