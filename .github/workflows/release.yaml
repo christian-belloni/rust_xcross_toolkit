@@ -175,9 +175,9 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          # Cross-compiled from macOS: building on the Windows host fails to
+          # Cross-compiled from Linux: building on the Windows host fails to
           # pair the gnullvm Rust std with a matching C++ toolchain.
-          - os: macos-latest
+          - os: ubuntu-latest
             platform: >-
               --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
               --extra_toolchains=@llvm//toolchain:all
@@ -283,7 +283,7 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: ubuntu-latest
             platform: >-
               --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
               --extra_toolchains=@llvm//toolchain:all
@@ -387,7 +387,7 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: ubuntu-latest
             platform: >-
               --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
               --extra_toolchains=@llvm//toolchain:all
@@ -491,7 +491,7 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: ubuntu-latest
             platform: >-
               --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
               --extra_toolchains=@llvm//toolchain:all
@@ -595,7 +595,7 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: ubuntu-latest
             platform: >-
               --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
               --extra_toolchains=@llvm//toolchain:all
@@ -699,7 +699,7 @@ jobs:
             triple: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: ubuntu-latest
             platform: >-
               --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
               --extra_toolchains=@llvm//toolchain:all
