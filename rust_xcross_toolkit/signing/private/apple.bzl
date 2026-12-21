@@ -132,12 +132,15 @@ def _notarize_impl(ctx):
         progress_message = "Waiting for notarization of %{label}",
     )
 
-    # 3. Staple the ticket.
+    # 3. Staple the ticket. The declared work directory gives the stapler a
+    # writable tree (it may create sibling files) without touching TMPDIR.
+    staging = ctx.actions.declare_directory(ctx.label.name + "/staple")
     staple_args = ctx.actions.args()
     staple_args.add("staple")
     staple_args.add("--input", artifact)
     staple_args.add("--output", out)
     staple_args.add("--status", status)
+    staple_args.add("--work-dir", staging.path)
     if not ctx.attr.staple:
         staple_args.add("--no-staple")
     if ctx.attr.dry_run:
@@ -150,7 +153,7 @@ def _notarize_impl(ctx):
         inputs = staple_inputs,
         executable = tool,
         arguments = [staple_args],
-        outputs = [out],
+        outputs = [out, staging],
         mnemonic = "MacosNotarizeStaple",
         execution_requirements = execution_requirements,
         use_default_shell_env = True,
@@ -163,6 +166,7 @@ def _notarize_impl(ctx):
     providers = [
         DefaultInfo(files = depset([out])),
         OutputGroupInfo(
+            staging = depset([staging]),
             status = depset([status]),
             submission = depset([submission]),
         ),

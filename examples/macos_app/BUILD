@@ -73,6 +73,12 @@ sign_macos(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "pkg_notarized_staging",
+    srcs = [":pkg_notarized"],
+    output_group = "staging",
+)
+
 sh_test(
     name = "package_test",
     srcs = ["verify.sh"],
@@ -84,6 +90,7 @@ sh_test(
         ":dmg_notarized",
         ":dmg_signed",
         ":pkg_notarized",
+        ":pkg_notarized_staging",
     ],
     env = {
         "DMG": "$(rootpath :app_dmg)",
@@ -92,6 +99,7 @@ sh_test(
         "DMG_SIGNED": "$(rootpath :dmg_signed)",
         "PKG": "$(rootpath :app_pkg)",
         "PKG_NOTARIZED": "$(rootpath :pkg_notarized)",
+        "PKG_STAGING": "$(rootpath :pkg_notarized_staging)",
         "PKG_SIGNED": "$(rootpath :app_pkg_signed)",
     },
     tags = ["manual"],

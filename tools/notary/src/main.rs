@@ -31,7 +31,8 @@ usage:
       --key <p8> --key-id <id> [--issuer <id>]
       [--timeout <seconds>] [--poll-interval <seconds>]
   notary staple --input <artifact> --output <artifact>
-      --status <status.json> [--staple-tool <path>] [--no-staple]
+      --status <status.json> [--staple-tool <path>] [--work-dir <dir>]
+      [--no-staple]
   [--api-endpoint <url>] [--dry-run]";
 
 const DEFAULT_ENDPOINT: &str = "https://appstoreconnect.apple.com";
@@ -50,6 +51,7 @@ struct Args {
     submission: String,
     status: String,
     staple_tool: String,
+    work_dir: String,
     api_endpoint: String,
     s3_endpoint: String,
     timeout: u64,
@@ -97,6 +99,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--submission" => args.submission = value.clone(),
             "--status" => args.status = value.clone(),
             "--staple-tool" => args.staple_tool = value.clone(),
+            "--work-dir" => args.work_dir = value.clone(),
             "--api-endpoint" => args.api_endpoint = value.trim_end_matches('/').to_string(),
             "--s3-endpoint" => args.s3_endpoint = value.trim_end_matches('/').to_string(),
             "--timeout" => args.timeout = value.parse().map_err(|_| format!("invalid --timeout: {value}"))?,
@@ -413,6 +416,20 @@ fn wait(args: &Args) -> Result<(), String> {
     }
 }
 
+fn make_writable(path: &Path) -> Result<(), String> {
+    let mut permissions = fs::metadata(path)
+        .map_err(|e| format!("cannot stat {}: {e}", path.display()))?
+        .permissions();
+    permissions.set_readonly(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(permissions.mode() | 0o200);
+    }
+    fs::set_permissions(path, permissions)
+        .map_err(|e| format!("cannot make {} writable: {e}", path.display()))
+}
+
 fn staple(args: &Args) -> Result<(), String> {
     let status = read_json(&args.status)?;
     let status = status["status"].as_str().unwrap_or("");
@@ -425,36 +442,63 @@ fn staple(args: &Args) -> Result<(), String> {
 
     fs::copy(&args.input, &args.output)
         .map_err(|e| format!("cannot copy {} to {}: {e}", args.input, args.output))?;
+
+    // A declared work directory is writable in the sandbox, so the stapler
+    // can create sibling files there. It is created even for dry runs: Bazel
+    // expects the declared directory output to exist.
+    let work = if args.work_dir.is_empty() {
+        None
+    } else {
+        let work = Path::new(&args.work_dir);
+        fs::create_dir_all(work)
+            .map_err(|e| format!("cannot create {}: {e}", work.display()))?;
+        Some(work.to_path_buf())
+    };
+
     if args.no_staple || args.dry_run {
         return Ok(());
     }
     if args.staple_tool.is_empty() {
         return Err("--staple-tool is required to staple".to_string());
     }
-    // The stapler rewrites the archive in place and may create sibling
-    // files, which a sandboxed Bazel output does not allow. Staple a private
-    // copy and write the result back.
-    let work = tempfile::TempDir::new()
-        .map_err(|e| format!("cannot create a temporary directory: {e}"))?;
-    let name = Path::new(&args.output)
-        .file_name()
-        .map(|name| name.to_os_string())
-        .unwrap_or_else(|| "artifact".into());
-    let staged = work.path().join(name);
-    fs::copy(&args.output, &staged).map_err(|e| {
-        format!("cannot copy {} to {}: {e}", args.output, staged.display())
-    })?;
+
+    let staged = match &work {
+        Some(work) => {
+            let name = Path::new(&args.output)
+                .file_name()
+                .map(|name| name.to_os_string())
+                .unwrap_or_else(|| "artifact".into());
+            let staged = work.join(name);
+            fs::copy(&args.output, &staged).map_err(|e| {
+                format!("cannot copy {} to {}: {e}", args.output, staged.display())
+            })?;
+            make_writable(&staged)?;
+            Some(staged)
+        }
+        None => {
+            make_writable(Path::new(&args.output))?;
+            None
+        }
+    };
+
+    let target = staged.as_deref().unwrap_or(Path::new(&args.output));
     let result = Command::new(&args.staple_tool)
         .arg("staple")
-        .arg(&staged)
+        .arg(target)
         .status()
         .map_err(|e| format!("cannot run {}: {e}", args.staple_tool))?;
     if !result.success() {
         return Err(format!("{} staple failed: {result}", args.staple_tool));
     }
-    fs::copy(&staged, &args.output).map_err(|e| {
-        format!("cannot copy {} to {}: {e}", staged.display(), args.output)
-    })?;
+    if let Some(staged) = staged {
+        make_writable(Path::new(&args.output))?;
+        fs::copy(&staged, &args.output).map_err(|e| {
+            format!("cannot copy {} to {}: {e}", staged.display(), args.output)
+        })?;
+        fs::remove_file(&staged).map_err(|e| {
+            format!("cannot remove {}: {e}", staged.display())
+        })?;
+    }
     Ok(())
 }
 
@@ -765,6 +809,50 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("in.pkg");
         fs::write(&input, b"payload").unwrap();
+        // Bazel inputs are read-only, and fs::copy keeps the mode.
+        fs::set_permissions(&input, fs::Permissions::from_mode(0o444)).unwrap();
+        let status = directory.path().join("status.json");
+        write_json(status.to_str().unwrap(), &json!({"status": "Accepted"})).unwrap();
+
+        let tool = directory.path().join("staple-tool");
+        fs::write(
+            &tool,
+            "#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/calls\"\nprintf stapled >> \"$2\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let output = directory.path().join("out.pkg");
+        let work = directory.path().join("work");
+        staple(&Args {
+            input: input.to_str().unwrap().to_string(),
+            output: output.to_str().unwrap().to_string(),
+            status: status.to_str().unwrap().to_string(),
+            staple_tool: tool.to_str().unwrap().to_string(),
+            work_dir: work.to_str().unwrap().to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+
+        assert_eq!(fs::read(&output).unwrap(), b"payloadstapled");
+        let calls = fs::read_to_string(directory.path().join("calls")).unwrap();
+        // The stapler works inside the declared work directory.
+        assert_eq!(
+            calls,
+            format!("staple {}\n", work.join("out.pkg").display())
+        );
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staples_in_place_without_a_work_dir() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("in.pkg");
+        fs::write(&input, b"payload").unwrap();
+        fs::set_permissions(&input, fs::Permissions::from_mode(0o444)).unwrap();
         let status = directory.path().join("status.json");
         write_json(status.to_str().unwrap(), &json!({"status": "Accepted"})).unwrap();
 
@@ -787,10 +875,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(fs::read(&output).unwrap(), b"payloadstapled");
-        let calls = fs::read_to_string(directory.path().join("calls")).unwrap();
-        assert!(calls.starts_with("staple "), "{calls}");
-        assert!(calls.trim_end().ends_with("/out.pkg"), "{calls}");
-        // The tool works on a staged copy, not on the Bazel output itself.
-        assert_ne!(calls, format!("staple {}\n", output.display()));
+        assert!(!fs::metadata(&output).unwrap().permissions().readonly());
+        assert_eq!(
+            fs::read_to_string(directory.path().join("calls")).unwrap(),
+            format!("staple {}\n", output.display())
+        );
     }
 }

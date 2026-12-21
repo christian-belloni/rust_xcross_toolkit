@@ -18,6 +18,10 @@ HDIUTIL=$(/usr/bin/xcrun --find hdiutil 2>/dev/null || echo /usr/bin/hdiutil)
 "$HDIUTIL" imageinfo "$DMG_SIGNED" >/dev/null
 "$HDIUTIL" imageinfo "$DMG_PAYLOAD_SIGNED" >/dev/null
 
+# Stapling works in a declared directory, never in TMPDIR; it is left empty.
+test -d "$PKG_STAGING"
+test -z "$(ls -A "$PKG_STAGING")"
+
 # Dry-run notarization copies the artifacts unchanged.
 cmp "$PKG" "$PKG_NOTARIZED"
 cmp "$DMG" "$DMG_NOTARIZED"

@@ -272,24 +272,32 @@ def wait(args):
     write_json(args.output, {"id": submission, "status": status})
 
 
+def staged_path(work_dir, output):
+    """Returns where the stapler works: a declared directory when given."""
+    if not work_dir:
+        return output
+    os.makedirs(work_dir, exist_ok=True)
+    return os.path.join(work_dir, os.path.basename(output))
+
 def staple(args):
     status = read_json(args.status).get("status", "")
     if status != "Accepted":
         raise SystemExit("notarization is {}; nothing to staple".format(status or "unknown"))
 
     copy_writable(args.input, args.output)
+    # The declared work directory (when given) is writable in the sandbox, so
+    # rcodesign can create sibling files there instead of in the output tree.
+    staged = staged_path(args.work_dir, args.output)
     if args.no_staple or args.dry_run:
         return
 
     if args.mode == "rcodesign":
-        # rcodesign rewrites the XAR in place and may create sibling files;
-        # staple a private copy and copy the result back, so the action only
-        # ever writes the declared output.
-        with tempfile.TemporaryDirectory() as work:
-            staged = os.path.join(work, os.path.basename(args.output))
+        if staged != args.output:
             copy_writable(args.output, staged)
-            subprocess.run([_rcodesign(args), "staple", staged], check=True)
+        subprocess.run([_rcodesign(args), "staple", staged], check=True)
+        if staged != args.output:
             copy_writable(staged, args.output)
+            os.remove(staged)
         return
 
     stapler = args.stapler or find_tool("stapler")
@@ -333,6 +341,7 @@ def main(default_mode=None, argv=None):
     staple_parser.add_argument("--status", required=True)
     staple_parser.add_argument("--stapler", default="")
     staple_parser.add_argument("--rcodesign", default="")
+    staple_parser.add_argument("--work-dir", default="")
     staple_parser.add_argument("--no-staple", action="store_true")
     staple_parser.add_argument("--dry-run", action="store_true")
 

@@ -12,6 +12,7 @@ from tools.notarytool.notarize import (
     progress_line,
     read_json,
     resolved,
+    staged_path,
     stapler_argv,
     submission_id,
     submit,
@@ -20,6 +21,13 @@ from tools.notarytool.notarize import (
 
 
 class NotarizeTest(unittest.TestCase):
+    def test_staged_path(self):
+        self.assertEqual(staged_path("", "/work/out.pkg"), "/work/out.pkg")
+        with tempfile.TemporaryDirectory() as directory:
+            work = os.path.join(directory, "staple")
+            self.assertEqual(staged_path(work, "/work/out.pkg"), os.path.join(work, "out.pkg"))
+            self.assertTrue(os.path.isdir(work))
+
     def test_copy_writable(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "in.pkg")
