@@ -41,6 +41,8 @@ jobs:
       dmg_pack: ${{ steps.detect.outputs.dmg_pack }}
       notary: ${{ steps.detect.outputs.notary }}
       secretctl: ${{ steps.detect.outputs.secretctl }}
+      changed_tools: ${{ steps.detect.outputs.changed_tools }}
+      binaries: ${{ steps.detect.outputs.binaries }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,11 +55,8 @@ jobs:
           tag="${{ inputs.tag_name || github.ref_name }}"
           previous=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || echo "")
           echo "previous_tag=$previous" >> "$GITHUB_OUTPUT"
-          # binary:release asset prefix
-          for entry in uniffi-bindgen:uniffi-bindgen store-upload:store_upload pkg-pack:pkg_pack dmg-pack:dmg_pack notary:notary secretctl:secretctl; do
-            binary="${entry%%:*}"
-            asset="${entry##*:}"
-            key="${binary//-/_}"
+          changed_tools=""
+          while read -r key binary asset; do
             if [ -z "$previous" ]; then
               changed=true
             else
@@ -72,9 +71,18 @@ jobs:
             if [ "${{ inputs.force_binaries }}" = "true" ]; then
               changed=true
             fi
+            if [ "$changed" = "true" ]; then
+              changed_tools="${changed_tools:+$changed_tools,}${key}"
+            fi
             echo "${key}=${changed}" >> "$GITHUB_OUTPUT"
             echo "$binary: $changed"
-          done
+          done < <(python3 ci/binaries.py detect)
+          echo "changed_tools=$changed_tools" >> "$GITHUB_OUTPUT"
+          force=""
+          if [ "${{ inputs.force_binaries }}" = "true" ]; then
+            force="--force"
+          fi
+          echo "binaries=$(python3 ci/binaries.py matrix --changed "$changed_tools" $force)" >> "$GITHUB_OUTPUT"
 
   tests:
     name: Tests
@@ -150,635 +158,68 @@ jobs:
               --verify-tag
           fi
 
-  # Each Rust tool has its own binary job, gated on its own change detection,
-  # and its own attach job that reuses the previous release's assets when the
-  # binary did not change.
-
-  binaries_uniffi_bindgen:
-    name: Binary uniffi-bindgen (${{ matrix.triple }})
+  # One matrix builds every changed (tool, platform) pair; max-parallel bounds
+  # runner usage. The attach job reuses the previous release's assets for tools
+  # that did not change.
+  binaries:
+    name: Binary ${{ matrix.tool }} (${{ matrix.triple }})
     needs:
       - detect_changes
       - release
-    # `needs` is skipped when an ancestor (tests) was skipped, so opt back in.
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.uniffi_bindgen == 'true' && !inputs.skip_binaries }}
+    if: ${{ always() && needs.release.result == 'success' && !inputs.skip_binaries }}
     continue-on-error: true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          # Cross-compiled from Linux: building on the Windows host fails to
-          # pair the gnullvm Rust std with a matching C++ toolchain.
-          - os: ubuntu-latest
-            platform: >-
-              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
-              --extra_toolchains=@llvm//toolchain:all
-              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
-            triple: x86_64-pc-windows-gnullvm
-    runs-on: ${{ matrix.os }}
+        include: ${{ fromJSON(needs.detect_changes.outputs.binaries) }}
     steps:
       - uses: actions/checkout@v7
+        if: ${{ !matrix.skip }}
         with:
-          # Binaries must correspond to the released tag, not the dispatched ref.
           ref: ${{ inputs.tag_name || github.ref_name }}
       - uses: bazel-contrib/setup-bazel@0.19.2
+        if: ${{ !matrix.skip }}
         with:
           bazelisk-cache: true
           disk-cache: rust_xcross_toolkit-${{ runner.os }}
           external-cache: true
           repository-cache: true
       - name: Build
-        run: bazel build -c opt //tools/uniffi_bindgen:uniffi_bindgen ${{ matrix.platform }}
+        if: ${{ !matrix.skip }}
+        run: bazel build -c opt ${{ matrix.target }} ${{ matrix.platform }}
       - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/uniffi_bindgen/uniffi_bindgen
-          files=()
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/uniffi-bindgen.exe
-            files+=(uniffi-bindgen.exe)
-          else
-            cp "$bin" dist/uniffi-bindgen
-            files+=(uniffi-bindgen)
-          fi
-          cp LICENSE dist/
-          files+=(LICENSE)
-          # List the files: archiving `.` would include the archive being written.
-          tar -C dist -czf "dist/uniffi-bindgen-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
+        if: ${{ !matrix.skip }}
+        run: >-
+          python3 ci/package_binary.py
+          "${{ matrix.tool }}" "${{ matrix.triple }}"
+          "${{ inputs.tag_name || github.ref_name }}" dist
       - uses: actions/upload-artifact@v7
+        if: ${{ !matrix.skip }}
         with:
-          name: uniffi-bindgen-${{ matrix.triple }}
+          name: binary-${{ matrix.tool }}-${{ matrix.triple }}
           path: dist/*.tar.gz
 
-  attach_uniffi_bindgen:
-    name: Attach uniffi-bindgen binaries
+  attach:
+    name: Attach binaries
     needs:
-      - binaries_uniffi_bindgen
+      - binaries
       - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_uniffi_bindgen.result == 'success' || needs.binaries_uniffi_bindgen.result == 'skipped') }}
+    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries }}
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.uniffi_bindgen == 'true' }}
-        with:
-          merge-multiple: true
-          path: dist
-      - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.uniffi_bindgen != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          previous="${{ needs.detect_changes.outputs.previous_tag }}"
-          if [ -z "$previous" ]; then
-            echo "No previous release, nothing to reuse"
-            exit 0
-          fi
-          previous_version="${previous#v}"
-          mkdir -p dist previous
-          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
-            --pattern 'uniffi-bindgen-*.tar.gz' --dir previous || true
-          for file in previous/*.tar.gz; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file")
-            cp "$file" "dist/${name/${previous_version}/${version}}"
-          done
-      - name: Attach to release
-        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*.tar.gz
-          overwrite_files: true
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
-
-  binaries_store_upload:
-    name: Binary store_upload (${{ matrix.triple }})
-    needs:
-      - detect_changes
-      - release
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.store_upload == 'true' && !inputs.skip_binaries }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          - os: ubuntu-latest
-            platform: >-
-              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
-              --extra_toolchains=@llvm//toolchain:all
-              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
-            triple: x86_64-pc-windows-gnullvm
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag_name || github.ref_name }}
-      - uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          disk-cache: rust_xcross_toolkit-${{ runner.os }}
-          external-cache: true
-          repository-cache: true
-      - name: Build
-        run: bazel build -c opt //tools/store_upload:store_upload ${{ matrix.platform }}
-      - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/store_upload/store_upload
-          files=()
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/store_upload.exe
-            files+=(store_upload.exe)
-          else
-            cp "$bin" dist/store_upload
-            files+=(store_upload)
-          fi
-          cp LICENSE dist/
-          files+=(LICENSE)
-          tar -C dist -czf "dist/store_upload-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: store_upload-${{ matrix.triple }}
-          path: dist/*.tar.gz
-
-  attach_store_upload:
-    name: Attach store_upload binaries
-    needs:
-      - binaries_store_upload
-      - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_store_upload.result == 'success' || needs.binaries_store_upload.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    steps:
       - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.store_upload == 'true' }}
+        continue-on-error: true
         with:
           merge-multiple: true
           path: dist
-      - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.store_upload != 'true' }}
+      - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          previous="${{ needs.detect_changes.outputs.previous_tag }}"
-          if [ -z "$previous" ]; then
-            echo "No previous release, nothing to reuse"
-            exit 0
-          fi
-          previous_version="${previous#v}"
-          mkdir -p dist previous
-          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
-            --pattern 'store_upload-*.tar.gz' --dir previous || true
-          for file in previous/*.tar.gz; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file")
-            cp "$file" "dist/${name/${previous_version}/${version}}"
-          done
-      - name: Attach to release
-        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*.tar.gz
-          overwrite_files: true
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
-
-  binaries_pkg_pack:
-    name: Binary pkg_pack (${{ matrix.triple }})
-    needs:
-      - detect_changes
-      - release
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.pkg_pack == 'true' && !inputs.skip_binaries }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          - os: ubuntu-latest
-            platform: >-
-              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
-              --extra_toolchains=@llvm//toolchain:all
-              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
-            triple: x86_64-pc-windows-gnullvm
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag_name || github.ref_name }}
-      - uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          disk-cache: rust_xcross_toolkit-${{ runner.os }}
-          external-cache: true
-          repository-cache: true
-      - name: Build
-        run: bazel build -c opt //tools/pkg_pack:pkg_pack ${{ matrix.platform }}
-      - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/pkg_pack/pkg_pack
-          files=()
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/pkg_pack.exe
-            files+=(pkg_pack.exe)
-          else
-            cp "$bin" dist/pkg_pack
-            files+=(pkg_pack)
-          fi
-          cp LICENSE dist/
-          files+=(LICENSE)
-          tar -C dist -czf "dist/pkg_pack-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pkg_pack-${{ matrix.triple }}
-          path: dist/*.tar.gz
-
-  attach_pkg_pack:
-    name: Attach pkg_pack binaries
-    needs:
-      - binaries_pkg_pack
-      - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_pkg_pack.result == 'success' || needs.binaries_pkg_pack.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.pkg_pack == 'true' }}
-        with:
-          merge-multiple: true
-          path: dist
-      - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.pkg_pack != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          previous="${{ needs.detect_changes.outputs.previous_tag }}"
-          if [ -z "$previous" ]; then
-            echo "No previous release, nothing to reuse"
-            exit 0
-          fi
-          previous_version="${previous#v}"
-          mkdir -p dist previous
-          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
-            --pattern 'pkg_pack-*.tar.gz' --dir previous || true
-          for file in previous/*.tar.gz; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file")
-            cp "$file" "dist/${name/${previous_version}/${version}}"
-          done
-      - name: Attach to release
-        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*.tar.gz
-          overwrite_files: true
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
-
-  binaries_dmg_pack:
-    name: Binary dmg_pack (${{ matrix.triple }})
-    needs:
-      - detect_changes
-      - release
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.dmg_pack == 'true' && !inputs.skip_binaries }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          - os: ubuntu-latest
-            platform: >-
-              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
-              --extra_toolchains=@llvm//toolchain:all
-              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
-            triple: x86_64-pc-windows-gnullvm
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag_name || github.ref_name }}
-      - uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          disk-cache: rust_xcross_toolkit-${{ runner.os }}
-          external-cache: true
-          repository-cache: true
-      - name: Build
-        run: bazel build -c opt //tools/dmg_pack:dmg_pack ${{ matrix.platform }}
-      - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/dmg_pack/dmg_pack
-          files=()
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/dmg_pack.exe
-            files+=(dmg_pack.exe)
-          else
-            cp "$bin" dist/dmg_pack
-            files+=(dmg_pack)
-          fi
-          cp LICENSE dist/
-          files+=(LICENSE)
-          tar -C dist -czf "dist/dmg_pack-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dmg_pack-${{ matrix.triple }}
-          path: dist/*.tar.gz
-
-  attach_dmg_pack:
-    name: Attach dmg_pack binaries
-    needs:
-      - binaries_dmg_pack
-      - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_dmg_pack.result == 'success' || needs.binaries_dmg_pack.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.dmg_pack == 'true' }}
-        with:
-          merge-multiple: true
-          path: dist
-      - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.dmg_pack != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          previous="${{ needs.detect_changes.outputs.previous_tag }}"
-          if [ -z "$previous" ]; then
-            echo "No previous release, nothing to reuse"
-            exit 0
-          fi
-          previous_version="${previous#v}"
-          mkdir -p dist previous
-          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
-            --pattern 'dmg_pack-*.tar.gz' --dir previous || true
-          for file in previous/*.tar.gz; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file")
-            cp "$file" "dist/${name/${previous_version}/${version}}"
-          done
-      - name: Attach to release
-        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*.tar.gz
-          overwrite_files: true
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
-
-  binaries_notary:
-    name: Binary notary (${{ matrix.triple }})
-    needs:
-      - detect_changes
-      - release
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.notary == 'true' && !inputs.skip_binaries }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          - os: ubuntu-latest
-            platform: >-
-              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
-              --extra_toolchains=@llvm//toolchain:all
-              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
-            triple: x86_64-pc-windows-gnullvm
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag_name || github.ref_name }}
-      - uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          disk-cache: rust_xcross_toolkit-${{ runner.os }}
-          external-cache: true
-          repository-cache: true
-      - name: Build
-        run: bazel build -c opt //tools/notary:notary ${{ matrix.platform }}
-      - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/notary/notary
-          files=()
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/notary.exe
-            files+=(notary.exe)
-          else
-            cp "$bin" dist/notary
-            files+=(notary)
-          fi
-          cp LICENSE dist/
-          files+=(LICENSE)
-          tar -C dist -czf "dist/notary-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: notary-${{ matrix.triple }}
-          path: dist/*.tar.gz
-
-  attach_notary:
-    name: Attach notary binaries
-    needs:
-      - binaries_notary
-      - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_notary.result == 'success' || needs.binaries_notary.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.notary == 'true' }}
-        with:
-          merge-multiple: true
-          path: dist
-      - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.notary != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          previous="${{ needs.detect_changes.outputs.previous_tag }}"
-          if [ -z "$previous" ]; then
-            echo "No previous release, nothing to reuse"
-            exit 0
-          fi
-          previous_version="${previous#v}"
-          mkdir -p dist previous
-          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
-            --pattern 'notary-*.tar.gz' --dir previous || true
-          for file in previous/*.tar.gz; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file")
-            cp "$file" "dist/${name/${previous_version}/${version}}"
-          done
-      - name: Attach to release
-        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*.tar.gz
-          overwrite_files: true
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
-
-  binaries_secretctl:
-    name: Binary secretctl (${{ matrix.triple }})
-    needs:
-      - detect_changes
-      - release
-    if: ${{ always() && needs.release.result == 'success' && needs.detect_changes.outputs.secretctl == 'true' && !inputs.skip_binaries }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-          - os: macos-latest
-            platform: --platforms=@build_bazel_apple_support//platforms:macos_x86_64
-            triple: x86_64-apple-darwin
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
-          - os: ubuntu-latest
-            platform: >-
-              --platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm
-              --extra_toolchains=@llvm//toolchain:all
-              --@rules_rust//rust/settings:experimental_use_cc_common_link=True
-            triple: x86_64-pc-windows-gnullvm
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag_name || github.ref_name }}
-      - uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          disk-cache: rust_xcross_toolkit-${{ runner.os }}
-          external-cache: true
-          repository-cache: true
-      - name: Build
-        run: bazel build -c opt //tools/secretctl:secretctl ${{ matrix.platform }}
-      - name: Package
-        shell: bash
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          mkdir -p dist
-          bin=bazel-bin/tools/secretctl/secretctl
-          files=()
-          if [ -f "${bin}.exe" ]; then
-            cp "${bin}.exe" dist/secretctl.exe
-            files+=(secretctl.exe)
-          else
-            cp "$bin" dist/secretctl
-            files+=(secretctl)
-          fi
-          cp LICENSE dist/
-          files+=(LICENSE)
-          tar -C dist -czf "dist/secretctl-${version}-${{ matrix.triple }}.tar.gz" "${files[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: secretctl-${{ matrix.triple }}
-          path: dist/*.tar.gz
-
-  attach_secretctl:
-    name: Attach secretctl binaries
-    needs:
-      - binaries_secretctl
-      - detect_changes
-    if: ${{ always() && needs.detect_changes.result == 'success' && !inputs.skip_binaries && (needs.binaries_secretctl.result == 'success' || needs.binaries_secretctl.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        if: ${{ needs.detect_changes.outputs.secretctl == 'true' }}
-        with:
-          merge-multiple: true
-          path: dist
-      - name: Reuse the previous release's binaries
-        if: ${{ needs.detect_changes.outputs.secretctl != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ inputs.tag_name || github.ref_name }}"
-          version="${tag#v}"
-          previous="${{ needs.detect_changes.outputs.previous_tag }}"
-          if [ -z "$previous" ]; then
-            echo "No previous release, nothing to reuse"
-            exit 0
-          fi
-          previous_version="${previous#v}"
-          mkdir -p dist previous
-          gh release download "$previous" -R "$GITHUB_REPOSITORY" \
-            --pattern 'secretctl-*.tar.gz' --dir previous || true
-          for file in previous/*.tar.gz; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file")
-            cp "$file" "dist/${name/${previous_version}/${version}}"
-          done
-      - name: Attach to release
-        if: ${{ hashFiles('dist/*.tar.gz') != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*.tar.gz
-          overwrite_files: true
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          TAG: ${{ inputs.tag_name || github.ref_name }}
+          PREVIOUS: ${{ needs.detect_changes.outputs.previous_tag }}
+          CHANGED: ${{ needs.detect_changes.outputs.changed_tools }}
+        run: python3 ci/attach_binaries.py
