@@ -431,14 +431,30 @@ fn staple(args: &Args) -> Result<(), String> {
     if args.staple_tool.is_empty() {
         return Err("--staple-tool is required to staple".to_string());
     }
+    // The stapler rewrites the archive in place and may create sibling
+    // files, which a sandboxed Bazel output does not allow. Staple a private
+    // copy and write the result back.
+    let work = tempfile::TempDir::new()
+        .map_err(|e| format!("cannot create a temporary directory: {e}"))?;
+    let name = Path::new(&args.output)
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_else(|| "artifact".into());
+    let staged = work.path().join(name);
+    fs::copy(&args.output, &staged).map_err(|e| {
+        format!("cannot copy {} to {}: {e}", args.output, staged.display())
+    })?;
     let result = Command::new(&args.staple_tool)
         .arg("staple")
-        .arg(&args.output)
+        .arg(&staged)
         .status()
         .map_err(|e| format!("cannot run {}: {e}", args.staple_tool))?;
     if !result.success() {
         return Err(format!("{} staple failed: {result}", args.staple_tool));
     }
+    fs::copy(&staged, &args.output).map_err(|e| {
+        format!("cannot copy {} to {}: {e}", staged.display(), args.output)
+    })?;
     Ok(())
 }
 
@@ -753,7 +769,11 @@ mod tests {
         write_json(status.to_str().unwrap(), &json!({"status": "Accepted"})).unwrap();
 
         let tool = directory.path().join("staple-tool");
-        fs::write(&tool, "#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/calls\"\n").unwrap();
+        fs::write(
+            &tool,
+            "#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/calls\"\nprintf stapled >> \"$2\"\n",
+        )
+        .unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
 
         let output = directory.path().join("out.pkg");
@@ -766,10 +786,11 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(fs::read(&output).unwrap(), b"payload");
-        assert_eq!(
-            fs::read_to_string(directory.path().join("calls")).unwrap(),
-            format!("staple {}\n", output.display())
-        );
+        assert_eq!(fs::read(&output).unwrap(), b"payloadstapled");
+        let calls = fs::read_to_string(directory.path().join("calls")).unwrap();
+        assert!(calls.starts_with("staple "), "{calls}");
+        assert!(calls.trim_end().ends_with("/out.pkg"), "{calls}");
+        // The tool works on a staged copy, not on the Bazel output itself.
+        assert_ne!(calls, format!("staple {}\n", output.display()));
     }
 }
