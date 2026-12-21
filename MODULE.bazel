@@ -22,7 +22,7 @@ bazel_dep(name = "rules_apple_codesign", version = "0.1.0")
 git_override(
     module_name = "rules_apple_codesign",
     remote = "https://github.com/christian-belloni/rules_apple_codesign.git",
-    commit = "736bb481aded4b0fef2c881745c628f7ee89052c",
+    commit = "d91082e1b4c75c974e1a44fe3cf25c7c2c437bba",
 )
 
 # Rust rules (rules_rs wraps a patched rules_rust).
