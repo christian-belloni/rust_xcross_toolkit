@@ -1,5 +1,7 @@
 # rust_xcross_toolkit
 
+[![CI](https://github.com/christian-belloni/rust_xcross_toolkit/actions/workflows/ci.yaml/badge.svg)](https://github.com/christian-belloni/rust_xcross_toolkit/actions/workflows/ci.yaml)
+
 Cross-platform Rust tooling for [Bazel](https://bazel.build).
 
 The toolkit provides rules for
