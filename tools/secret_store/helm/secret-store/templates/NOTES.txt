@@ -1,0 +1,28 @@
+The secret store is running.
+
+{{- if .Values.ingress.enabled }}
+URL: http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+Reach it inside the cluster at:
+  http://{{ include "secret-store.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+{{- end }}
+
+Configuration:
+{{- if .Values.existingConfigSecret }}
+  existing Secret "{{ .Values.existingConfigSecret }}" (key {{ .Values.existingConfigSecretKey }})
+{{- else }}
+  ConfigMap "{{ include "secret-store.fullname" . }}"
+{{- end }}
+
+Data:
+{{- if or .Values.persistence.enabled .Values.persistence.existingClaim }}
+  persistent volume ({{ .Values.persistence.size | default "existing claim" }})
+{{- else }}
+  emptyDir - data is lost when the pod is replaced
+{{- end }}
+
+Create the first administrator:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "secret-store.fullname" . }} -- \
+    secret_store create-admin --config /etc/secret-store/config.json --email admin@example.com
+
+Then sign in with secretctl and create a team.

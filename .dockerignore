@@ -1,0 +1,6 @@
+.git
+bazel-*
+**/target/
+site/
+site_src/
+.DS_Store

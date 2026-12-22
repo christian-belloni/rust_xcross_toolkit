@@ -1,0 +1,8 @@
+ingress:
+  enabled: true
+  className: nginx
+  host: secrets.example.com
+  tls:
+    - secretName: secret-store-tls
+      hosts:
+        - secrets.example.com

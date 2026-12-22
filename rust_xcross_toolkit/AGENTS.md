@@ -138,7 +138,10 @@ Current helper tools:
   3. **Dependency check**: every `bazel_dep` in `MODULE.bazel` and every Rust
      tool's `Cargo.lock` (`cargo update --dry-run --manifest-path
      tools/<tool>/Cargo.toml`) must be up to date; update what is stale.
-  4. Propose a plan of the updates first and get it approved before bumping
+  4. **Helm chart**: if the server config, image or deployment docs changed,
+     review `tools/secret_store/helm/secret-store` (values vs `config.rs`, chart
+     `version`/`appVersion`) and run `tools/secret_store/helm/check.sh`.
+  5. Propose a plan of the updates first and get it approved before bumping
      the version.
 - Release steps: bump `MODULE.bazel` version, `CHANGELOG.md`, README snippet,
   commit `Release X`, tag `vX`, push, then cancel/dispatch as above.

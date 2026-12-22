@@ -713,8 +713,14 @@ async fn put_user_secret(
     Ok(Json(put_secret(&state, &format!("user:{}", user.id), &name, request)?))
 }
 
+/// Unauthenticated liveness/readiness endpoint for probes.
+async fn health() -> Json<Value> {
+    Json(json!({"status": "ok"}))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/healthz", get(health))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
         .route("/api/v1/admin/users", get(admin_users))

@@ -325,7 +325,10 @@ alias is the one non-file input, so it is required.
   only behind a proxy that overwrites `X-Forwarded-For`: it switches login
   rate limiting from the peer address to the forwarded client address.
 - TLS is terminated by a proxy or ingress; the server speaks plain HTTP.
-- Docker image and a Kubernetes example (Deployment, Service, PVC, Ingress).
+- Docker image, a raw Kubernetes example
+  (`tools/secret_store/kubernetes.yaml`) and a Helm chart
+  (`tools/secret_store/helm/secret-store`):
+  `helm install secret-store tools/secret_store/helm/secret-store -n secrets --create-namespace`.
 - Pluggable backends behind the `Database` and `BlobStore` traits:
   - `database`: a path selects redb (pure Rust, embedded); a
     `postgres://`/`postgresql://` URL selects PostgreSQL.

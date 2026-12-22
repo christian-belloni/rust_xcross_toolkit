@@ -19,6 +19,7 @@
 #     toolchain, the same flags the release workflow uses).
 #
 # Usage: ci/manually_release_next_version.sh [--dry-run] [--version <x.y.z>]
+#        [--skip-chart]
 #        ci/manually_release_next_version.sh --binaries-only <tag>
 #
 # --binaries-only retries the last step for an already published release
@@ -31,6 +32,7 @@ cd "$ROOT"
 DRY_RUN=0
 BINARIES_ONLY=""
 VERSION=""
+SKIP_CHART=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
@@ -42,8 +44,11 @@ while [ $# -gt 0 ]; do
             VERSION="${2:?--version needs a version}"
             shift
             ;;
+        --skip-chart)
+            SKIP_CHART=1
+            ;;
         *)
-            echo "usage: $0 [--dry-run] [--version <x.y.z>] [--binaries-only <tag>]" >&2
+            echo "usage: $0 [--dry-run] [--version <x.y.z>] [--skip-chart] [--binaries-only <tag>]" >&2
             exit 2
             ;;
     esac
@@ -113,6 +118,9 @@ if [ "$DRY_RUN" = 0 ] && [ -z "$BINARIES_ONLY" ]; then
         exit 1
     }
     [ -z "$(git rev-parse -q --verify "refs/tags/$TAG")" ] || { echo "$TAG already exists" >&2; exit 1; }
+    if [ "$SKIP_CHART" = 0 ]; then
+        tools/secret_store/helm/check.sh
+    fi
 fi
 
 if [ -n "$BINARIES_ONLY" ]; then

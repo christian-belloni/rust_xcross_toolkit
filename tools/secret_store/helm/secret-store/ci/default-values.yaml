@@ -1,0 +1,3 @@
+# Defaults: redb and filesystem storage on a PVC.
+persistence:
+  size: 1Gi
