@@ -364,6 +364,23 @@ use_repo(prebuilt, "dmg_pack_toolchain", "notary_toolchain", "pkg_pack_toolchain
 # release).
 uniffi = use_extension("//rust_xcross_toolkit/uniffi:extensions.bzl", "uniffi")
 uniffi.toolchain()
-use_repo(uniffi, "uniffi_bindgen_toolchain")
+use_repo(
+    uniffi,
+    "uniffi_bindgen_toolchain",
+    "uniffi_bindgen_toolchain_aarch64_apple_darwin",
+    "uniffi_bindgen_toolchain_aarch64_unknown_linux_gnu",
+    "uniffi_bindgen_toolchain_x86_64_apple_darwin",
+    "uniffi_bindgen_toolchain_x86_64_pc_windows_gnullvm",
+    "uniffi_bindgen_toolchain_x86_64_unknown_linux_gnu",
+)
 
-register_toolchains("@uniffi_bindgen_toolchain//:default")
+# One toolchain per platform: toolchain resolution picks the binary matching
+# the execution platform (remote workers included).
+register_toolchains(
+    "@uniffi_bindgen_toolchain//:default",
+    "@uniffi_bindgen_toolchain_aarch64_apple_darwin//:default",
+    "@uniffi_bindgen_toolchain_aarch64_unknown_linux_gnu//:default",
+    "@uniffi_bindgen_toolchain_x86_64_apple_darwin//:default",
+    "@uniffi_bindgen_toolchain_x86_64_pc_windows_gnullvm//:default",
+    "@uniffi_bindgen_toolchain_x86_64_unknown_linux_gnu//:default",
+)

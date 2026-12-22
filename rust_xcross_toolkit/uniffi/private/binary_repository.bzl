@@ -25,6 +25,21 @@ def _host_triple(rctx):
 
     return cpu + "-" + os_part
 
+def _platform_constraints(triple):
+    """The exec platform constraints of a prebuilt binary."""
+    if triple.endswith("apple-darwin"):
+        os_constraint = "@platforms//os:macos"
+    elif "linux" in triple:
+        os_constraint = "@platforms//os:linux"
+    elif "windows" in triple:
+        os_constraint = "@platforms//os:windows"
+    else:
+        fail("Unsupported triple for prebuilt uniffi-bindgen: %s" % triple)
+    cpu_constraint = (
+        "@platforms//cpu:aarch64" if triple.startswith("aarch64") else "@platforms//cpu:x86_64"
+    )
+    return [os_constraint, cpu_constraint]
+
 def _uniffi_bindgen_binary_repository_impl(rctx):
     triple = rctx.attr.triple or _host_triple(rctx)
 
@@ -61,10 +76,14 @@ filegroup(
 
 declare_uniffi_toolchain(
     name = "default",
+    exec_compatible_with = [{constraints}],
     uniffi_bindgen = ":bindgen",
     visibility = ["//visibility:public"],
 )
-""".format(binary = binary))
+""".format(
+        binary = binary,
+        constraints = ", ".join(["\"%s\"" % constraint for constraint in _platform_constraints(triple)]),
+    ))
 
 uniffi_bindgen_binary_repository = repository_rule(
     implementation = _uniffi_bindgen_binary_repository_impl,
@@ -85,5 +104,5 @@ uniffi_bindgen_binary_repository = repository_rule(
             doc = "Toolkit release version, e.g. 0.2.0.",
         ),
     },
-    doc = "Downloads a prebuilt uniffi-bindgen for the host platform.",
+    doc = "Downloads a prebuilt uniffi-bindgen for one platform.",
 )

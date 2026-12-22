@@ -18,6 +18,20 @@ binary is not available for your platform.
 
 load("//rust_xcross_toolkit/uniffi/private:binary_repository.bzl", "uniffi_bindgen_binary_repository")
 
+# Platforms with a published uniffi-bindgen archive. Each gets its own
+# toolchain, constrained to that platform, so remote execution never runs a
+# binary built for another OS or CPU.
+_SUPPORTED_TRIPLES = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-gnullvm",
+    "x86_64-unknown-linux-gnu",
+]
+
+def _platform_repo_name(name, triple):
+    return name + "_" + triple.replace("-", "_").replace(".", "_")
+
 _toolchain_tag = tag_class(
     attrs = {
         "name": attr.string(
@@ -46,14 +60,29 @@ _toolchain_tag = tag_class(
 def _uniffi_extension_impl(mctx):
     for module in mctx.modules:
         for tag in module.tags.toolchain:
+            version = tag.version or module.version
+
+            # The host toolchain is kept for compatibility; the repository
+            # rule constrains it to the platform of the binary it downloads.
             uniffi_bindgen_binary_repository(
                 name = tag.name,
                 sha256s = tag.sha256s,
                 triple = tag.triple,
                 url_template = tag.url_template,
                 urls = tag.urls,
-                version = tag.version or module.version,
+                version = version,
             )
+            if tag.triple:
+                continue
+            for triple in _SUPPORTED_TRIPLES:
+                uniffi_bindgen_binary_repository(
+                    name = _platform_repo_name(tag.name, triple),
+                    sha256s = tag.sha256s,
+                    triple = triple,
+                    url_template = tag.url_template,
+                    urls = tag.urls,
+                    version = version,
+                )
 
 uniffi = module_extension(
     implementation = _uniffi_extension_impl,

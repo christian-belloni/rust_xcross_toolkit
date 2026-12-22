@@ -9,12 +9,14 @@ supported platforms. The generated API reference is in
 
 ```
 //toolchains:uniffi_toolchain_type        the toolchain type
-  ├─ @uniffi_bindgen_toolchain//:default  prebuilt toolchain (registered by the toolkit)
+  ├─ @uniffi_bindgen_toolchain//:default  prebuilt host toolchain
+  ├─ @uniffi_bindgen_toolchain_<triple>//:default   one per supported platform
   │    └─ uniffi_toolchain               provides ToolchainInfo(uniffi_bindgen = <downloaded executable>)
+  │         exec_compatible_with = the binary's OS and CPU
   └─ //toolchains:source_built_uniffi_toolchain   source-built toolchain
        └─ uniffi_toolchain               provides ToolchainInfo(uniffi_bindgen = <executable>)
             └─ //tools/uniffi_bindgen:uniffi_bindgen   rust_binary, exec configuration
-                 └─ @rust_xcross_toolkit_uniffi_bindgen_crates//...   crate hub
+                 └ //rust_xcross_toolkit_uniffi_bindgen_crates//...   crate hub
 ```
 
 - `uniffi_toolchain` (`//toolchains:uniffi_toolchain.bzl`) carries a single executable,
@@ -34,8 +36,16 @@ current version's binaries don't exist until the release is published.
 
 ### Prebuilt binaries
 
-The `uniffi` module extension downloads the prebuilt `uniffi-bindgen` for the
-host platform from the toolkit's GitHub releases:
+The `uniffi` module extension downloads the prebuilt `uniffi-bindgen` archives
+from the toolkit's GitHub releases. It creates one repository per supported
+platform (`uniffi_bindgen_toolchain_<triple>`) plus the host repository
+(`uniffi_bindgen_toolchain`), and each generated toolchain is constrained with
+`exec_compatible_with` to the OS and CPU of its binary. Toolchain resolution
+therefore picks the right binary for the **execution** platform - including a
+remote Linux worker driven from a macOS machine - instead of running a foreign
+binary.
+
+The tag configures all of them:
 
 - `version` defaults to the toolkit module's version. Override it (or the URL
   and checksum per host triple, e.g. for a mirror) with your own extension
@@ -111,7 +121,7 @@ contract-version error. Two options:
 | Bazel | >= 8.7 (`bazel_compatibility`), developed on 9.3.3 |
 | rules_rs | 0.2.6 (tested; the crate-hub API is version sensitive) |
 | Rust | 1.100.0 (tested; the toolchain tag pins it) |
-| Exec platforms (bindgen runs on the host) | macOS arm64/x86_64, Linux GNU arm64/x86_64, Windows MSVC/gnullvm |
+| Exec platforms (where bindgen runs) | macOS arm64/x86_64, Linux GNU arm64/x86_64, Windows gnullvm |
 | Target triples in the hub | the above plus Android and iOS (for the examples) |
 
 The exact triples are listed in the `crate.from_cargo(platform_triples = ...)`
@@ -121,6 +131,10 @@ call in `MODULE.bazel`. Add every triple that participates in your build.
 
 - **"No matching toolchain found"**: `register_toolchains(...)` is missing, or
   it was added to a dependency module instead of the root.
+- **`Exec format error` on a remote worker**: the toolchain ran a binary for
+  another OS/CPU. Check that the execution platform declares `@platforms//os`
+  and `@platforms//cpu` constraints and that a toolchain for that platform is
+  registered (the toolkit registers all supported ones).
 - **Contract version mismatch**: the CLI and the library's `uniffi` crate
   disagree; see [Version matching](#version-matching).
 - **`cargo metadata` errors**: the CLI was rebuilt with default features; keep
