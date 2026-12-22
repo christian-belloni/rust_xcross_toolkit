@@ -5,7 +5,14 @@
 FROM ubuntu:24.04 AS build
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        cmake \
+        curl \
+        git \
+        perl \
+        pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 ARG BAZELISK_VERSION=1.27.0
