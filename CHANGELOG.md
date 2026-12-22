@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.12 (2026-12-22)
+
+- Helm chart for the secret store (`tools/secret_store/helm/secret-store`): Deployment, Service, Ingress, PVC, ServiceAccount, rendered `config.json`, existing Secret and IRSA support
+- `GET /healthz` endpoint, used by the chart's probes
+- The release workflow publishes the secret store container image to GHCR with layer caching; added `.dockerignore`
+- Chart drift checks (`helm/chart_check.py`, `check.sh`) in CI and in the release preflight (`--skip-chart`)
+- Documented S3 storage configuration for Docker, Kubernetes and Helm
+
 ## 1.0.11 (2026-12-21)
 
 - Prebuilt uniffi, packaging and store toolchains are registered per platform and constrained to the OS/CPU of their binary, so remote execution picks the matching binary instead of failing with `Exec format error`
