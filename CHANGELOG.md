@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.14 (2026-12-22)
+
+- Container images get a signed artifact attestation (`actions/attest`) with the `attestations: write` and `id-token: write` permissions
+- Container pushes prefer a `GHCR_TOKEN` repository secret over `GITHUB_TOKEN`, for GHCR packages the Actions token cannot access
+
 ## 1.0.13 (2026-12-22)
 
 - The release workflow publishes a multi-arch container image: amd64 and arm64 are built on native runners and joined into one manifest for the version tag and `latest`
