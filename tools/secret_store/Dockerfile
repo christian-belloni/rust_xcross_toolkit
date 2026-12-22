@@ -16,9 +16,15 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ARG BAZELISK_VERSION=1.27.0
-RUN curl -fsSL \
-    "https://github.com/bazelbuild/bazelisk/releases/download/v${BAZELISK_VERSION}/bazelisk-linux-amd64" \
-    -o /usr/local/bin/bazel \
+ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+        amd64) bazelisk_arch=amd64 ;; \
+        arm64) bazelisk_arch=arm64 ;; \
+        *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL \
+        "https://github.com/bazelbuild/bazelisk/releases/download/v${BAZELISK_VERSION}/bazelisk-linux-${bazelisk_arch}" \
+        -o /usr/local/bin/bazel \
     && chmod +x /usr/local/bin/bazel
 
 WORKDIR /src
