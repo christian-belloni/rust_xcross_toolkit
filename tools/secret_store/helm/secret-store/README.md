@@ -44,8 +44,21 @@ extraEnv:
       secretKeyRef: { name: aws, key: secret-access-key }
 ```
 
-On EKS, prefer IAM Roles for Service Accounts and annotate the service account
-instead of shipping keys:
+### S3 storage
+
+```yaml
+config:
+  storage: s3://my-secret-store/blobs
+  database: postgres://secret_store@db.example.com/secrets
+persistence:
+  enabled: false
+extraEnv:
+  - name: AWS_REGION
+    value: eu-west-1
+```
+
+The bucket holds ciphertext blobs only. On EKS, prefer IAM Roles for Service
+Accounts and annotate the service account instead of shipping keys:
 
 ```yaml
 serviceAccount:

@@ -341,6 +341,50 @@ alias is the one non-file input, so it is required.
   - Bundled SQLite is not usable here: its C build script fails rules_rs's
     hermeticity check.
 
+### S3 storage
+
+Blob storage can live in S3 (or any S3-compatible service) while the metadata
+stays in redb or Postgres:
+
+```json
+{
+  "listen": "0.0.0.0:8080",
+  "database": "postgres://secret_store@db.example.com/secrets",
+  "storage": "s3://my-secret-store/blobs",
+  "base_url": "https://secrets.example.com"
+}
+```
+
+The S3 backend stores only ciphertext blobs (values are encrypted by
+`secretctl` before upload), so the bucket never sees plaintext secrets. Grant
+the role access to that prefix and enable default encryption and versioning.
+
+Credentials resolve like the AWS SDKs, in order:
+
+| Source | Variables |
+| :-- | :-- |
+| Static keys | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN` |
+| Web identity (IRSA, OIDC) | `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN`, optional `AWS_ROLE_SESSION_NAME` |
+| Container credentials | `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `_FULL_URI`, optional `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` |
+| Instance metadata | IMDSv2 (no variables) |
+
+`AWS_REGION` (or `AWS_DEFAULT_REGION`) sets the region and
+`AWS_ENDPOINT_URL` points at MinIO, LocalStack or another compatible service.
+`AWS_EC2_METADATA_DISABLED=true` skips the metadata attempt.
+
+- **Docker**: pass the variables with `-e` or `--env-file`; on ECS/EC2 the
+  container/instance endpoints work without keys.
+- **Kubernetes**: use an IRSA-annotated service account
+  (`eks.amazonaws.com/role-arn`) so the pod gets the web identity variables,
+  or reference a credentials Secret with `env`/`envFrom`.
+- **Helm**: `config.storage: s3://my-secret-store/blobs` renders the URL into
+  the ConfigMap; add credentials with `extraEnv`/`extraEnvFrom` or use
+  `serviceAccount.annotations` for IRSA. If the config also carries a Postgres
+  password, put the whole `config.json` in a Secret and set
+  `existingConfigSecret` instead of using the ConfigMap.
+- With both database and blobs remote, `persistence.enabled: false` is enough;
+  with redb, keep the volume for the database.
+
 ## Threat model
 
 - **Server compromise**: the attacker gets ciphertext, wrapped keys, public
