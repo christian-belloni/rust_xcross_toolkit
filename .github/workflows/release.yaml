@@ -261,7 +261,10 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ github.token }}
+          # The GHCR package is user-owned: either grant this repository
+          # write access in the package settings, or set a GHCR_TOKEN secret
+          # (a PAT with write:packages).
+          password: ${{ secrets.GHCR_TOKEN || github.token }}
       - name: Image metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -297,7 +300,10 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ github.token }}
+          # The GHCR package is user-owned: either grant this repository
+          # write access in the package settings, or set a GHCR_TOKEN secret
+          # (a PAT with write:packages).
+          password: ${{ secrets.GHCR_TOKEN || github.token }}
       - name: Join amd64 and arm64
         env:
           TAG: ${{ inputs.tag_name || github.ref_name }}
