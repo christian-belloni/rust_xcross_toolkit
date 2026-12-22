@@ -13,7 +13,8 @@ bazel_dep(name = "bazel_lib", version = "3.9.0")
 bazel_dep(name = "platforms", version = "1.1.0")
 
 # Must come before rules_cc: Bazel selects toolchains in registration order.
-bazel_dep(name = "apple_support", version = "2.14.0", repo_name = "build_bazel_apple_support", dev_dependency = True)
+bazel_dep(name = "apple_support", version = "2.14.0", dev_dependency = True, repo_name = "build_bazel_apple_support")
+
 bazel_dep(name = "rules_apple", version = "5.5.0")
 bazel_dep(name = "rules_cc", version = "0.2.31")
 
@@ -21,12 +22,13 @@ bazel_dep(name = "rules_cc", version = "0.2.31")
 bazel_dep(name = "rules_apple_codesign", version = "1.0.0")
 git_override(
     module_name = "rules_apple_codesign",
-    remote = "https://github.com/christian-belloni/rules_apple_codesign.git",
     commit = "d91082e1b4c75c974e1a44fe3cf25c7c2c437bba",
+    remote = "https://github.com/christian-belloni/rules_apple_codesign.git",
 )
 
 # Rust rules (rules_rs wraps a patched rules_rust).
 bazel_dep(name = "rules_rs", version = "0.2.7")
+
 bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
 
 # Foreign-language integration.
@@ -40,7 +42,6 @@ rules_python_config = use_extension("@rules_python//python/extensions:config.bzl
 rules_python_config.explicit_init_py(default = True)
 
 bazel_dep(name = "rules_shell", version = "0.10.0")
-
 bazel_dep(name = "rules_java", version = "10.0.0")
 bazel_dep(name = "rules_android", version = "0.8.3")
 
@@ -333,7 +334,6 @@ register_toolchains("//toolchains/native:all")
 
 register_toolchains("//toolchains/portable:all")
 
-
 # Prebuilt Rust tools (release binaries), used by the default toolchains.
 prebuilt = use_extension("//toolchains:prebuilt_binaries.bzl", "prebuilt_binaries")
 prebuilt.tool(
@@ -356,7 +356,34 @@ prebuilt.tool(
     name = "store_upload_toolchain",
     tool = "store_upload",
 )
-use_repo(prebuilt, "dmg_pack_toolchain", "notary_toolchain", "pkg_pack_toolchain", "secretctl_toolchain", "store_upload_toolchain")
+use_repo(
+    prebuilt,
+    "dmg_pack_toolchain",
+    "dmg_pack_toolchain_aarch64_apple_darwin",
+    "dmg_pack_toolchain_aarch64_unknown_linux_gnu",
+    "dmg_pack_toolchain_x86_64_apple_darwin",
+    "dmg_pack_toolchain_x86_64_pc_windows_gnullvm",
+    "dmg_pack_toolchain_x86_64_unknown_linux_gnu",
+    "notary_toolchain",
+    "notary_toolchain_aarch64_apple_darwin",
+    "notary_toolchain_aarch64_unknown_linux_gnu",
+    "notary_toolchain_x86_64_apple_darwin",
+    "notary_toolchain_x86_64_pc_windows_gnullvm",
+    "notary_toolchain_x86_64_unknown_linux_gnu",
+    "pkg_pack_toolchain",
+    "pkg_pack_toolchain_aarch64_apple_darwin",
+    "pkg_pack_toolchain_aarch64_unknown_linux_gnu",
+    "pkg_pack_toolchain_x86_64_apple_darwin",
+    "pkg_pack_toolchain_x86_64_pc_windows_gnullvm",
+    "pkg_pack_toolchain_x86_64_unknown_linux_gnu",
+    "secretctl_toolchain",
+    "store_upload_toolchain",
+    "store_upload_toolchain_aarch64_apple_darwin",
+    "store_upload_toolchain_aarch64_unknown_linux_gnu",
+    "store_upload_toolchain_x86_64_apple_darwin",
+    "store_upload_toolchain_x86_64_pc_windows_gnullvm",
+    "store_upload_toolchain_x86_64_unknown_linux_gnu",
+)
 
 # Prebuilt uniffi-bindgen binaries, registered for consumers too. The version
 # defaults to this module's version; .bazelrc overrides the toolchain with the

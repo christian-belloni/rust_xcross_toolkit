@@ -15,6 +15,19 @@ use_repo(prebuilt, "pkg_pack_toolchain")
 
 _DEFAULT_URL_TEMPLATE = "https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v{version}/{tool}-{version}-{triple}.tar.gz"
 
+# Platforms with published tool binaries; each gets its own constrained
+# toolchain so remote execution never runs a binary for another platform.
+SUPPORTED_TRIPLES = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-gnullvm",
+    "x86_64-unknown-linux-gnu",
+]
+
+def platform_repo_name(name, triple):
+    return name + "_" + triple.replace("-", "_").replace(".", "_")
+
 def _host_triple(rctx):
     os_name = rctx.os.name.lower()
     arch = rctx.os.arch.lower()
@@ -67,6 +80,7 @@ def _prebuilt_binary_repository_impl(rctx):
             fail("Failed to copy the %s binary: %s" % (tool, result.stderr))
     else:
         rctx.symlink(binary, stable)
+
         # Extracted archives lose the executable bit on some platforms.
         result = rctx.execute(["chmod", "+x", stable])
         if result.return_code != 0:
@@ -138,6 +152,7 @@ _tool_tag = tag_class(
 def _prebuilt_binaries_extension_impl(mctx):
     for module in mctx.modules:
         for tag in module.tags.tool:
+            version = tag.version or module.version
             prebuilt_binary_repository(
                 name = tag.name,
                 tool = tag.tool,
@@ -145,8 +160,20 @@ def _prebuilt_binaries_extension_impl(mctx):
                 triple = tag.triple,
                 url_template = tag.url_template,
                 urls = tag.urls,
-                version = tag.version or module.version,
+                version = version,
             )
+            if tag.triple:
+                continue
+            for triple in SUPPORTED_TRIPLES:
+                prebuilt_binary_repository(
+                    name = platform_repo_name(tag.name, triple),
+                    tool = tag.tool,
+                    sha256s = tag.sha256s,
+                    triple = triple,
+                    url_template = tag.url_template,
+                    urls = tag.urls,
+                    version = version,
+                )
 
 prebuilt_binaries = module_extension(
     implementation = _prebuilt_binaries_extension_impl,

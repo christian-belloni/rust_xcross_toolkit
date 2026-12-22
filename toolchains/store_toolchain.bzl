@@ -32,11 +32,12 @@ store_upload_toolchain = rule(
     doc = "Provides the store upload executable.",
 )
 
-def declare_store_upload_toolchain(name, tags = [], **kwargs):
+def declare_store_upload_toolchain(name, exec_compatible_with = [], tags = [], **kwargs):
     """Declares a `store_upload_toolchain` and its `toolchain()` target.
 
     Args:
         name: Name of the resulting `toolchain` target.
+        exec_compatible_with: Constraints on the execution platform.
         tags: Tags for the `toolchain()` target and its implementation, e.g.
             `["manual"]` to keep wildcard builds from fetching prebuilt
             binaries.
@@ -46,6 +47,7 @@ def declare_store_upload_toolchain(name, tags = [], **kwargs):
     store_upload_toolchain(name = impl_name, tags = tags, **kwargs)
     native.toolchain(
         name = name,
+        exec_compatible_with = exec_compatible_with,
         tags = tags,
         toolchain = ":" + impl_name,
         toolchain_type = STORE_UPLOAD_TOOLCHAIN_TYPE,
