@@ -2,7 +2,8 @@
 #   docker build -f tools/secret_store/Dockerfile -t secret-store .
 #
 # TLS is terminated by the deployment (proxy/ingress), the server speaks HTTP.
-FROM ubuntu:24.04 AS build
+# Match the distroless cc-debian12 runtime's glibc.
+FROM debian:bookworm-slim AS build
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
