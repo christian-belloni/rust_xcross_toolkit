@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.11 (2026-12-21)
+
+- Prebuilt uniffi, packaging and store toolchains are registered per platform and constrained to the OS/CPU of their binary, so remote execution picks the matching binary instead of failing with `Exec format error`
+- `rules_apple_codesign` 1.0.1: the `rcodesign` binary is selected for the execution platform
+
 ## 1.0.10 (2026-12-21)
 
 - The release workflow builds every changed (tool, platform) binary in one matrix capped at 6 concurrent jobs, and one attach job publishes or reuses the assets
