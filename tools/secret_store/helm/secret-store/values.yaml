@@ -2,8 +2,9 @@
 # with an embedded (redb) database and filesystem blob storage on a PVC.
 
 image:
-  repository: secret-store
-  tag: latest
+  repository: ghcr.io/christian-belloni/rust_xcross_toolkit/secret-store
+  # Empty uses v<appVersion>, the tag published by the release workflow.
+  tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 

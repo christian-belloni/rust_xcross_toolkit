@@ -8,11 +8,16 @@ helm install secret-store tools/secret_store/helm/secret-store \
   -n secrets --create-namespace
 ```
 
-The image is not published: build it from the repository root first.
+The chart pulls the image published by the release workflow
+(`ghcr.io/christian-belloni/rust_xcross_toolkit/secret-store:v<appVersion>`).
+If the GHCR package is private, add an `imagePullSecret`. To use a locally built
+image instead:
 
 ```sh
 docker build -f tools/secret_store/Dockerfile -t secret-store:latest .
 # kind/minikube: load it into the cluster
+helm install secret-store tools/secret_store/helm/secret-store \
+  --set image.repository=secret-store --set image.tag=latest
 ```
 
 ## Configuration
@@ -70,8 +75,8 @@ serviceAccount:
 
 | Key | Default | Description |
 | :-- | :-- | :-- |
-| `image.repository` | `secret-store` | Image repository |
-| `image.tag` | `latest` | Image tag |
+| `image.repository` | `ghcr.io/christian-belloni/rust_xcross_toolkit/secret-store` | Image repository |
+| `image.tag` | `""` | Image tag; empty uses `v<appVersion>` |
 | `image.pullPolicy` | `IfNotPresent` | Pull policy |
 | `imagePullSecrets` | `[]` | Pull secrets |
 | `replicaCount` | `1` | Replicas; keep 1 with the embedded database and RWO volume |
