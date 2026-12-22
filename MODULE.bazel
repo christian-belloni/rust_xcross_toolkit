@@ -256,7 +256,7 @@ use_repo(maven_test, "uniffi_test_maven")
 maven_signing = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven_signing.install(
     name = "msix_signing_maven",
-    artifacts = ["net.jsign:jsign-core:7.6"],
+    artifacts = ["net.jsign:jsign-core:7.7"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
 use_repo(maven_signing, "msix_signing_maven")
