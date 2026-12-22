@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.13 (2026-12-22)
+
+- The release workflow publishes a multi-arch container image: amd64 and arm64 are built on native runners and joined into one manifest for the version tag and `latest`
+- Container build fixes: a C/C++ toolchain, architecture-aware bazelisk, and a Debian 12 build stage matching the distroless runtime
+- The Helm chart pulls `ghcr.io/christian-belloni/rust_xcross_toolkit/secret-store:v<appVersion>`
+- `rules_apple_codesign` 1.0.2
+
 ## 1.0.12 (2026-12-22)
 
 - Helm chart for the secret store (`tools/secret_store/helm/secret-store`): Deployment, Service, Ingress, PVC, ServiceAccount, rendered `config.json`, existing Secret and IRSA support

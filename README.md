@@ -28,13 +28,13 @@ the generic signing configuration stays here.
 Add the module to your `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "rust_xcross_toolkit", version = "1.0.12")
+bazel_dep(name = "rust_xcross_toolkit", version = "1.0.13")
 
 # Not on the Bazel Central Registry yet: fetch the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-1.0.12",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.12/rust_xcross_toolkit-1.0.12.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-1.0.13",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.13/rust_xcross_toolkit-1.0.13.tar.gz"],
 )
 
 # rules_apple_codesign is not on the Bazel Central Registry either.

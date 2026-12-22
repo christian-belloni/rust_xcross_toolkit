@@ -1,6 +1,6 @@
 module(
     name = "rust_xcross_toolkit",
-    version = "1.0.12",
+    version = "1.0.13",
     bazel_compatibility = [">=8.7.0"],
 )
 
@@ -19,10 +19,10 @@ bazel_dep(name = "rules_apple", version = "5.5.0")
 bazel_dep(name = "rules_cc", version = "0.2.31")
 
 # Apple codesigning lives in its own module (github.com/christian-belloni/rules_apple_codesign).
-bazel_dep(name = "rules_apple_codesign", version = "1.0.0")
+bazel_dep(name = "rules_apple_codesign", version = "1.0.2")
 git_override(
     module_name = "rules_apple_codesign",
-    commit = "d91082e1b4c75c974e1a44fe3cf25c7c2c437bba",
+    commit = "9acdd4cc4f481d5b4f56b8def85986d8ee58e957",
     remote = "https://github.com/christian-belloni/rules_apple_codesign.git",
 )
 
