@@ -318,7 +318,7 @@ maven_android = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven_android.install(
     name = "uniffi_android_maven",
     aar_import_bzl_label = "@rules_android//rules:rules.bzl",
-    artifacts = ["net.java.dev.jna:jna:5.18.1@aar"],
+    artifacts = ["net.java.dev.jna:jna:5.19.1@aar"],
     repositories = ["https://repo1.maven.org/maven2"],
     use_starlark_android_rules = True,
 )
