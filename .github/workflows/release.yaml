@@ -239,7 +239,9 @@ jobs:
       - release
     if: ${{ always() && needs.release.result == 'success' }}
     permissions:
+      attestations: write
       contents: read
+      id-token: write
       packages: write
     strategy:
       fail-fast: false
@@ -273,6 +275,7 @@ jobs:
           tags: |
             type=raw,value=${{ inputs.tag_name || github.ref_name }}-${{ matrix.arch }}
       - name: Build and push
+        id: push
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -284,6 +287,12 @@ jobs:
           # The Dockerfile builds the server with `bazel build -c opt`.
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - name: Generate artifact attestation
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/secret-store
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
 
   docker_manifest:
     name: Join container manifest
