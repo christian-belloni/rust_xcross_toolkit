@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3 (2026-12-23)
+
+- A top-level `uniffi.toml` now applies to every UniFFI crate in the dependency tree, not only the crate that declares it
+- New `examples/uniffi_tree` regression test for the multi-crate configuration
+
 ## 1.1.2 (2026-12-23)
 
 - Hermetic C libraries for bzip2, lzma and zstd (latest BCR versions), removing their non-hermetic build-script warnings
