@@ -150,7 +150,7 @@ Current helper tools:
 
 ## Known issues / next steps
 
-- **v1.1.0 is published** (source archive + binaries). Releases since 0.6.1
+- **v1.1.1 is published** (source archive + binaries). Releases since 0.6.1
   are cut with `skip_tests=true` while iterating, and the tag-triggered CI
   tests are disabled (re-enable the `v*` trigger in `ci.yaml`); earlier
   test-gated runs failed on `macos-latest` and the iOS simulator job (both

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 (2026-12-23)
+
+- The x86_64 macOS binaries are cross-compiled inside the arm64 macOS job, so the release needs one macOS runner instead of two
+
 ## 1.1.0 (2026-12-23)
 
 - Artifact attestations for container images (per architecture and the joined manifest), freshly built tool binaries and the source archive; unattested binaries are rebuilt before reuse
