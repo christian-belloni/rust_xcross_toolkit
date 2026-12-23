@@ -67,6 +67,15 @@ jobs:
                 echo "$asset has no binaries in $previous; rebuilding"
                 changed=true
               fi
+              # An archive without an attestation cannot be trusted as a
+              # rebuild source; one representative platform file is checked.
+              if [ "$changed" = "false" ]; then
+                attested=$(python3 ci/binaries_changed.py --attested "$GITHUB_REPOSITORY" "$previous" "$asset" "x86_64-unknown-linux-gnu" 2>/dev/null) || attested=false
+                if [ "$attested" != "true" ]; then
+                  echo "$asset is not attested in $previous; rebuilding"
+                  changed=true
+                fi
+              fi
             fi
             if [ "${{ inputs.force_binaries }}" = "true" ]; then
               changed=true

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Prints whether a Rust tool's prebuilt binary must be rebuilt between revisions."""
 
+import os
 import subprocess
 import sys
+import tempfile
 
 # Per binary: the crate hub declared in MODULE.bazel, the inputs that change
 # the binary, and the files that only wire it into a toolchain (compared
@@ -152,7 +154,50 @@ def changed(binary, previous, tag, directory=None):
     )
 
 
+def _run(arguments):
+    return subprocess.run(arguments, capture_output=True, text=True)
+
+
+def attested(repository, tag, asset, triple, run=None):
+    """Returns whether a previous archive of the tool has an attestation.
+
+    Args:
+        repository: owner/name on GitHub.
+        tag: previous release tag.
+        asset: release asset prefix, e.g. "pkg_pack".
+        triple: one platform triple; attestations are created for every
+            archive of a tool, so one representative file is enough.
+        run: command runner (tests inject a fake).
+    """
+    run = run or _run
+    version = tag.removeprefix("v")
+    name = "%s-%s-%s.tar.gz" % (asset, version, triple)
+    with tempfile.TemporaryDirectory() as work:
+        download = run([
+            "gh", "release", "download", tag,
+            "--repo", repository,
+            "--pattern", name,
+            "--dir", work,
+        ])
+        if download.returncode != 0:
+            return False
+        path = os.path.join(work, name)
+        if not os.path.exists(path):
+            return False
+        return run([
+            "gh", "attestation", "verify", path, "--repo", repository,
+        ]).returncode == 0
+
+
 def main():
+    if sys.argv[1:2] == ["--attested"]:
+        if len(sys.argv) != 6:
+            sys.exit(
+                "usage: binaries_changed.py --attested <repository> <tag> <asset> <triple>"
+            )
+        _, repository, tag, asset, triple = sys.argv[1:]
+        print("true" if attested(repository, tag, asset, triple) else "false")
+        return
     if len(sys.argv) != 4:
         sys.exit("usage: binaries_changed.py <binary> <previous-tag> <tag>")
     binary, previous, tag = sys.argv[1:]

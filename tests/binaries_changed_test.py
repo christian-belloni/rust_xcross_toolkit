@@ -4,12 +4,52 @@ import subprocess
 import tempfile
 import unittest
 
-from ci.binaries_changed import changed
+from ci.binaries_changed import attested, changed
 
 GIT = shutil.which("git")
 
 
 @unittest.skipUnless(GIT, "git is required")
+class _Result:
+    def __init__(self, returncode):
+        self.returncode = returncode
+
+
+class AttestedTest(unittest.TestCase):
+    def _download(self, arguments):
+        directory = arguments[arguments.index("--dir") + 1]
+        name = arguments[arguments.index("--pattern") + 1]
+        with open(os.path.join(directory, name), "wb") as f:
+            f.write(b"archive")
+        return _Result(0)
+
+    def test_attested_downloads_and_verifies(self):
+        calls = []
+
+        def run(arguments):
+            calls.append(arguments)
+            if arguments[1:3] == ["release", "download"]:
+                return self._download(arguments)
+            return _Result(0)
+
+        self.assertTrue(attested("owner/repo", "v1.0.0", "tool", "triple", run))
+        self.assertEqual(calls[-1][1:3], ["attestation", "verify"])
+        self.assertTrue(calls[-1][3].endswith("tool-1.0.0-triple.tar.gz"))
+
+    def test_attested_false_when_download_fails(self):
+        self.assertFalse(
+            attested("owner/repo", "v1.0.0", "tool", "triple", lambda arguments: _Result(1))
+        )
+
+    def test_attested_false_when_verification_fails(self):
+        def run(arguments):
+            if arguments[1:3] == ["release", "download"]:
+                return self._download(arguments)
+            return _Result(1)
+
+        self.assertFalse(attested("owner/repo", "v1.0.0", "tool", "triple", run))
+
+
 class BinariesChangedTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
