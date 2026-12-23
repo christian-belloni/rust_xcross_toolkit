@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-23)
+
+- Artifact attestations for container images (per architecture and the joined manifest), freshly built tool binaries and the source archive; unattested binaries are rebuilt before reuse
+- Helm chart for the secret store, with a `/healthz` endpoint, config drift checks and a GHCR image default
+- Prebuilt toolchains are registered per platform and constrained to the execution platform, making remote execution safe
+- `rules_apple_codesign` extracted as a standalone public module for Apple codesigning
+- The release workflow builds every changed binary in one job per platform and publishes multi-arch container images
+
 ## 1.0.15 (2026-12-23)
 
 - Verification release for the container image pipeline with the corrected GHCR permissions; no functional changes

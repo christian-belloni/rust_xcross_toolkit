@@ -329,7 +329,9 @@ jobs:
     if: ${{ always() && needs.docker_image.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
+      attestations: write
       contents: read
+      id-token: write
       packages: write
     steps:
       - uses: docker/setup-buildx-action@v3
@@ -342,6 +344,7 @@ jobs:
           # (a PAT with write:packages).
           password: ${{ secrets.GHCR_TOKEN || github.token }}
       - name: Join amd64 and arm64
+        id: join
         env:
           TAG: ${{ inputs.tag_name || github.ref_name }}
         run: |
@@ -351,3 +354,11 @@ jobs:
             -t "${image}:latest" \
             "${image}:${TAG}-amd64" \
             "${image}:${TAG}-arm64"
+          digest="sha256:$(docker buildx imagetools inspect "${image}:${TAG}" --raw | sha256sum | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Attest the manifest
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/secret-store
+          subject-digest: ${{ steps.join.outputs.digest }}
+          push-to-registry: true
