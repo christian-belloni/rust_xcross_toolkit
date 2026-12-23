@@ -72,12 +72,6 @@ register_toolchains(
     "@default_rust_toolchains//...",
 )
 
-# C bindings for aws-lc (the crate's build script is replaced).
-rules_rust_bindgen = use_extension("@rules_rs//rs:rules_rust_bindgen.bzl", "rules_rust_bindgen")
-use_repo(rules_rust_bindgen, "rules_rust_bindgen")
-
-register_toolchains("@rules_rust_bindgen//:all")
-
 # ---------------------------------------------------------------------------
 # uniffi-bindgen CLI (built from source).
 # ---------------------------------------------------------------------------
