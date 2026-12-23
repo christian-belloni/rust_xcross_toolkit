@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 (2026-12-23)
+
+- Hermetic C libraries for bzip2, lzma and zstd (latest BCR versions), removing their non-hermetic build-script warnings
+- Remote-execution audit: the native store toolchain is constrained to macOS, remote-eligible actions no longer inherit the host shell environment, and `ci/remote_execution_check.py` guards both in CI and in the release preflight
+- CI badge in the README
+
 ## 1.1.1 (2026-12-23)
 
 - The x86_64 macOS binaries are cross-compiled inside the arm64 macOS job, so the release needs one macOS runner instead of two
