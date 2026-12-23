@@ -21,7 +21,7 @@ def _relative_path(path, start):
     parts.extend(path_parts[common:])
     return "/".join(parts)
 
-def stage_crate_root(ctx, crate_name, uniffi_toml = None, udl = None):
+def stage_crate_root(ctx, crate_name, uniffi_toml = None, udls = []):
     """Stages a directory that UniFFI can use as a crate root.
 
     UniFFI's library mode locates `<crate-root>/uniffi.toml` and
@@ -38,13 +38,13 @@ def stage_crate_root(ctx, crate_name, uniffi_toml = None, udl = None):
         ctx: The rule context.
         crate_name: Name of the crate the root belongs to.
         uniffi_toml: Optional `uniffi.toml` file for the crate.
-        udl: Optional UDL file for the crate.
+        udls: UDL files belonging to the crate.
 
     Returns:
         A struct with `path` (the crate root directory) and `files` (the staged
         files), or None when there is nothing to stage.
     """
-    if not uniffi_toml and not udl:
+    if not uniffi_toml and not udls:
         return None
 
     base = ctx.label.name + "/crate_roots/" + crate_name
@@ -55,7 +55,7 @@ def stage_crate_root(ctx, crate_name, uniffi_toml = None, udl = None):
         copy_file_action(ctx, uniffi_toml, out)
         files.append(out)
 
-    if udl:
+    for udl in udls:
         out = ctx.actions.declare_file(base + "/" + udl.basename)
         copy_file_action(ctx, udl, out)
         files.append(out)

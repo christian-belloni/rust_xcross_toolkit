@@ -36,20 +36,45 @@ def _uniffi_bindgen_impl(ctx):
     # UniFFI normally uses `cargo metadata` to find each crate's uniffi.toml and
     # UDL files. There is no Cargo workspace under Bazel, so we stage those
     # crate roots ourselves and hand UniFFI a `[crate-roots]` config instead.
-    root = stage_crate_root(ctx, crate_name, ctx.file.uniffi_toml, ctx.file.udl)
+    root = stage_crate_root(
+        ctx,
+        crate_name,
+        ctx.file.uniffi_toml,
+        [ctx.file.udl] if ctx.file.udl else [],
+    )
     dep_infos = [dep[UniffiInfo] for dep in ctx.attr.deps]
 
-    crate_roots = depset(
-        direct = [(crate_name, root.path)] if root else [],
-        transitive = [dep.crate_roots for dep in dep_infos],
-    )
-    crate_root_files = depset(
-        direct = root.files if root else [],
-        transitive = [dep.crate_root_files for dep in dep_infos],
-    )
+    roots = {}
+    files = []
+    if root:
+        roots[crate_name] = root.path
+        files.extend(root.files)
+    for dep in dep_infos:
+        for (crate, path) in dep.crate_roots.to_list():
+            roots[crate] = path
+        files.extend(dep.crate_root_files.to_list())
+
+    # A top-level uniffi.toml applies to every UniFFI crate in the tree: each
+    # crate root gets the same configuration and keeps its UDL files.
+    if ctx.file.uniffi_toml:
+        for crate in crate_names:
+            if crate == crate_name and root:
+                continue
+            existing = roots.get(crate)
+            udls = [
+                file
+                for file in files
+                if existing and file.dirname == existing and file.basename.endswith(".udl")
+            ]
+            staged = stage_crate_root(ctx, crate, ctx.file.uniffi_toml, udls)
+            roots[crate] = staged.path
+            files.extend(staged.files)
+
+    crate_roots = depset([(crate, path) for (crate, path) in roots.items()])
+    crate_root_files = depset(files)
 
     config = None
-    if root or dep_infos:
+    if crate_roots:
         config = ctx.actions.declare_file(ctx.label.name + "/global.toml")
         write_global_config(ctx, config, crate_roots)
 
@@ -110,7 +135,7 @@ uniffi_bindgen = rule(
         ),
         "uniffi_toml": attr.label(
             allow_single_file = [".toml"],
-            doc = "The crate's uniffi.toml, if any.",
+            doc = "The uniffi.toml of the crate; when set it applies to every UniFFI crate in the dependency tree.",
         ),
         "deps": attr.label_list(
             doc = "Other UniFFI libraries this library depends on.",

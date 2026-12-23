@@ -34,7 +34,7 @@ avoid building the crate twice.
 | <a id="uniffi_bindgen-library"></a>library |  Compiled shared or static library to read UniFFI metadata from.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="uniffi_bindgen-static_library"></a>static_library |  Optional additional static library to expose for native linking (Swift, Android).   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="uniffi_bindgen-udl"></a>udl |  Optional UDL file for legacy UDL-based crates.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
-| <a id="uniffi_bindgen-uniffi_toml"></a>uniffi_toml |  The crate's uniffi.toml, if any.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="uniffi_bindgen-uniffi_toml"></a>uniffi_toml |  The uniffi.toml of the crate; when set it applies to every UniFFI crate in the dependency tree.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 
 
 <a id="uniffi_library"></a>
