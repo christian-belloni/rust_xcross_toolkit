@@ -30,9 +30,9 @@ git_override(
 bazel_dep(name = "rules_rs", version = "0.2.7")
 
 # Hermetic C libraries for crates with non-hermetic build scripts.
-bazel_dep(name = "bzip2", version = "1.0.8.bcr.3")
-bazel_dep(name = "xz", version = "5.4.5.bcr.8")
-bazel_dep(name = "zstd", version = "1.5.7.bcr.1")
+bazel_dep(name = "bzip2", version = "1.0.8.bcr.5")
+bazel_dep(name = "xz", version = "5.4.5.bcr.9")
+bazel_dep(name = "zstd", version = "1.6.0")
 
 bazel_dep(name = "llvm", version = "0.8.28", dev_dependency = True)
 
