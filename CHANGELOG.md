@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.15 (2026-12-23)
+
+- Verification release for the container image pipeline with the corrected GHCR permissions; no functional changes
+
 ## 1.0.14 (2026-12-22)
 
 - Container images get a signed artifact attestation (`actions/attest`) with the `attestations: write` and `id-token: write` permissions

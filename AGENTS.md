@@ -21,13 +21,13 @@ Use **edition 2024** for Rust crates you build with it.
 
 ```starlark
 # MODULE.bazel
-bazel_dep(name = "rust_xcross_toolkit", version = "1.0.14")
+bazel_dep(name = "rust_xcross_toolkit", version = "1.0.15")
 
 # Not on the Bazel Central Registry yet: use the GitHub release archive.
 archive_override(
     module_name = "rust_xcross_toolkit",
-    strip_prefix = "rust_xcross_toolkit-1.0.14",
-    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.14/rust_xcross_toolkit-1.0.14.tar.gz"],
+    strip_prefix = "rust_xcross_toolkit-1.0.15",
+    urls = ["https://github.com/christian-belloni/rust_xcross_toolkit/releases/download/v1.0.15/rust_xcross_toolkit-1.0.15.tar.gz"],
 )
 
 # rules_apple_codesign is not on the Bazel Central Registry either.
