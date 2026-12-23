@@ -49,38 +49,61 @@ TOOLS = {
     },
 }
 
-# Target triple, runner and extra Bazel flags.
+# Runner jobs and the targets each one builds (sequentially).
 PLATFORMS = [
-    {"triple": "aarch64-apple-darwin", "os": "macos-latest", "platform": ""},
     {
-        "triple": "x86_64-apple-darwin",
+        "name": "macos-arm64",
         "os": "macos-latest",
-        "platform": "--platforms=@build_bazel_apple_support//platforms:macos_x86_64",
+        "targets": [
+            {"triple": "aarch64-apple-darwin", "platform": ""},
+            {
+                "triple": "x86_64-apple-darwin",
+                "platform": "--platforms=@build_bazel_apple_support//platforms:macos_x86_64",
+            },
+        ],
     },
-    {"triple": "x86_64-unknown-linux-gnu", "os": "ubuntu-latest", "platform": ""},
-    {"triple": "aarch64-unknown-linux-gnu", "os": "ubuntu-24.04-arm", "platform": ""},
     {
-        "triple": "x86_64-pc-windows-gnullvm",
+        "name": "linux-x86_64",
         "os": "ubuntu-latest",
-        "platform": (
-            "--platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm "
-            "--extra_toolchains=@llvm//toolchain:all "
-            "--@rules_rust//rust/settings:experimental_use_cc_common_link=True"
-        ),
+        "targets": [{"triple": "x86_64-unknown-linux-gnu", "platform": ""}],
+    },
+    {
+        "name": "linux-arm64",
+        "os": "ubuntu-24.04-arm",
+        "targets": [{"triple": "aarch64-unknown-linux-gnu", "platform": ""}],
+    },
+    {
+        "name": "windows-x86_64",
+        "os": "ubuntu-latest",
+        "targets": [
+            {
+                "triple": "x86_64-pc-windows-gnullvm",
+                "platform": (
+                    "--platforms=@rules_rs//rs/platforms:x86_64-pc-windows-gnullvm "
+                    "--extra_toolchains=@llvm//toolchain:all "
+                    "--@rules_rust//rust/settings:experimental_use_cc_common_link=True"
+                ),
+            },
+        ],
     },
 ]
+
+
+def triples():
+    """Every target triple the release builds."""
+    return [target["triple"] for platform in PLATFORMS for target in platform["targets"]]
 
 
 def platform_matrix(changed):
     """The matrix include entries for every platform with changed tools."""
     if not changed:
         # GitHub rejects an empty matrix include.
-        return [{"triple": "", "os": "ubuntu-latest", "platform": "", "skip": True}]
+        return [{"name": "none", "os": "ubuntu-latest", "targets": "[]", "skip": True}]
     return [
         {
-            "triple": platform["triple"],
+            "name": platform["name"],
             "os": platform["os"],
-            "platform": platform["platform"],
+            "targets": json.dumps(platform["targets"], separators=(",", ":")),
             "skip": False,
         }
         for platform in PLATFORMS

@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from binaries import PLATFORMS, TOOLS
+from binaries import TOOLS, triples
 
 
 def download_previous(tag, repository, directory, asset):
@@ -36,8 +36,8 @@ def main():
     missing = []
     for tool, info in TOOLS.items():
         if tool in changed:
-            for platform in PLATFORMS:
-                expected = "%s-%s-%s.tar.gz" % (info["asset"], version, platform["triple"])
+            for triple in triples():
+                expected = "%s-%s-%s.tar.gz" % (info["asset"], version, triple)
                 if not os.path.exists(os.path.join(dist, expected)):
                     missing.append(expected)
         elif previous:

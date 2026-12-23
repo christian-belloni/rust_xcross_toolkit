@@ -182,11 +182,11 @@ jobs:
               --verify-tag
           fi
 
-  # One matrix builds every changed (tool, platform) pair; max-parallel bounds
-  # runner usage. The attach job reuses the previous release's assets for tools
-  # that did not change.
+  # One job per runner: each builds its targets sequentially, so runner usage
+  # is bounded by the matrix. The attach job reuses the previous release's
+  # assets for tools that did not change.
   binaries:
-    name: Binaries (${{ matrix.triple }})
+    name: Binaries (${{ matrix.name }})
     needs:
       - detect_changes
       - release
@@ -200,7 +200,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.detect_changes.outputs.platforms) }}
     steps:
@@ -222,8 +222,7 @@ jobs:
           TAG: ${{ inputs.tag_name || github.ref_name }}
         run: >-
           python3 ci/build_binaries.py
-          --triple "${{ matrix.triple }}"
-          --platform="${{ matrix.platform }}"
+          --targets '${{ matrix.targets }}'
           --changed "$CHANGED" --tag "$TAG" --dist dist
       # Only the archives built here are attested; the attach job also copies
       # the previous release's assets and must not claim new provenance.
@@ -235,7 +234,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !matrix.skip }}
         with:
-          name: binary-${{ matrix.triple }}
+          name: binary-${{ matrix.name }}
           path: dist/*.tar.gz
           if-no-files-found: ignore
 
