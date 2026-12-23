@@ -4,12 +4,51 @@ import subprocess
 import tempfile
 import unittest
 
-from ci.binaries_changed import attested, changed
+from ci.binaries_changed import attested, changed, image_changed
 
 GIT = shutil.which("git")
 
 
 @unittest.skipUnless(GIT, "git is required")
+class ImageChangedTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        subprocess.run(["git", "init", "-q"], cwd=self.dir, check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=self.dir, check=True)
+        subprocess.run(["git", "config", "user.name", "T"], cwd=self.dir, check=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def commit(self, message):
+        subprocess.run(["git", "add", "-A"], cwd=self.dir, check=True)
+        subprocess.run(["git", "commit", "-qm", message], cwd=self.dir, check=True)
+
+    def write(self, path, content):
+        full = os.path.join(self.dir, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(content)
+
+    def test_rebuild_when_the_server_changes(self):
+        self.write("MODULE.bazel", "module(name = \"test\")\n")
+        self.commit("one")
+        subprocess.run(["git", "tag", "v1"], cwd=self.dir, check=True)
+        self.write("tools/secret_store/src/main.rs", "fn main() {}\n")
+        self.commit("two")
+        subprocess.run(["git", "tag", "v2"], cwd=self.dir, check=True)
+        self.assertTrue(image_changed("v1", "v2", self.dir))
+
+    def test_reuse_for_unrelated_changes(self):
+        self.write("MODULE.bazel", "module(name = \"test\")\n")
+        self.commit("one")
+        subprocess.run(["git", "tag", "v1"], cwd=self.dir, check=True)
+        self.write("docs/secret_store.md", "docs\n")
+        self.commit("two")
+        subprocess.run(["git", "tag", "v2"], cwd=self.dir, check=True)
+        self.assertFalse(image_changed("v1", "v2", self.dir))
+
+
 class _Result:
     def __init__(self, returncode):
         self.returncode = returncode

@@ -126,6 +126,9 @@ Current helper tools:
   usage is bounded by the platform matrix. A single attach job either uploads
   the built archives or copies the previous release's assets under the new
   version names (`ci/attach_binaries.py`). `force_binaries=true` overrides.
+- The container image is rebuilt only when its inputs change
+  (`ci/binaries_changed.py --image`); otherwise the previous manifest is
+  retagged for the new version. `force_image=true` overrides.
 - **Before every release:**
   1. **Security audit of the whole library**: crypto, authentication, secrets
      handling, path validation, action cache exposure. Report critical issues

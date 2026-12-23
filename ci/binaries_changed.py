@@ -154,6 +154,32 @@ def changed(binary, previous, tag, directory=None):
     )
 
 
+# Inputs that affect the published container image.
+IMAGE_PATHS = [
+    ".bazelrc",
+    ".bazelversion",
+    "MODULE.bazel",
+    "MODULE.bazel.lock",
+    "rust_xcross_toolkit",
+    "toolchains",
+    "tools/secret_store/BUILD",
+    "tools/secret_store/Cargo.lock",
+    "tools/secret_store/Cargo.toml",
+    "tools/secret_store/Dockerfile",
+    "tools/secret_store/container-config.json",
+    "tools/secret_store/src",
+]
+
+
+def image_changed(previous, tag, directory=None):
+    """Returns whether the container image inputs changed between revisions."""
+    if not previous or _git(["rev-parse", "-q", "--verify", previous], directory).returncode != 0:
+        return True
+    return _git(
+        ["diff", "--quiet", previous, tag, "--", *IMAGE_PATHS], directory
+    ).returncode != 0
+
+
 def _run(arguments):
     return subprocess.run(arguments, capture_output=True, text=True)
 
@@ -190,6 +216,11 @@ def attested(repository, tag, asset, triple, run=None):
 
 
 def main():
+    if sys.argv[1:2] == ["--image"]:
+        if len(sys.argv) != 4:
+            sys.exit("usage: binaries_changed.py --image <previous-tag> <tag>")
+        print("true" if image_changed(sys.argv[2], sys.argv[3]) else "false")
+        return
     if sys.argv[1:2] == ["--attested"]:
         if len(sys.argv) != 6:
             sys.exit(
