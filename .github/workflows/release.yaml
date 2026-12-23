@@ -248,6 +248,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
+        if: ${{ needs.detect_changes.outputs.changed_tools != '' }}
         continue-on-error: true
         with:
           merge-multiple: true
