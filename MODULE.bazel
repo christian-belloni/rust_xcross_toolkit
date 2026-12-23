@@ -29,6 +29,11 @@ git_override(
 # Rust rules (rules_rs wraps a patched rules_rust).
 bazel_dep(name = "rules_rs", version = "0.2.7")
 
+# Hermetic C libraries for crates with non-hermetic build scripts.
+bazel_dep(name = "bzip2", version = "1.0.8.bcr.3")
+bazel_dep(name = "xz", version = "5.4.5.bcr.8")
+bazel_dep(name = "zstd", version = "1.5.7.bcr.1")
+
 bazel_dep(name = "llvm", version = "0.8.28", dev_dependency = True)
 
 # Foreign-language integration.
@@ -67,10 +72,33 @@ register_toolchains(
     "@default_rust_toolchains//...",
 )
 
+# C bindings for aws-lc (the crate's build script is replaced).
+rules_rust_bindgen = use_extension("@rules_rs//rs:rules_rust_bindgen.bzl", "rules_rust_bindgen")
+use_repo(rules_rust_bindgen, "rules_rust_bindgen")
+
+register_toolchains("@rules_rust_bindgen//:all")
+
 # ---------------------------------------------------------------------------
 # uniffi-bindgen CLI (built from source).
 # ---------------------------------------------------------------------------
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+
+# Replace non-hermetic C build scripts with hermetic BCR libraries.
+crate.annotation(
+    crate = "bzip2-sys",
+    gen_build_script = "off",
+    link_deps = ["@bzip2//:bz2"],
+)
+crate.annotation(
+    crate = "lzma-sys",
+    gen_build_script = "off",
+    link_deps = ["@xz//:lzma"],
+)
+crate.annotation(
+    crate = "zstd-sys",
+    gen_build_script = "off",
+    link_deps = ["@zstd"],
+)
 crate.from_cargo(
     name = "rust_xcross_toolkit_uniffi_bindgen_crates",
     cargo_lock = "//tools/uniffi_bindgen:Cargo.lock",
