@@ -127,6 +127,42 @@ contract-version error. Two options:
 The exact triples are listed in the `crate.from_cargo(platform_triples = ...)`
 call in `MODULE.bazel`. Add every triple that participates in your build.
 
+## Remote execution
+
+The rules are remote-execution safe where the work is portable:
+
+- **Execution platforms must declare `@platforms//os` and `@platforms//cpu`.**
+  Toolchain resolution matches those constraints; an exec platform without
+  them cannot select the right prebuilt binary.
+- Prebuilt toolchains (UniFFI bindgen, packaging, store, `codesign`) are
+  registered once per platform and constrained to the OS/CPU of their binary.
+  Source-built variants compile for the exec platform instead.
+- Apple **native** packaging is constrained to macOS execution; the portable
+  variant (`pkg_pack`, `dmg_pack`, `rcodesign`) runs anywhere.
+- Signing with a keychain identity, notarization and store publishing are
+  marked `no-remote`: they need local credentials or network state and stay
+  on the invoking machine by design.
+- Native DMG creation with `hdiutil` may need `--strategy=MacosDmg=local`; use
+  the portable `dmg_pack` backend to keep it remote.
+- App Store publishing through `altool` is macOS-only.
+
+Do not rely on the invoking machine's environment. Prefer
+`--action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (or
+the equivalent `--repo_env`) over inheriting it, and pass credentials through
+files or named environment variables.
+
+A typical remote configuration:
+
+```starlark
+build:remote --remote_executor=grpcs://remote.example.com
+build:remote --remote_cache=grpcs://remote.example.com
+build:remote --extra_execution_platforms=//platforms:linux_x86_64
+build:remote --action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+```
+
+`ci/remote_execution_check.py` fails when a rule action inherits the shell
+environment (`use_default_shell_env`) without being marked `no-remote`.
+
 ## Troubleshooting
 
 - **"No matching toolchain found"**: `register_toolchains(...)` is missing, or

@@ -11,6 +11,8 @@ declare_macos_packaging_toolchain(
 
 declare_store_upload_toolchain(
     name = "store_upload",
+    # The prebuilt binary is the host macOS one.
+    exec_compatible_with = ["@platforms//os:macos"],
     tags = ["manual"],
     upload = "@store_upload_toolchain//:store_upload",
 )

@@ -33,6 +33,7 @@ DRY_RUN=0
 BINARIES_ONLY=""
 VERSION=""
 SKIP_CHART=0
+SKIP_RE_CHECK=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
@@ -47,8 +48,11 @@ while [ $# -gt 0 ]; do
         --skip-chart)
             SKIP_CHART=1
             ;;
+        --skip-re-check)
+            SKIP_RE_CHECK=1
+            ;;
         *)
-            echo "usage: $0 [--dry-run] [--version <x.y.z>] [--skip-chart] [--binaries-only <tag>]" >&2
+            echo "usage: $0 [--dry-run] [--version <x.y.z>] [--skip-chart] [--skip-re-check] [--binaries-only <tag>]" >&2
             exit 2
             ;;
     esac
@@ -120,6 +124,9 @@ if [ "$DRY_RUN" = 0 ] && [ -z "$BINARIES_ONLY" ]; then
     [ -z "$(git rev-parse -q --verify "refs/tags/$TAG")" ] || { echo "$TAG already exists" >&2; exit 1; }
     if [ "$SKIP_CHART" = 0 ]; then
         tools/secret_store/helm/check.sh
+    fi
+    if [ "$SKIP_RE_CHECK" = 0 ]; then
+        python3 ci/remote_execution_check.py
     fi
 fi
 

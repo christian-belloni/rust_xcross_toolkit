@@ -48,6 +48,14 @@ jobs:
           //examples/macos_app:package_test
           --test_output=errors
 
+  remote-execution:
+    name: Remote execution audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check for host-dependent actions
+        run: python3 ci/remote_execution_check.py
+
   helm:
     name: Helm chart
     runs-on: ubuntu-latest

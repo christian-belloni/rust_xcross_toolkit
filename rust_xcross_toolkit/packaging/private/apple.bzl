@@ -109,7 +109,6 @@ def _extract_payload(ctx, toolchain, archive):
         arguments = [args],
         outputs = [payload],
         mnemonic = "MacosPayloadExtract",
-        use_default_shell_env = True,
         progress_message = "Extracting macOS application for %{label}",
     )
     return payload
@@ -151,7 +150,6 @@ def _verify_payload(ctx, toolchain, payload, verify):
         arguments = [args],
         outputs = [stamp],
         mnemonic = "MacosCodesignVerify",
-        use_default_shell_env = True,
         progress_message = "Verifying macOS application signature for %{label}",
     )
     return stamp
@@ -199,7 +197,6 @@ def _macos_pkg_impl(ctx):
         arguments = [assemble_args],
         outputs = [unsigned, work],
         mnemonic = "MacosPkgAssemble",
-        use_default_shell_env = True,
         progress_message = "Assembling macOS installer for %{label}",
     )
 
@@ -313,7 +310,6 @@ def _macos_dmg_impl(ctx):
         arguments = [args],
         outputs = [out, work],
         mnemonic = "MacosDmg",
-        use_default_shell_env = True,
         progress_message = "Building macOS disk image for %{label}",
     )
 

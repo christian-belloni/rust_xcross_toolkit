@@ -7,6 +7,8 @@ and [packaging_toolchain.md](packaging_toolchain.md).
 
 ## Setup
 
+For remote execution, see [toolchains.md](toolchains.md#remote-execution).
+
 The toolkit registers its packaging toolchains, so consumers normally register
 nothing:
 

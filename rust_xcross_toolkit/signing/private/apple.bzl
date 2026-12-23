@@ -69,7 +69,6 @@ def _notarize_impl(ctx):
             arguments = [check_args],
             outputs = [ready],
             mnemonic = "MacosNotarizationCheck",
-            use_default_shell_env = True,
             progress_message = "Checking notarization readiness of %{label}",
         )
         check = [ready]
