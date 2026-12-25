@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1 (2026-12-25)
+
+- Fix the dashboard login dropping the `session` cookie: `Set-Cookie` headers are now appended to a `HeaderMap` instead of an array of tuples (axum's array `IntoResponseParts` inserts, so the `csrf` cookie replaced the `session` one)
+- Regression test for the cookie headers
+
 ## 2.0.0 (2026-12-25)
 
 - **Breaking**: updated to `rules_apple_codesign` 2.0.0, which uses the portable `rcodesign` backend on every host; the native Apple `codesign`/`productsign` backend and keychain identities are gone
