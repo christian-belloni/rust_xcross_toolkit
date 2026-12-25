@@ -179,8 +179,8 @@ def _sign_macos_impl(ctx):
     package = ctx.attr.package[AppPackageInfo]
     signing = ctx.attr.signing[SigningInfo]
 
-    if not signing.certificate and not signing.identity:
-        fail("sign_macos '%s' requires a certificate or identity in the signing configuration" % ctx.label.name)
+    if not signing.certificate:
+        fail("sign_macos '%s' requires a certificate in the signing configuration" % ctx.label.name)
 
     artifact = package.artifact
     extension = "." + artifact.extension if artifact.extension else ""
@@ -189,7 +189,6 @@ def _sign_macos_impl(ctx):
     args = ctx.actions.args()
     args.add("--input", artifact)
     args.add("--output", out)
-    args.add("--identity", signing.identity)
     inputs = [artifact]
     if signing.certificate:
         args.add("--certificate", signing.certificate)
@@ -200,8 +199,6 @@ def _sign_macos_impl(ctx):
         inputs.append(signing.password_file)
     if signing.password_env:
         args.add("--password-env", signing.password_env)
-    if signing.extra.get("keychain"):
-        args.add("--keychain", signing.extra["keychain"])
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
     if _notarizing(ctx):

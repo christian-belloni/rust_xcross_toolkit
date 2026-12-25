@@ -38,20 +38,21 @@ archive_override(
 )
 
 # rules_apple_codesign is not on the Bazel Central Registry either.
-bazel_dep(name = "rules_apple_codesign", version = "1.0.0")
+bazel_dep(name = "rules_apple_codesign", version = "2.0.0")
 
 archive_override(
     module_name = "rules_apple_codesign",
-    strip_prefix = "rules_apple_codesign-1.0.0",
-    urls = ["https://github.com/christian-belloni/rules_apple_codesign/releases/download/v1.0.0/rules_apple_codesign-1.0.0.tar.gz"],
+    strip_prefix = "rules_apple_codesign-2.0.0",
+    urls = ["https://github.com/christian-belloni/rules_apple_codesign/releases/download/v2.0.0/rules_apple_codesign-2.0.0.tar.gz"],
 )
 ```
 
 No toolchain registration is needed: the toolkit registers a prebuilt
 `uniffi-bindgen` toolchain for the current release, plus its packaging and store
-toolchains. For packaging, `//toolchains/native` (native Apple `codesign`,
-macOS only) is preferred over `//toolchains/portable` (prebuilt `rcodesign`,
-`pkg_pack` and `dmg_pack`, any host).
+toolchains. For packaging, `//toolchains/native` (host Apple tools, macOS only)
+is preferred over `//toolchains/portable` (prebuilt `pkg_pack`, `dmg_pack`
+and `notary`, any host). Codesigning always uses `rcodesign` from
+`rules_apple_codesign`.
 
 - To build the CLI from source instead (for example on a host without a
   prebuilt binary), register

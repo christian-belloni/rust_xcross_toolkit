@@ -53,12 +53,12 @@ archive_override(
 )
 
 # rules_apple_codesign is not on the Bazel Central Registry either.
-bazel_dep(name = "rules_apple_codesign", version = "1.0.0")
+bazel_dep(name = "rules_apple_codesign", version = "2.0.0")
 
 archive_override(
     module_name = "rules_apple_codesign",
-    strip_prefix = "rules_apple_codesign-1.0.0",
-    urls = ["https://github.com/christian-belloni/rules_apple_codesign/releases/download/v1.0.0/rules_apple_codesign-1.0.0.tar.gz"],
+    strip_prefix = "rules_apple_codesign-2.0.0",
+    urls = ["https://github.com/christian-belloni/rules_apple_codesign/releases/download/v2.0.0/rules_apple_codesign-2.0.0.tar.gz"],
 )
 ```
 
@@ -141,7 +141,7 @@ apple_signing(
     secrets = "@app_secrets",
 )
 
-apple_signing_config(name = "app_signing", identity = "Developer ID Application: Example", signing = ":apple_material")
+apple_signing_config(name = "app_signing", signing = ":apple_material")
 
 android_signing(name = "android_material", key_alias = "upload", secrets = "@app_secrets")
 android_signing_config_from_secrets(name = "android_signing", signing = ":android_material")
@@ -207,7 +207,6 @@ load("//rust_xcross_toolkit/signing:config.bzl", "signing_config")
 signing_config(
     name = "app_signing",
     certificate = "signing/test.p12",
-    identity = "Codesign Test",
     # Prefer password_file/password_path over the environment.
     password_env = "MACOS_SIGNING_PASSWORD",
     timestamp_url = "none",
@@ -231,10 +230,10 @@ sign_msix(name = "msix_signed", package = ":hello_msix", signing = ":msix_signin
 
 `macos_pkg` and `macos_dmg` also accept `application_signing` (re-sign the app
 payload before packaging) and, for `macos_pkg`, `signing` for the installer.
-The Apple signer works through either the native `codesign` or the portable
-`rcodesign` toolchain; the rule sees the same normalized CLI. Signing actions
-are `no-cache`/`no-remote`, and passwords are read from a file or a named
-environment variable, never from argv.
+The Apple signer always uses the portable `rcodesign` backend from
+`rules_apple_codesign`; signing actions are `no-cache`/`no-remote`, and
+passwords are read from a file or a named environment variable, never from
+argv.
 
 One practical limit: `productsign` requires a real Developer ID Installer
 identity, so a throwaway code-signing certificate can sign the app payload but

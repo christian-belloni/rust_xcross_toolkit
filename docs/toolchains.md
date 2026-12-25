@@ -137,11 +137,13 @@ The rules are remote-execution safe where the work is portable:
 - Prebuilt toolchains (UniFFI bindgen, packaging, store, `codesign`) are
   registered once per platform and constrained to the OS/CPU of their binary.
   Source-built variants compile for the exec platform instead.
-- Apple **native** packaging is constrained to macOS execution; the portable
-  variant (`pkg_pack`, `dmg_pack`, `rcodesign`) runs anywhere.
-- Signing with a keychain identity, notarization and store publishing are
-  marked `no-remote`: they need local credentials or network state and stay
-  on the invoking machine by design.
+- Apple **native** packaging (host `pkgbuild`, `productbuild`, `hdiutil`) is
+  constrained to macOS execution; the portable variant (`pkg_pack`,
+  `dmg_pack`, `notary`) runs anywhere. Codesigning uses `rcodesign` through
+  `rules_apple_codesign` on every host.
+- Signing, notarization and store publishing are marked `no-remote`: they
+  need local credentials or network state and stay on the invoking machine by
+  design.
 - Native DMG creation with `hdiutil` may need `--strategy=MacosDmg=local`; use
   the portable `dmg_pack` backend to keep it remote.
 - App Store publishing through `altool` is macOS-only.

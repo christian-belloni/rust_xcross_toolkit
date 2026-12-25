@@ -25,8 +25,8 @@ def signing_info_from_apple(apple):
     """
     return SigningInfo(
         certificate = apple.certificate,
-        extra = {"keychain": apple.keychain},
-        identity = apple.identity,
+        extra = {},
+        identity = "",
         password_env = apple.password_env,
         password_file = apple.password_file,
         password_path = apple.password_path,

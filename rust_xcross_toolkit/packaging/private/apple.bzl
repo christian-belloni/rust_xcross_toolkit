@@ -80,7 +80,6 @@ ios_package = rule(
 
 def _codesign_args(ctx, args, signing, inputs):
     """Adds the normalized codesign wrapper arguments for a SigningInfo."""
-    args.add("--identity", signing.identity)
     if signing.certificate:
         args.add("--certificate", signing.certificate)
         inputs.append(signing.certificate)
@@ -90,8 +89,6 @@ def _codesign_args(ctx, args, signing, inputs):
         inputs.append(signing.password_file)
     if signing.password_env:
         args.add("--password-env", signing.password_env)
-    if signing.extra.get("keychain"):
-        args.add("--keychain", signing.extra["keychain"])
     if signing.timestamp_url:
         args.add("--timestamp-url", signing.timestamp_url)
     if ctx.attr._notarizing[BuildSettingInfo].value:
@@ -115,8 +112,8 @@ def _extract_payload(ctx, toolchain, archive):
 
 def _sign_payload(ctx, toolchain, payload, signing):
     """Re-signs the payload through the toolchain's codesign wrapper."""
-    if not signing.identity:
-        fail("%s: application signing identity is required" % ctx.label.name)
+    if not signing.certificate:
+        fail("%s: application signing certificate is required" % ctx.label.name)
     signed = ctx.actions.declare_directory(ctx.label.name + "/payload_signed")
     args = ctx.actions.args()
     args.add("--input", payload.path)
@@ -203,8 +200,8 @@ def _macos_pkg_impl(ctx):
     # 5. Optionally sign the product archive.
     if product_signing:
         signing = product_signing[SigningInfo]
-        if not signing.identity:
-            fail("macos_pkg '%s': signing identity is required" % ctx.label.name)
+        if not signing.certificate:
+            fail("macos_pkg '%s': signing certificate is required" % ctx.label.name)
         product_args = ctx.actions.args()
         product_args.add("--input", unsigned.path)
         product_args.add("--output", out.path)

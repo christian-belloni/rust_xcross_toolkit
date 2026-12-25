@@ -29,13 +29,13 @@ signing_config = rule(
     attrs = {
         "certificate": attr.label(
             allow_single_file = True,
-            doc = "PKCS#12 certificate or platform key material. Omit to use the keychain.",
+            doc = "PKCS#12 certificate or platform key material.",
         ),
         "identity": attr.string(
             doc = "Signing identity, e.g. the certificate subject common name.",
         ),
         "keychain": attr.string(
-            doc = "Keychain holding the identity; the default search list when empty.",
+            doc = "Deprecated: Apple codesigning no longer uses a keychain.",
         ),
         "password_env": attr.string(
             default = "SIGNING_CERT_PASSWORD",

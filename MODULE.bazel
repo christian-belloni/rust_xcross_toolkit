@@ -19,10 +19,10 @@ bazel_dep(name = "rules_apple", version = "5.5.0")
 bazel_dep(name = "rules_cc", version = "0.2.31")
 
 # Apple codesigning lives in its own module (github.com/christian-belloni/rules_apple_codesign).
-bazel_dep(name = "rules_apple_codesign", version = "1.0.3")
+bazel_dep(name = "rules_apple_codesign", version = "2.0.0")
 git_override(
     module_name = "rules_apple_codesign",
-    commit = "9ac911cb3b865edf97e5c6fa779a2efda7602029",
+    commit = "a1728e7aa306baeb1c4ace625e47e4b514b1dfb8",
     remote = "https://github.com/christian-belloni/rules_apple_codesign.git",
 )
 

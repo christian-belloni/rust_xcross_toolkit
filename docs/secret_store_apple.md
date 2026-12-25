@@ -110,7 +110,7 @@ Turns extracted Apple signing material into AppleSigningInfo and SigningInfo.
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="apple_signing_config-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="apple_signing_config-identity"></a>identity |  Signing identity (certificate common name), used by the native codesign.   | String | optional |  `""`  |
+| <a id="apple_signing_config-identity"></a>identity |  Deprecated: no longer used by Apple codesigning (rcodesign uses the certificate).   | String | optional |  `""`  |
 | <a id="apple_signing_config-password_env"></a>password_env |  Environment variable holding the certificate password, when there is no password file.   | String | optional |  `"SIGNING_CERT_PASSWORD"`  |
 | <a id="apple_signing_config-role"></a>role |  Certificate to expose.   | String | optional |  `"application"`  |
 | <a id="apple_signing_config-signing"></a>signing |  An apple_signing target.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |

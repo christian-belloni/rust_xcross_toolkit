@@ -1,8 +1,8 @@
 load("//toolchains:packaging_toolchain.bzl", "declare_android_packaging_toolchain", "declare_macos_packaging_toolchain", "declare_msix_toolchain")
 load("//toolchains:store_toolchain.bzl", "declare_store_upload_toolchain")
 
-# The native macOS packaging toolchain: Apple's codesign and the host
-# pkgbuild/productbuild/hdiutil.
+# The native macOS packaging toolchain: the host pkgbuild/productbuild/hdiutil
+# and notarytool (codesigning itself is rcodesign via rules_apple_codesign).
 # Register everything with: register_toolchains("//toolchains/native:all")
 declare_macos_packaging_toolchain(
     name = "macos_packaging",

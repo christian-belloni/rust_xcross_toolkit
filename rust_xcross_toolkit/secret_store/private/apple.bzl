@@ -332,8 +332,6 @@ def _apple_signing_config_impl(ctx):
         ))
     apple = _AppleCodesignInfo(
         certificate = certificate,
-        identity = ctx.attr.identity,
-        keychain = "",
         password_env = ctx.attr.password_env,
         password_file = password,
         password_path = password.path if password else "",
@@ -345,7 +343,7 @@ apple_signing_config = rule(
     implementation = _apple_signing_config_impl,
     attrs = {
         "identity": attr.string(
-            doc = "Signing identity (certificate common name), used by the native codesign.",
+            doc = "Deprecated: no longer used by Apple codesigning (rcodesign uses the certificate).",
         ),
         "password_env": attr.string(
             default = "SIGNING_CERT_PASSWORD",

@@ -54,7 +54,8 @@ bazel run --config=android_arm64 //examples/android_app:play_status_summary
   (`deploy/*/toolchain.bzl`). Apple tools resolve through
   `/usr/bin/xcrun --find <tool>`; `pkgutil`/`hdiutil` fall back to system paths.
 - **Secrets.** Prefer `password_path` (file read at execution, never an action
-  input) over `--action_env`; keychain-based Apple signing is supported. Actions
+  input) over `--action_env`; Apple codesigning is `rcodesign` with a PKCS#12
+  certificate from `rules_apple_codesign` (no keychain identities). Actions
   that touch secrets are `no-cache`/`no-remote`.
 - **Every packaging rule returns `AppPackageInfo`** (`artifact`, `metadata`,
   `platform`); `metadata["artifact_kind"]` is the discriminator

@@ -12,13 +12,12 @@ For remote execution, see [toolchains.md](toolchains.md#remote-execution).
 The toolkit registers its packaging toolchains, so consumers normally register
 nothing:
 
-- `//toolchains/native` signs with Apple's `codesign`; it is restricted to
-  macOS execution.
-- `//toolchains/portable` uses the prebuilt `rcodesign`, `pkg_pack` and
-  `dmg_pack`, so it has no execution constraint and works on any host. It is
-  registered after the native one, so macOS prefers `codesign`.
-  `//toolchains/portable_source_built` builds the tools from source instead
-  (used by this repository).
+- `//toolchains/native` runs on macOS and uses the host Apple tools
+  (`pkgbuild`, `productbuild`, `hdiutil`, `notarytool`).
+- `//toolchains/portable` uses the prebuilt `pkg_pack`, `dmg_pack`,
+  `notary` and `store_upload`, so it has no execution constraint and works on
+  any host. `//toolchains/portable_source_built` builds those tools from
+  source instead (used by this repository).
 
 Register one explicitly from the **root** module to override them:
 
@@ -30,11 +29,12 @@ register_toolchains("@rust_xcross_toolkit//toolchains/portable:all")
 register_toolchains("@rust_xcross_toolkit//toolchains/portable_source_built:all")
 ```
 
-Both expose the same normalized `codesign` wrapper (see
-`tools/codesign`), so rules never see the difference between the two
-backends. The packaging executables (`pkgbuild`, `productbuild`, `hdiutil`,
-the notarization wrapper) are resolved through `xcrun --find`, falling back to
-system paths for OS tools, so packaging runs on a macOS host.
+Codesigning itself is always done by `rcodesign` through the
+[rules_apple_codesign](https://github.com/christian-belloni/rules_apple_codesign)
+module (there is no native Apple `codesign` backend); Apple's own `codesign`
+is not used. Native packaging resolves its executables through
+`xcrun --find`, falling back to system paths for OS tools, so it runs on a
+macOS host.
 
 ## Build flags
 
@@ -98,16 +98,16 @@ macos_dmg(
 ## Signing
 
 Apple signing uses the shared `signing_config` from
-`//rust_xcross_toolkit/signing:config.bzl` (certificate or keychain identity,
-password from `password_env` or `password_path`):
+`//rust_xcross_toolkit/signing:config.bzl` (a PKCS#12 certificate and its
+password from `password_env`, `password_file` or `password_path`):
 
 ```starlark
 load("@rust_xcross_toolkit//rust_xcross_toolkit/signing:config.bzl", "signing_config")
 
 signing_config(
     name = "signing",
-    identity = "Developer ID Installer: Example Corp (TEAMID1234)",
-    keychain = "login.keychain-db",
+    certificate = "signing/developer-id-installer.p12",
+    password_path = "signing/password",
 )
 
 macos_pkg(name = "app_pkg", application = ":app", signing = ":signing")
@@ -120,13 +120,13 @@ packaged artifact through the same wrapper:
 sign_macos(name = "pkg_signed", package = ":app_pkg", signing = ":signing")
 ```
 
-The native backend can sign with a keychain identity alone; the portable
-`rcodesign` backend needs a certificate file (`.p12`) and its password, so
-prefer `certificate` + `password_path` (or `password_env`) when the portable
-toolchain may be selected. When timestamping is enabled, rcodesign signs in
-its notarization mode (hardened runtime on every nested binary, Developer ID
-certificate required); `timestamp_url = "none"` keeps signing hermetic for
-tests and still enables the hardened runtime.
+Signing always uses the `rcodesign` backend, so it needs a certificate file
+(`.p12`) and its password: use `certificate` + `password_path` (or
+`password_env`). The `identity` and `keychain` attributes are no longer used.
+When timestamping is enabled, rcodesign signs in its notarization mode
+(hardened runtime on every nested binary, Developer ID certificate required);
+`timestamp_url = "none"` keeps signing hermetic for tests and still enables
+the hardened runtime.
 
 See [credentials.md](credentials.md) for the certificate sources.
 

@@ -21,9 +21,9 @@ Declares signing credentials (certificate, identity and password source).
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="signing_config-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="signing_config-certificate"></a>certificate |  PKCS#12 certificate or platform key material. Omit to use the keychain.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="signing_config-certificate"></a>certificate |  PKCS#12 certificate or platform key material.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="signing_config-identity"></a>identity |  Signing identity, e.g. the certificate subject common name.   | String | optional |  `""`  |
-| <a id="signing_config-keychain"></a>keychain |  Keychain holding the identity; the default search list when empty.   | String | optional |  `""`  |
+| <a id="signing_config-keychain"></a>keychain |  Deprecated: Apple codesigning no longer uses a keychain.   | String | optional |  `""`  |
 | <a id="signing_config-password_env"></a>password_env |  Environment variable holding the certificate password. Pass it with --action_env.   | String | optional |  `"SIGNING_CERT_PASSWORD"`  |
 | <a id="signing_config-password_file"></a>password_file |  Password file passed as an action input (e.g. from the secret store); overrides password_path.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="signing_config-password_path"></a>password_path |  Path to a password file read at execution time; overrides the global flag.   | String | optional |  `""`  |
