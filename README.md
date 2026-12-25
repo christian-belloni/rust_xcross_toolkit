@@ -89,6 +89,10 @@ Secret names are hierarchical, so `apple/...` becomes `@app_secrets//:apple/...`
 
 #### Set up a team and upload secrets
 
+If `secretctl` is not installed, run it from the prebuilt toolchain with
+`bazel run @secretctl_toolchain//:secretctl -- <command>` (for example
+`bazel run @secretctl_toolchain//:secretctl -- keygen`).
+
 ```sh
 # Server: create the first admin and run it (TLS is up to your proxy).
 secret_store create-admin --config config.json --email admin@example.com

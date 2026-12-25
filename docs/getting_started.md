@@ -149,6 +149,11 @@ play_credentials_from_signing(name = "play_credentials", signing = ":android_mat
 appstore_credentials_from_signing(name = "appstore_credentials", signing = ":apple_material")
 ```
 
+The `secretctl` commands that populate and read this material can be run without
+a global install through the prebuilt toolchain:
+`bazel run @secretctl_toolchain//:secretctl -- <command>` (see
+[secret_store.md](secret_store.md)).
+
 If you already have a single certificate file, skip the secret-store adapters
 and use `signing_config` directly (see step 4). The full conventions and the
 CLI walkthrough are in [secret_store.md](secret_store.md),

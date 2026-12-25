@@ -2,7 +2,9 @@
 
 Every Rust tool is published as `{tool}-{version}-{triple}.tar.gz` on the
 toolkit's GitHub releases. The extension creates one repository per tool,
-exposing the binary as `//:{tool}`; toolchain declarations reference it.
+exposing the binary as the executable `//:{tool}` (runnable with `bazel run`,
+e.g. `bazel run @secretctl_toolchain//:secretctl -- list --team my_team`);
+toolchain declarations reference it.
 
 Usage in the root MODULE.bazel:
 
@@ -87,12 +89,43 @@ def _prebuilt_binary_repository_impl(rctx):
             fail("Failed to chmod the %s binary: %s" % (tool, result.stderr))
 
     rctx.file("BUILD.bazel", """
-filegroup(
+load("@rust_xcross_toolkit//toolchains:prebuilt_binaries.bzl", "prebuilt_executable")
+
+prebuilt_executable(
     name = "{tool}",
-    srcs = ["{stable}"],
+    binary = "{stable}",
     visibility = ["//visibility:public"],
 )
 """.format(tool = tool, stable = stable))
+
+def _prebuilt_executable_impl(ctx):
+    binary = ctx.file.binary
+
+    # DefaultInfo.executable must be created by the rule: link the prebuilt
+    # binary as the output executable.
+    ctx.actions.symlink(
+        output = ctx.outputs.executable,
+        target_file = binary,
+        is_executable = True,
+    )
+    return [DefaultInfo(
+        executable = ctx.outputs.executable,
+        files = depset([binary]),
+        runfiles = ctx.runfiles(files = [binary]),
+    )]
+
+prebuilt_executable = rule(
+    implementation = _prebuilt_executable_impl,
+    attrs = {
+        "binary": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The prebuilt binary to run.",
+        ),
+    },
+    doc = "Runs a prebuilt binary with `bazel run`, e.g. `bazel run @secretctl_toolchain//:secretctl -- list --team my_team`.",
+    executable = True,
+)
 
 prebuilt_binary_repository = repository_rule(
     implementation = _prebuilt_binary_repository_impl,

@@ -16,6 +16,17 @@ Status: implemented - crypto core, server and dashboards, client flows, Bazel in
 The server never receives plaintext secrets or private keys. All encryption
 and decryption happens in `secretctl` on a local machine, before upload.
 
+`@secretctl_toolchain//:secretctl` is runnable with `bazel run` from the prebuilt
+toolchain, so no global install is needed:
+
+```sh
+bazel run @secretctl_toolchain//:secretctl -- keygen
+bazel run @secretctl_toolchain//:secretctl -- login --server https://secrets.example.com --email admin@example.com
+```
+
+Every `secretctl ...` command in this document works the same way:
+`bazel run @secretctl_toolchain//:secretctl -- <command>`.
+
 ### Client session
 
 `secretctl login` keeps the session in `~/.config/secretctl/credentials.json`.
