@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use axum::extract::{Form, Path, Query, State};
-use axum::http::{header, HeaderMap};
+use axum::http::{header, HeaderMap, HeaderValue};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::Router;
@@ -298,6 +298,22 @@ fn set_cookie(state: &AppState, value: &str) -> String {
     format!("{value}; HttpOnly; SameSite=Strict; Path=/{secure}")
 }
 
+/// Builds a `HeaderMap` with one `Set-Cookie` header per value.
+///
+/// A plain array of `(SET_COOKIE, value)` tuples cannot be used for this:
+/// axum's `IntoResponseParts` implementation for arrays inserts each header
+/// with `HeaderMap::insert`, so a second `Set-Cookie` silently replaces the
+/// first (which dropped the `session` cookie on login).
+fn cookie_headers(values: &[String]) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    for value in values {
+        if let Ok(cookie) = HeaderValue::from_str(value) {
+            headers.append(header::SET_COOKIE, cookie);
+        }
+    }
+    headers
+}
+
 /// The double-submit CSRF token of a request.
 fn csrf_token(headers: &HeaderMap) -> String {
     api::cookies(headers).remove("csrf").unwrap_or_default()
@@ -414,10 +430,7 @@ async fn login_form(
             let cookie = set_cookie(&state, &format!("session={token}"));
             let csrf_cookie = set_cookie(&state, &format!("csrf={csrf}"));
             Ok((
-                [
-                    (header::SET_COOKIE, cookie),
-                    (header::SET_COOKIE, csrf_cookie),
-                ],
+                cookie_headers(&[cookie, csrf_cookie]),
                 Redirect::to("/"),
             )
                 .into_response())
@@ -431,10 +444,10 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
         let _ = state.database.delete_token(&auth::token_hash(&token));
     }
     (
-        [
-            (header::SET_COOKIE, set_cookie(&state, "session=; Max-Age=0")),
-            (header::SET_COOKIE, set_cookie(&state, "csrf=; Max-Age=0")),
-        ],
+        cookie_headers(&[
+            set_cookie(&state, "session=; Max-Age=0"),
+            set_cookie(&state, "csrf=; Max-Age=0"),
+        ]),
         Redirect::to("/login"),
     )
         .into_response()
@@ -755,5 +768,25 @@ mod tests {
         assert_eq!(formatted.len(), 16, "{formatted}");
         assert_eq!(formatted.as_bytes()[4], b'-');
         assert_eq!(formatted.as_bytes()[10], b' ');
+    }
+
+    #[test]
+    fn cookie_headers_keeps_every_cookie() {
+        let headers = cookie_headers(&[
+            "session=abc; HttpOnly; SameSite=Strict; Path=/; Secure".to_string(),
+            "csrf=def; HttpOnly; SameSite=Strict; Path=/; Secure".to_string(),
+        ]);
+        let values: Vec<&str> = headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|value| value.to_str().expect("ASCII cookie"))
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                "session=abc; HttpOnly; SameSite=Strict; Path=/; Secure",
+                "csrf=def; HttpOnly; SameSite=Strict; Path=/; Secure",
+            ]
+        );
     }
 }
