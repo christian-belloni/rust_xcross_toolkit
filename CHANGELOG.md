@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 (2026-12-25)
+
+- **Breaking**: updated to `rules_apple_codesign` 2.0.0, which uses the portable `rcodesign` backend on every host; the native Apple `codesign`/`productsign` backend and keychain identities are gone
+- **Breaking**: Apple signing (`sign_macos`, `macos_pkg` signing, payload signing) now requires a PKCS#12 certificate and no longer passes `--identity` or `--keychain` to the codesign wrapper
+- `AppleSigningInfo` no longer carries `identity`/`keychain`; `signing_info_from_apple` converts it without them
+- `identity` and `keychain` on `signing_config`/`apple_signing_config` are deprecated no-ops for Apple signing
+- Refreshed Cargo lockfiles for all tools and the multi_crate example
+
 ## 1.1.3 (2026-12-23)
 
 - A top-level `uniffi.toml` now applies to every UniFFI crate in the dependency tree, not only the crate that declares it
