@@ -281,7 +281,10 @@ from its contents and stores the profile with its metadata JSON.
 `secretctl apple profile` does the same after downloading or creating the
 profile through the App Store Connect API, and `secretctl apple issue` creates
 a certificate (RSA 2048 CSR), pairs it with its key into a p12 and stores the
-p12 and its random password. Profile metadata (expiry, bundle, team,
+p12 and its random password. For development, ad-hoc and `mac-development`
+profiles, `secretctl apple profile --all-devices` uses every device already
+registered for the platform in App Store Connect; otherwise pass
+`--devices <file>` with one UDID per line. Profile metadata (expiry, bundle, team,
 certificate fingerprints) is also visible in the team dashboard, which lists
 every stored secret with its kind and content type.
 

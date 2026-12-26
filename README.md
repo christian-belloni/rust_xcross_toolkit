@@ -125,6 +125,7 @@ secretctl apple issue --team my_team --type developer-id-application \
     --asc-key AuthKey_ABC123.p8 --key-id ABC123 --issuer 00000000-0000-0000-0000-000000000000
 
 # Apple: create (or reuse) a profile, validate it and store it with its metadata.
+# --all-devices includes every device already registered for the platform.
 secretctl apple profile --team my_team --bundle-id com.example.app --kind app-store \
     --asc-key AuthKey_ABC123.p8 --key-id ABC123
 secretctl apple profile --team my_team --bundle-id com.example.app --kind ad-hoc \

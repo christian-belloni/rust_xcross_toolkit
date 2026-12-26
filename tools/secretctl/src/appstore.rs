@@ -316,6 +316,35 @@ impl Api {
             .ok_or_else(|| format!("the registered device {udid} has no id"))
     }
 
+    /// Every device registered for `platform` (`IOS` or `MAC_OS`), following
+    /// pagination.
+    pub fn devices(&self, platform: &str) -> Result<Vec<String>, String> {
+        let mut ids = Vec::new();
+        let mut path = format!(
+            "/v1/devices?filter%5Bplatform%5D={}&limit=200",
+            encode_query(platform)
+        );
+        loop {
+            let value = self.get(&path)?;
+            for item in value["data"].as_array().into_iter().flatten() {
+                if let Some(id) = item["id"].as_str() {
+                    ids.push(id.to_string());
+                }
+            }
+            match value["links"]["next"].as_str() {
+                Some(next) if !next.is_empty() => {
+                    let next_path = next
+                        .strip_prefix(&self.base)
+                        .or_else(|| next.strip_prefix(API))
+                        .ok_or_else(|| format!("unexpected pagination link: {next}"))?;
+                    path = next_path.to_string();
+                }
+                _ => break,
+            }
+        }
+        Ok(ids)
+    }
+
     /// Creates a profile and returns its base64 content.
     #[allow(clippy::too_many_arguments)]
     pub fn create_profile(
@@ -408,6 +437,59 @@ mod tests {
         assert_eq!(profile_type("mac-development"), Some("MAC_APP_DEVELOPMENT"));
         assert_eq!(profile_type("mac-direct"), Some("MAC_APP_DIRECT"));
         assert_eq!(profile_type("other"), None);
+    }
+
+    fn fake_server(responses: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let mut paths = Vec::new();
+            for body in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                paths.push(request.split_whitespace().nth(1).unwrap_or("").to_string());
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
+                }
+                let body = body.replace("__BASE__", &format!("http://{address}"));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                )
+                .unwrap();
+            }
+            paths
+        });
+        (format!("http://{address}"), handle)
+    }
+
+    #[test]
+    fn lists_devices_across_pages() {
+        let (endpoint, server) = fake_server(vec![
+            "{\"data\":[{\"id\":\"d1\"},{\"id\":\"d2\"}],\"links\":{\"next\":\"__BASE__/v1/devices?cursor=2\"}}",
+            "{\"data\":[{\"id\":\"d3\"}],\"links\":{\"next\":null}}",
+        ]);
+        let api = Api {
+            agent: ureq::Agent::config_builder().http_status_as_error(false).build().into(),
+            base: endpoint,
+            token: "token".to_string(),
+        };
+        assert_eq!(api.devices("MAC_OS").unwrap(), vec!["d1", "d2", "d3"]);
+        let paths = server.join().unwrap();
+        assert_eq!(paths.len(), 2);
+        assert!(paths[0].contains("filter%5Bplatform%5D=MAC_OS"), "{:?}", paths);
+        assert_eq!(paths[1], "/v1/devices?cursor=2");
     }
 
     #[test]

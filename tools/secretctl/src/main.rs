@@ -49,7 +49,8 @@ usage:
   secretctl apple profile --bundle-id <id>
       --kind app-store|development|ad-hoc|mac-app-store|mac-development|mac-direct
       [--output <profile>] [--team <name>]
-      [--devices <file>] [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes] [--no-create]
+      [--devices <file> | --all-devices]
+      [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes] [--no-create]
   secretctl apple import --team <name> --input <profile>
   secretctl apple show --team <name>
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
@@ -87,6 +88,7 @@ struct Args {
     certificate_type: String,
     bundle_id: String,
     devices: String,
+    all_devices: bool,
     fingerprint: String,
     team_key_fingerprint: String,
     yes: bool,
@@ -111,6 +113,9 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             index += 1;
         } else if argument == "--no-create" {
             args.no_create = true;
+            index += 1;
+        } else if argument == "--all-devices" {
+            args.all_devices = true;
             index += 1;
         } else if let Some(flag) = argument.strip_prefix("--") {
             let value = argv
@@ -838,21 +843,47 @@ fn run(args: &Args) -> Result<(), String> {
                             }
                             let mut device_ids = Vec::new();
                             if appstore::profile_needs_devices(&args.kind) {
-                                if args.devices.is_empty() {
+                                if args.all_devices && !args.devices.is_empty() {
                                     return Err(
-                                        "--devices <file> is required for development, ad-hoc and mac-development profiles"
+                                        "pass either --devices or --all-devices, not both"
                                             .to_string(),
                                     );
                                 }
-                                let text = fs::read_to_string(&args.devices)
-                                    .map_err(|e| format!("cannot read {}: {e}", args.devices))?;
-                                for udid in text
-                                    .lines()
-                                    .map(str::trim)
-                                    .filter(|line| !line.is_empty() && !line.starts_with('#'))
-                                {
-                                    device_ids.push(api.ensure_device(udid, platform)?);
+                                if args.all_devices {
+                                    // Every device already registered for the platform.
+                                    device_ids = api.devices(platform)?;
+                                    if device_ids.is_empty() {
+                                        return Err(format!(
+                                            "no {platform} device is registered in the account; register a device first"
+                                        ));
+                                    }
+                                    println!(
+                                        "Using all {} registered {platform} devices",
+                                        device_ids.len()
+                                    );
+                                } else {
+                                    if args.devices.is_empty() {
+                                        return Err(
+                                            "--devices <file> or --all-devices is required for development, ad-hoc and mac-development profiles"
+                                                .to_string(),
+                                        );
+                                    }
+                                    let text = fs::read_to_string(&args.devices).map_err(|e| {
+                                        format!("cannot read {}: {e}", args.devices)
+                                    })?;
+                                    for udid in text
+                                        .lines()
+                                        .map(str::trim)
+                                        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                                    {
+                                        device_ids.push(api.ensure_device(udid, platform)?);
+                                    }
                                 }
+                            } else if args.all_devices {
+                                return Err(
+                                    "--all-devices only applies to development, ad-hoc and mac-development profiles"
+                                        .to_string(),
+                                );
                             }
                             api.create_profile(
                                 &args.bundle_id,
@@ -1048,6 +1079,14 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_all_devices() {
+        let args = parse_args(&["apple".to_string(), "profile".to_string(), "--all-devices".to_string()]).unwrap();
+        assert!(args.all_devices);
+        let args = parse_args(&["apple".to_string(), "profile".to_string()]).unwrap();
+        assert!(!args.all_devices);
+    }
 
     #[test]
     fn infers_the_store_from_the_path() {
