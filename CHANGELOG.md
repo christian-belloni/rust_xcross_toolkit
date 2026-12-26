@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2 (2026-12-26)
+
+- First-class macOS provisioning profile support: `MacAppStoreProfileInfo`, `MacDevelopmentProfileInfo` and `MacDirectProfileInfo` providers; `apple_signing`, `apple_profile` and `apple_profile_setup` accept the `mac-app-store`, `mac-development` and `mac-direct` kinds and the `.provisionprofile` extension
+- `profile_check` validates the profile kind (`--kind`) and prints the platform; a shared `tools/apple_profile` crate now holds the parser for `profile_check` and `secretctl`
+- `secretctl apple profile` / `apple import` support macOS profiles (`MAC_APP_STORE`, `MAC_APP_DEVELOPMENT`, `MAC_APP_DIRECT`, `MAC_OS` bundle ids and devices, macOS certificate candidates) and `secretctl apple profile --all-devices` uses every device registered for the platform
+- The prebuilt toolchain binaries, including `@secretctl_toolchain//:secretctl`, are runnable with `bazel run`
+- New macOS profile fixtures, example targets and a `macos_application` test embedding a profile
+
 ## 2.0.1 (2026-12-25)
 
 - Fix the dashboard login dropping the `session` cookie: `Set-Cookie` headers are now appended to a `HeaderMap` instead of an array of tuples (axum's array `IntoResponseParts` inserts, so the `csrf` cookie replaced the `session` one)

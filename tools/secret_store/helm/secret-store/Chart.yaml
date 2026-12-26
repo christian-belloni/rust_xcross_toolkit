@@ -3,4 +3,4 @@ name: secret-store
 description: Zero-knowledge secrets service for build credentials
 type: application
 version: 0.3.0
-appVersion: "2.0.1"
+appVersion: "2.0.2"
