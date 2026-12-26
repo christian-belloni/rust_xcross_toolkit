@@ -55,6 +55,13 @@ The macOS packaging chain is `manual`, so ask for it explicitly:
 bazel build //examples/full_stack:macos_pkg //examples/full_stack:dmg_notarized
 ```
 
+The macOS app with an embedded provisioning profile needs the ad-hoc signing
+identity:
+
+```sh
+bazel test //examples/full_stack:macos_profile_test --ios_signing_cert_name=-
+```
+
 ## Platform builds
 
 ```sh
