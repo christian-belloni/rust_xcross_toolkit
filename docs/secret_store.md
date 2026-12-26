@@ -245,9 +245,13 @@ use_repo(secrets, "app_secrets")
   `SECRETCTL_KEY_PATH`, `SECRETCTL_CREDENTIALS`, `SECRETCTL_PASSWORD` (or
   `SECRETCTL_PASSWORD_PATH`), the same convention as the signing certificate.
   `SECRETCTL_CA_CERT` optionally pins the server's TLS certificate (a PEM
-  file replaces the system roots), `ASC_CA_CERT` pins App Store Connect, and
+  file replaces the default roots), `ASC_CA_CERT` pins App Store Connect, and
   `SECRETCTL_TEAM_KEY_FINGERPRINT` makes the client reject a team key whose
-  fingerprint does not match.
+  fingerprint does not match. By default the client trusts the compiled-in
+  Mozilla WebPKI roots; `SECRETCTL_TLS_ROOTS=platform` (alias `system`) uses
+  the operating system trust store instead (macOS Keychain, Windows
+  certificate store, Linux system certificates), and `ASC_TLS_ROOTS=platform`
+  does the same for App Store Connect. A pinned `*_CA_CERT` takes precedence.
 - The client is the prebuilt `@secretctl_toolchain//:secretctl` by default;
   `client_path` (or `SECRETCTL_PATH`) overrides it for local builds.
 

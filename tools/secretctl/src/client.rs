@@ -13,13 +13,17 @@ pub struct Client {
 }
 
 impl Client {
-    /// A client for `server`. When `SECRETCTL_CA_CERT` names a PEM
-    /// certificate, it replaces the system roots, pinning the server to it.
+    /// A client for `server`.
+    ///
+    /// `SECRETCTL_CA_CERT` pins a PEM certificate; otherwise
+    /// `SECRETCTL_TLS_ROOTS=platform` uses the operating system trust store
+    /// (macOS Keychain, Windows certificate store, Linux system certificates)
+    /// and the default uses the built-in Mozilla roots.
     pub fn new(server: &str, token: &str) -> Result<Self, String> {
         Ok(Self {
             server: server.trim_end_matches('/').to_string(),
             token: token.to_string(),
-            agent: crate::tls::agent("SECRETCTL_CA_CERT")?,
+            agent: crate::tls::agent("SECRETCTL_CA_CERT", "SECRETCTL_TLS_ROOTS")?,
         })
     }
 

@@ -102,7 +102,7 @@ pub struct Api {
 impl Api {
     pub fn new(issuer: &str, key_id: &str, key: &[u8]) -> Result<Self, String> {
         Ok(Self {
-            agent: crate::tls::agent("ASC_CA_CERT")?,
+            agent: crate::tls::agent("ASC_CA_CERT", "ASC_TLS_ROOTS")?,
             base: API.to_string(),
             token: jwt(issuer, key_id, key)?,
         })

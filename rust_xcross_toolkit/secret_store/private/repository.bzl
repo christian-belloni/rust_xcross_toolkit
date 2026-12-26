@@ -105,6 +105,7 @@ def _secret_store_repository_impl(rctx):
 secret_store_repository = repository_rule(
     implementation = _secret_store_repository_impl,
     environ = [
+        "ASC_TLS_ROOTS",
         "SECRETCTL_CA_CERT",
         "SECRETCTL_CREDENTIALS",
         "SECRETCTL_KEY_PATH",
@@ -112,6 +113,7 @@ secret_store_repository = repository_rule(
         "SECRETCTL_PASSWORD_PATH",
         "SECRETCTL_PATH",
         "SECRETCTL_TEAM_KEY_FINGERPRINT",
+        "SECRETCTL_TLS_ROOTS",
     ],
     attrs = {
         "all": attr.bool(
