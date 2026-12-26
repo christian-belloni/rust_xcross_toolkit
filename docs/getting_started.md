@@ -126,6 +126,7 @@ apple/developer-id-application.p12     apple/developer-id-application.password
 apple/developer-id-installer.p12       apple/developer-id-installer.password
 apple/asc-key.p8
 apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision
+apple/profiles/<team-id>/<bundle-id>/mac-app-store.provisionprofile
 android/keystore.jks                  android/keystore.password
 android/keys/<alias>.password          android/play-service-account.json
 ```

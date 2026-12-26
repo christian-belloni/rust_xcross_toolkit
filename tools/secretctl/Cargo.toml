@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 aes-gcm = "0.11.1"
+apple_profile = { path = "../apple_profile" }
 argon2 = "0.6.0"
 base64 = "0.23.1"
 hkdf = "0.13.0"

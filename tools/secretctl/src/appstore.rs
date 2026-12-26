@@ -45,9 +45,12 @@ pub fn jwt(issuer: &str, key_id: &str, key: &[u8]) -> Result<String, String> {
 /// Certificate types accepted by the App Store Connect API.
 pub const CERTIFICATE_TYPES: &[&str] = &[
     "DEVELOPER_ID_APPLICATION",
+    "DEVELOPER_ID_APPLICATION_G2",
     "DEVELOPER_ID_INSTALLER",
     "IOS_DEVELOPMENT",
     "IOS_DISTRIBUTION",
+    "MAC_APP_DISTRIBUTION",
+    "MAC_APP_DEVELOPMENT",
 ];
 
 /// Profile types accepted by the App Store Connect API, by our kind names.
@@ -56,7 +59,37 @@ pub fn profile_type(kind: &str) -> Option<&'static str> {
         "app-store" => Some("IOS_APP_STORE"),
         "development" => Some("IOS_APP_DEVELOPMENT"),
         "ad-hoc" => Some("IOS_APP_ADHOC"),
+        "mac-app-store" => Some("MAC_APP_STORE"),
+        "mac-development" => Some("MAC_APP_DEVELOPMENT"),
+        "mac-direct" => Some("MAC_APP_DIRECT"),
         _ => None,
+    }
+}
+
+/// Certificate types that can sign a profile of `kind`, most preferred first.
+pub fn profile_certificate_types(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "app-store" => &["IOS_DISTRIBUTION"],
+        "development" => &["IOS_DEVELOPMENT"],
+        "ad-hoc" => &["IOS_DISTRIBUTION"],
+        "mac-app-store" => &["MAC_APP_DISTRIBUTION"],
+        "mac-development" => &["MAC_APP_DEVELOPMENT"],
+        "mac-direct" => &["DEVELOPER_ID_APPLICATION", "DEVELOPER_ID_APPLICATION_G2"],
+        _ => &[],
+    }
+}
+
+/// Whether a profile of `kind` is restricted to registered devices.
+pub fn profile_needs_devices(kind: &str) -> bool {
+    matches!(kind, "development" | "ad-hoc" | "mac-development")
+}
+
+/// The App Store Connect platform for bundle ids and devices of `kind`.
+pub fn profile_platform(kind: &str) -> &'static str {
+    if kind.starts_with("mac-") {
+        "MAC_OS"
+    } else {
+        "IOS"
     }
 }
 
@@ -230,7 +263,7 @@ impl Api {
     }
 
     /// The id of a bundle id resource, creating it when it is missing.
-    pub fn ensure_bundle_id(&self, identifier: &str) -> Result<String, String> {
+    pub fn ensure_bundle_id(&self, identifier: &str, platform: &str) -> Result<String, String> {
         if let Some(id) = self.bundle_id(identifier)? {
             return Ok(id);
         }
@@ -242,7 +275,7 @@ impl Api {
                     "attributes": {
                         "identifier": identifier,
                         "name": identifier,
-                        "platform": "IOS",
+                        "platform": platform,
                     },
                 },
             }),
@@ -254,7 +287,7 @@ impl Api {
     }
 
     /// The id of a device, registering it when it is missing.
-    pub fn ensure_device(&self, udid: &str) -> Result<String, String> {
+    pub fn ensure_device(&self, udid: &str, platform: &str) -> Result<String, String> {
         let value = self.get(&format!("/v1/devices?filter%5Budid%5D={}", encode_query(udid)))?;
         if let Some(id) = value["data"]
             .as_array()
@@ -271,7 +304,7 @@ impl Api {
                     "type": "devices",
                     "attributes": {
                         "name": udid,
-                        "platform": "IOS",
+                        "platform": platform,
                         "udid": udid,
                     },
                 },
@@ -371,6 +404,28 @@ mod tests {
         assert_eq!(profile_type("app-store"), Some("IOS_APP_STORE"));
         assert_eq!(profile_type("development"), Some("IOS_APP_DEVELOPMENT"));
         assert_eq!(profile_type("ad-hoc"), Some("IOS_APP_ADHOC"));
+        assert_eq!(profile_type("mac-app-store"), Some("MAC_APP_STORE"));
+        assert_eq!(profile_type("mac-development"), Some("MAC_APP_DEVELOPMENT"));
+        assert_eq!(profile_type("mac-direct"), Some("MAC_APP_DIRECT"));
         assert_eq!(profile_type("other"), None);
+    }
+
+    #[test]
+    fn macos_profiles_use_mac_certificates_and_platforms() {
+        assert_eq!(profile_certificate_types("app-store"), &["IOS_DISTRIBUTION"]);
+        assert_eq!(profile_certificate_types("mac-app-store"), &["MAC_APP_DISTRIBUTION"]);
+        assert_eq!(profile_certificate_types("mac-development"), &["MAC_APP_DEVELOPMENT"]);
+        assert_eq!(
+            profile_certificate_types("mac-direct"),
+            &["DEVELOPER_ID_APPLICATION", "DEVELOPER_ID_APPLICATION_G2"]
+        );
+        assert!(profile_needs_devices("development"));
+        assert!(profile_needs_devices("ad-hoc"));
+        assert!(profile_needs_devices("mac-development"));
+        assert!(!profile_needs_devices("app-store"));
+        assert!(!profile_needs_devices("mac-app-store"));
+        assert!(!profile_needs_devices("mac-direct"));
+        assert_eq!(profile_platform("app-store"), "IOS");
+        assert_eq!(profile_platform("mac-app-store"), "MAC_OS");
     }
 }

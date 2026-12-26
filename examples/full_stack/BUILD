@@ -129,6 +129,12 @@ apple_profile(
     signing = ":apple_material",
 )
 
+apple_profile(
+    name = "mac_app_store_profile",
+    kind = "mac-app-store",
+    signing = ":apple_material",
+)
+
 apple_profile_setup(
     name = "profile_setup",
     bundle_id = "com.example.app",
@@ -188,6 +194,23 @@ macos_application(
 macos_pkg(
     name = "macos_pkg_unsigned",
     application = ":macos_app",
+    tags = ["manual"],
+)
+
+# The same app with a macOS provisioning profile embedded by rules_apple.
+macos_application(
+    name = "macos_app_store_app",
+    bundle_id = "com.example.app",
+    infoplists = ["App/Info.plist"],
+    minimum_os_version = "12.0",
+    provisioning_profile = ":mac_app_store_profile",
+    tags = ["manual"],
+    deps = [":macos_app_lib"],
+)
+
+macos_pkg(
+    name = "macos_app_store_pkg",
+    application = ":macos_app_store_app",
     tags = ["manual"],
 )
 
@@ -261,6 +284,19 @@ sh_test(
         "PKG": "$(rootpath :macos_pkg_unsigned)",
         "PKG_NOTARIZED": "$(rootpath :pkg_notarized)",
         "PKG_SIGNED": "$(rootpath :macos_pkg)",
+    },
+    tags = ["manual"],
+)
+
+# rules_apple signs with a keychain identity when a profile is embedded, so
+# this test needs the ad-hoc pseudo-identity:
+#   bazel test //examples/full_stack:macos_profile_test --ios_signing_cert_name=-
+sh_test(
+    name = "macos_profile_test",
+    srcs = ["verify_macos_profile.sh"],
+    data = [":macos_app_store_pkg"],
+    env = {
+        "PKG": "$(rootpath :macos_app_store_pkg)",
     },
     tags = ["manual"],
 )

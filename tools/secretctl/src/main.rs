@@ -4,7 +4,6 @@ mod appstore;
 mod client;
 mod credentials;
 mod crypto;
-mod profile;
 mod signing;
 mod tls;
 
@@ -47,10 +46,11 @@ usage:
       [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes]
   secretctl apple certificate --type <TYPE> --output <cert.der>
       [--asc-key <p8>] [--key-id <id>] [--issuer <id>]
-  secretctl apple profile --bundle-id <id> --kind app-store|development|ad-hoc
-      [--output <profile.mobileprovision>] [--team <name>]
+  secretctl apple profile --bundle-id <id>
+      --kind app-store|development|ad-hoc|mac-app-store|mac-development|mac-direct
+      [--output <profile>] [--team <name>]
       [--devices <file>] [--asc-key <p8>] [--key-id <id>] [--issuer <id>] [--yes] [--no-create]
-  secretctl apple import --team <name> --input <profile.mobileprovision>
+  secretctl apple import --team <name> --input <profile>
   secretctl apple show --team <name>
   secretctl export --team <name> --output-dir <dir> [--prefix <path>]
 
@@ -291,15 +291,6 @@ fn confirm(prompt: &str, yes: bool) -> Result<(), String> {
         Ok(())
     } else {
         Err("aborted; pass --yes to skip the prompt".to_string())
-    }
-}
-
-/// The certificate type an iOS profile of `kind` needs.
-fn profile_certificate_type(kind: &str) -> &'static str {
-    if kind == "development" {
-        "IOS_DEVELOPMENT"
-    } else {
-        "IOS_DISTRIBUTION"
     }
 }
 
@@ -787,7 +778,7 @@ fn run(args: &Args) -> Result<(), String> {
                         return Err("--bundle-id is required".to_string());
                     }
                     let profile_type = appstore::profile_type(&args.kind).ok_or_else(|| {
-                        "--kind must be one of app-store, development or ad-hoc".to_string()
+                        "--kind must be one of app-store, development, ad-hoc, mac-app-store, mac-development or mac-direct".to_string()
                     })?;
                     if args.output.is_empty() && args.team.is_empty() {
                         return Err("--output or --team is required".to_string());
@@ -822,23 +813,34 @@ fn run(args: &Args) -> Result<(), String> {
                                 ),
                                 args.yes,
                             )?;
-                            let bundle = api.ensure_bundle_id(&args.bundle_id)?;
-                            let certificate_type = profile_certificate_type(&args.kind);
-                            let certificate_ids: Vec<String> = api
-                                .certificates(certificate_type)?
-                                .iter()
-                                .filter_map(|entry| entry["id"].as_str().map(str::to_string))
-                                .collect();
+                            let platform = appstore::profile_platform(&args.kind);
+                            let bundle =
+                                api.ensure_bundle_id(&args.bundle_id, platform)?;
+                            let certificate_types =
+                                appstore::profile_certificate_types(&args.kind);
+                            let mut certificate_ids: Vec<String> = Vec::new();
+                            for certificate_type in certificate_types {
+                                for id in api
+                                    .certificates(certificate_type)?
+                                    .iter()
+                                    .filter_map(|entry| entry["id"].as_str())
+                                {
+                                    if !certificate_ids.iter().any(|known| known == id) {
+                                        certificate_ids.push(id.to_string());
+                                    }
+                                }
+                            }
                             if certificate_ids.is_empty() {
                                 return Err(format!(
-                                    "no {certificate_type} certificate in the account; create one first"
+                                    "no {} certificate in the account; create one first",
+                                    certificate_types.join(" or ")
                                 ));
                             }
                             let mut device_ids = Vec::new();
-                            if args.kind != "app-store" {
+                            if appstore::profile_needs_devices(&args.kind) {
                                 if args.devices.is_empty() {
                                     return Err(
-                                        "--devices <file> is required for development and ad-hoc profiles"
+                                        "--devices <file> is required for development, ad-hoc and mac-development profiles"
                                             .to_string(),
                                     );
                                 }
@@ -849,7 +851,7 @@ fn run(args: &Args) -> Result<(), String> {
                                     .map(str::trim)
                                     .filter(|line| !line.is_empty() && !line.starts_with('#'))
                                 {
-                                    device_ids.push(api.ensure_device(udid)?);
+                                    device_ids.push(api.ensure_device(udid, platform)?);
                                 }
                             }
                             api.create_profile(
@@ -864,7 +866,7 @@ fn run(args: &Args) -> Result<(), String> {
                     let bytes = STANDARD
                         .decode(content)
                         .map_err(|e| format!("invalid profile content: {e}"))?;
-                    let info = profile::inspect(&bytes, SystemTime::now())?;
+                    let info = apple_profile::Profile::inspect(&bytes, SystemTime::now())?;
                     if info.bundle_id != args.bundle_id {
                         return Err(format!(
                             "{} is for {}, not {}",
@@ -887,14 +889,14 @@ fn run(args: &Args) -> Result<(), String> {
                             "apple/profiles/{}/{}/{}",
                             info.team_id, info.bundle_id, info.kind
                         );
-                        let metadata = serde_json::to_string_pretty(&info.metadata())
+                        let metadata = serde_json::to_string_pretty(&info.metadata(&[]))
                             .map_err(|e| format!("cannot write metadata: {e}"))?
                             + "\n";
                         store_secrets(
                             args,
                             &[
                                 (
-                                    &format!("{base}.mobileprovision"),
+                                    &format!("{base}{}", apple_profile::extension(&info.kind)),
                                     &bytes,
                                     "mobileprovision",
                                     "application/octet-stream",
@@ -916,7 +918,7 @@ fn run(args: &Args) -> Result<(), String> {
                     }
                     let data = fs::read(&args.input)
                         .map_err(|e| format!("cannot read {}: {e}", args.input))?;
-                    let info = profile::inspect(&data, SystemTime::now())?;
+                    let info = apple_profile::Profile::inspect(&data, SystemTime::now())?;
                     if !args.bundle_id.is_empty() && args.bundle_id != info.bundle_id {
                         return Err(format!(
                             "{} is for {}, not {}",
@@ -927,14 +929,14 @@ fn run(args: &Args) -> Result<(), String> {
                         "apple/profiles/{}/{}/{}",
                         info.team_id, info.bundle_id, info.kind
                     );
-                    let metadata = serde_json::to_string_pretty(&info.metadata())
+                    let metadata = serde_json::to_string_pretty(&info.metadata(&[]))
                         .map_err(|e| format!("cannot write metadata: {e}"))?
                         + "\n";
                     store_secrets(
                         args,
                         &[
                             (
-                                &format!("{base}.mobileprovision"),
+                                &format!("{base}{}", apple_profile::extension(&info.kind)),
                                 &data,
                                 "mobileprovision",
                                 "application/octet-stream",

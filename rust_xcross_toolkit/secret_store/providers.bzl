@@ -30,6 +30,21 @@ AdHocProfileInfo = provider(
     fields = {"profile": "File: the .mobileprovision"},
 )
 
+MacAppStoreProfileInfo = provider(
+    doc = "macOS App Store provisioning profile.",
+    fields = {"profile": "File: the .provisionprofile"},
+)
+
+MacDevelopmentProfileInfo = provider(
+    doc = "macOS development provisioning profile.",
+    fields = {"profile": "File: the .provisionprofile"},
+)
+
+MacDirectProfileInfo = provider(
+    doc = "macOS direct distribution (Developer ID) provisioning profile.",
+    fields = {"profile": "File: the .provisionprofile"},
+)
+
 AndroidSigningInfo = provider(
     doc = "Android signing material assembled from the secret conventions.",
     fields = {

@@ -19,6 +19,7 @@ Instructions for contributing to the helper tools in `tools/`.
 | `macos_pkg` / `macos_dmg` | Python | payload extraction + pkgbuild/productbuild, hdiutil wrappers |
 | `notarytool` | Python | notarize and staple macOS artifacts with Apple notarytool |
 | `notary` | Rust | Notary API client for portable notarization (JWT + submit/wait) |
+| `apple_profile` | Rust (library) | Shared Apple provisioning profile parsing/validation (used by `profile_check` and `secretctl`) |
 | `ipa_verify` | Python | structural IPA check |
 
 ## Rust tools

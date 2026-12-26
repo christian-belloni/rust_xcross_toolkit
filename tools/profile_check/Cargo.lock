@@ -38,6 +38,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "apple_profile"
+version = "0.0.0"
+dependencies = [
+ "plist",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -741,6 +750,7 @@ dependencies = [
 name = "profile_check"
 version = "0.0.0"
 dependencies = [
+ "apple_profile",
  "keystore-core",
  "keystore-pkcs12",
  "plist",

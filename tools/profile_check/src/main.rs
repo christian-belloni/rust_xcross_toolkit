@@ -1,22 +1,24 @@
-//! Validates a macOS provisioning profile and copies it when it is usable.
+//! Validates an Apple provisioning profile and copies it when it is usable.
 //!
-//! A `.mobileprovision` is a CMS (PKCS#7) SignedData whose content is an XML
-//! plist. Only the payload is needed, so it is located by its plist markers
-//! instead of parsing the CMS envelope.
+//! The profile payload parsing lives in the shared `apple_profile` crate; this
+//! tool adds the file inputs (certificates, PKCS#12 passwords), the JSON
+//! metadata output and the CLI.
 
 use std::env;
 use std::fs;
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use apple_profile::{match_certificates, validate, Profile};
 use keystore_core::{Entry, KeyStoreFormat, Password};
 use keystore_pkcs12::Pkcs12Store;
-use sha2::{Digest, Sha256};
 
 const USAGE: &str = "\
 usage:
-  profile_check --input <profile.mobileprovision> [--output <validated.mobileprovision>]
-      [--bundle-id <id>] [--team-id <id>] [--now <epoch seconds>] [--min-days <days>]
+  profile_check --input <profile.mobileprovision|profile.provisionprofile>
+      [--output <validated profile>]
+      [--bundle-id <id>] [--team-id <id>] [--kind <kind>]
+      [--now <epoch seconds>] [--min-days <days>]
       [--certificate <cert.pem|.der>]... [--p12 <file> [--password-path <file>]]
       [--metadata <metadata.json>]";
 
@@ -26,6 +28,7 @@ struct Args {
     output: String,
     bundle_id: String,
     team_id: String,
+    kind: String,
     now: u64,
     min_days: u64,
     certificates: Vec<String>,
@@ -47,6 +50,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--output" => args.output = value.clone(),
             "--bundle-id" => args.bundle_id = value.clone(),
             "--team-id" => args.team_id = value.clone(),
+            "--kind" => args.kind = value.clone(),
             "--now" => args.now = value.parse().map_err(|_| format!("invalid --now: {value}"))?,
             "--min-days" => {
                 args.min_days = value
@@ -68,151 +72,6 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         return Err("--output or --metadata is required".to_string());
     }
     Ok(args)
-}
-
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
-/// Returns the XML plist embedded in the CMS blob.
-fn plist_payload(data: &[u8]) -> Option<&[u8]> {
-    let start = find(data, b"<?xml")?;
-    let end = find(&data[start..], b"</plist>")? + start + b"</plist>".len();
-    Some(&data[start..end])
-}
-
-/// The parts of a provisioning profile that decide whether it can sign.
-#[derive(Debug)]
-struct Info {
-    name: String,
-    team_id: String,
-    bundle_id: String,
-    kind: String,
-    expiration: plist::Date,
-    uuid: String,
-    certificates: Vec<Vec<u8>>,
-}
-
-fn inspect(data: &[u8], now: SystemTime) -> Result<Info, String> {
-    let payload = plist_payload(data)
-        .ok_or_else(|| "no plist payload found; not a provisioning profile".to_string())?;
-    let value = plist::from_bytes::<plist::Value>(payload)
-        .map_err(|e| format!("cannot parse the profile: {e}"))?;
-    let dictionary = value
-        .as_dictionary()
-        .ok_or_else(|| "the profile is not a dictionary".to_string())?;
-
-    let name = dictionary
-        .get("Name")
-        .and_then(|value| value.as_string())
-        .unwrap_or("unnamed profile")
-        .to_string();
-
-    let expiration = dictionary
-        .get("ExpirationDate")
-        .and_then(|value| value.as_date())
-        .ok_or_else(|| "the profile has no ExpirationDate".to_string())?;
-    if SystemTime::from(expiration) <= now {
-        return Err(format!(
-            "{} expired on {}",
-            name,
-            expiration.to_xml_format()
-        ));
-    }
-
-    let team_id = dictionary
-        .get("TeamIdentifier")
-        .and_then(|value| value.as_array())
-        .and_then(|teams| teams.first())
-        .and_then(|value| value.as_string())
-        .unwrap_or("")
-        .to_string();
-
-    let entitlements = dictionary
-        .get("Entitlements")
-        .and_then(|value| value.as_dictionary());
-    let application = entitlements
-        .and_then(|entitlements| entitlements.get("application-identifier"))
-        .and_then(|value| value.as_string())
-        .unwrap_or("");
-    let bundle_id = application
-        .strip_prefix(&format!("{team_id}."))
-        .unwrap_or(application)
-        .to_string();
-
-    let development = entitlements
-        .and_then(|entitlements| entitlements.get("get-task-allow"))
-        .and_then(|value| value.as_boolean())
-        .unwrap_or(false);
-    let devices = dictionary
-        .get("ProvisionedDevices")
-        .and_then(|value| value.as_array())
-        .is_some_and(|devices| !devices.is_empty());
-    let kind = if development {
-        "development"
-    } else if devices {
-        "ad-hoc"
-    } else {
-        "app-store"
-    };
-
-    let uuid = dictionary
-        .get("UUID")
-        .and_then(|value| value.as_string())
-        .unwrap_or("")
-        .to_string();
-
-    let certificates = dictionary
-        .get("DeveloperCertificates")
-        .and_then(|value| value.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|value| value.as_data().map(|data| data.to_vec()))
-        .collect();
-
-    Ok(Info {
-        name,
-        team_id,
-        bundle_id,
-        kind: kind.to_string(),
-        expiration: expiration.clone(),
-        uuid,
-        certificates,
-    })
-}
-
-fn validate(info: &Info, bundle_id: &str, team_id: &str, now: SystemTime, min_days: u64) -> Result<(), String> {
-    if !team_id.is_empty() && info.team_id != team_id {
-        return Err(format!("{} is for team {}, not {team_id}", info.name, info.team_id));
-    }
-    if !bundle_id.is_empty() && info.bundle_id != bundle_id {
-        return Err(format!(
-            "{} is for {}, not {bundle_id}",
-            info.name, info.bundle_id
-        ));
-    }
-    if min_days > 0 {
-        let remaining = SystemTime::from(info.expiration)
-            .duration_since(now)
-            .unwrap_or_default();
-        if remaining < Duration::from_secs(min_days * 24 * 60 * 60) {
-            return Err(format!(
-                "{} expires on {} ({} days left, {min_days} required)",
-                info.name,
-                info.expiration.to_xml_format(),
-                remaining.as_secs() / (24 * 60 * 60)
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn fingerprint(certificate: &[u8]) -> String {
-    let digest = Sha256::digest(certificate);
-    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("sha256:{hex}")
 }
 
 fn certificate_der(data: &[u8]) -> Result<Vec<u8>, String> {
@@ -258,43 +117,6 @@ fn expected_certificates(args: &Args) -> Result<Vec<Vec<u8>>, String> {
     Ok(certificates)
 }
 
-/// The fingerprints of the expected certificates the profile embeds.
-fn match_certificates(info: &Info, expected: &[Vec<u8>]) -> Result<Vec<String>, String> {
-    let mut matched = Vec::new();
-    for certificate in &info.certificates {
-        if expected.iter().any(|candidate| candidate == certificate) {
-            let fingerprint = fingerprint(certificate);
-            if !matched.contains(&fingerprint) {
-                matched.push(fingerprint);
-            }
-        }
-    }
-    if !expected.is_empty() && matched.is_empty() {
-        let profile: Vec<String> = info.certificates.iter().map(|c| fingerprint(c)).collect();
-        let wanted: Vec<String> = expected.iter().map(|c| fingerprint(c)).collect();
-        return Err(format!(
-            "{} does not contain a signing certificate (profile: [{}]; expected: [{}])",
-            info.name,
-            profile.join(", "),
-            wanted.join(", ")
-        ));
-    }
-    Ok(matched)
-}
-
-fn metadata(info: &Info, matched: &[String]) -> serde_json::Value {
-    serde_json::json!({
-        "name": info.name,
-        "team_id": info.team_id,
-        "bundle_id": info.bundle_id,
-        "kind": info.kind,
-        "expiration": info.expiration.to_xml_format(),
-        "uuid": info.uuid,
-        "certificates": info.certificates.iter().map(|c| fingerprint(c)).collect::<Vec<_>>(),
-        "matched_certificates": matched,
-    })
-}
-
 fn run(args: &Args) -> Result<(), String> {
     let data = fs::read(&args.input).map_err(|e| format!("cannot read {}: {e}", args.input))?;
     let now = if args.now > 0 {
@@ -302,11 +124,11 @@ fn run(args: &Args) -> Result<(), String> {
     } else {
         SystemTime::now()
     };
-    let info = inspect(&data, now)?;
-    validate(&info, &args.bundle_id, &args.team_id, now, args.min_days)?;
+    let info = Profile::inspect(&data, now)?;
+    validate(&info, &args.bundle_id, &args.team_id, now, args.min_days, &args.kind)?;
     let matched = match_certificates(&info, &expected_certificates(args)?)?;
     if !args.metadata.is_empty() {
-        let text = serde_json::to_string_pretty(&metadata(&info, &matched))
+        let text = serde_json::to_string_pretty(&info.metadata(&matched))
             .map_err(|e| format!("cannot write metadata: {e}"))?;
         fs::write(&args.metadata, text + "\n")
             .map_err(|e| format!("cannot write {}: {e}", args.metadata))?;
@@ -316,10 +138,11 @@ fn run(args: &Args) -> Result<(), String> {
             .map_err(|e| format!("cannot write {}: {e}", args.output))?;
     }
     println!(
-        "{} (team {}, bundle {}, {}, expires {})",
+        "{} (team {}, bundle {}, {}, {}, expires {})",
         info.name,
         info.team_id,
         info.bundle_id,
+        info.platform,
         info.kind,
         info.expiration.to_xml_format()
     );
@@ -348,6 +171,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use apple_profile::{fingerprint, plist_payload};
 
     fn profile(expiration: &str, team: &str, bundle: &str, extra: &str) -> Vec<u8> {
         let plist = format!(
@@ -375,78 +199,6 @@ mod tests {
         UNIX_EPOCH + Duration::from_secs(1_800_000_000)
     }
 
-    fn parse(data: &[u8]) -> Info {
-        inspect(data, now()).unwrap()
-    }
-
-    #[test]
-    fn extracts_the_plist_payload() {
-        let data = profile("2030-01-01T00:00:00Z", "TEAM1234", "com.example.app", "");
-        let payload = plist_payload(&data).unwrap();
-        assert!(payload.starts_with(b"<?xml"));
-        assert!(payload.ends_with(b"</plist>"));
-        assert!(plist_payload(b"nothing").is_none());
-    }
-
-    #[test]
-    fn accepts_a_matching_profile() {
-        let info = parse(&profile(
-            "2030-01-01T00:00:00Z",
-            "TEAM1234",
-            "com.example.app",
-            "",
-        ));
-        assert_eq!(info.team_id, "TEAM1234");
-        assert_eq!(info.bundle_id, "com.example.app");
-        assert_eq!(info.uuid, "0000-1111");
-        validate(&info, "com.example.app", "TEAM1234", now(), 0).unwrap();
-    }
-
-    #[test]
-    fn rejects_expired_profiles() {
-        let error = inspect(
-            &profile("2020-01-01T00:00:00Z", "TEAM1234", "com.example.app", ""),
-            now(),
-        )
-        .unwrap_err();
-        assert!(error.contains("expired"), "{error}");
-    }
-
-    #[test]
-    fn rejects_profiles_expiring_too_soon() {
-        let info = parse(&profile(
-            "2030-01-01T00:00:00Z",
-            "TEAM1234",
-            "com.example.app",
-            "",
-        ));
-        // 2030-01-01 is 1461 days after the fixed now.
-        let error = validate(&info, "", "", now(), 2000).unwrap_err();
-        assert!(error.contains("required"), "{error}");
-        validate(&info, "", "", now(), 1000).unwrap();
-    }
-
-    #[test]
-    fn rejects_other_bundles_or_teams() {
-        let info = parse(&profile(
-            "2030-01-01T00:00:00Z",
-            "TEAM1234",
-            "com.example.app",
-            "",
-        ));
-        assert!(validate(&info, "com.example.other", "TEAM1234", now(), 0)
-            .unwrap_err()
-            .contains("com.example.other"));
-        assert!(validate(&info, "com.example.app", "OTHERTEAM", now(), 0)
-            .unwrap_err()
-            .contains("OTHERTEAM"));
-    }
-
-    #[test]
-    fn rejects_non_profiles() {
-        assert!(inspect(b"junk", now()).is_err());
-    }
-
     fn with_certificates(certificates: &[&[u8]]) -> Vec<u8> {
         let mut extra = String::from("<key>DeveloperCertificates</key><array>");
         for certificate in certificates {
@@ -460,8 +212,73 @@ mod tests {
     }
 
     #[test]
+    fn extracts_the_plist_payload() {
+        let data = profile("2030-01-01T00:00:00Z", "TEAM1234", "com.example.app", "");
+        let payload = plist_payload(&data).unwrap();
+        assert!(payload.starts_with(b"<?xml"));
+        assert!(payload.ends_with(b"</plist>"));
+        assert!(plist_payload(b"nothing").is_none());
+    }
+
+    #[test]
+    fn accepts_a_matching_profile() {
+        let info = Profile::inspect(
+            &profile("2030-01-01T00:00:00Z", "TEAM1234", "com.example.app", ""),
+            now(),
+        )
+        .unwrap();
+        assert_eq!(info.team_id, "TEAM1234");
+        assert_eq!(info.bundle_id, "com.example.app");
+        assert_eq!(info.uuid, "0000-1111");
+        validate(&info, "com.example.app", "TEAM1234", now(), 0, "app-store").unwrap();
+    }
+
+    #[test]
+    fn rejects_expired_profiles() {
+        let error = Profile::inspect(
+            &profile("2020-01-01T00:00:00Z", "TEAM1234", "com.example.app", ""),
+            now(),
+        )
+        .unwrap_err();
+        assert!(error.contains("expired"), "{error}");
+    }
+
+    #[test]
+    fn rejects_profiles_expiring_too_soon() {
+        let info = Profile::inspect(
+            &profile("2030-01-01T00:00:00Z", "TEAM1234", "com.example.app", ""),
+            now(),
+        )
+        .unwrap();
+        // 2030-01-01 is 1461 days after the fixed now.
+        let error = validate(&info, "", "", now(), 2000, "").unwrap_err();
+        assert!(error.contains("required"), "{error}");
+        validate(&info, "", "", now(), 1000, "").unwrap();
+    }
+
+    #[test]
+    fn rejects_other_bundles_or_teams() {
+        let info = Profile::inspect(
+            &profile("2030-01-01T00:00:00Z", "TEAM1234", "com.example.app", ""),
+            now(),
+        )
+        .unwrap();
+        assert!(validate(&info, "com.example.other", "TEAM1234", now(), 0, "")
+            .unwrap_err()
+            .contains("com.example.other"));
+        assert!(validate(&info, "com.example.app", "OTHERTEAM", now(), 0, "")
+            .unwrap_err()
+            .contains("OTHERTEAM"));
+    }
+
+    #[test]
+    fn rejects_non_profiles() {
+        assert!(Profile::inspect(b"junk", now()).is_err());
+    }
+
+    #[test]
     fn matches_signing_certificates() {
-        let info = parse(&with_certificates(&[b"cert-one", b"cert-two"]));
+        let info = Profile::inspect(&with_certificates(&[b"cert-one", b"cert-two"]), now()).unwrap();
         assert_eq!(info.certificates, vec![b"cert-one".to_vec(), b"cert-two".to_vec()]);
         let matched = match_certificates(&info, &[b"cert-two".to_vec()]).unwrap();
         assert_eq!(matched, vec![fingerprint(b"cert-two")]);
@@ -505,10 +322,11 @@ mod tests {
 
     #[test]
     fn metadata_has_expiry_bundle_and_team() {
-        let info = parse(&with_certificates(&[b"cert-one"]));
-        let value = metadata(&info, &[fingerprint(b"cert-one")]);
+        let info = Profile::inspect(&with_certificates(&[b"cert-one"]), now()).unwrap();
+        let value = info.metadata(&[fingerprint(b"cert-one")]);
         assert_eq!(value["team_id"], "TEAM1234");
         assert_eq!(value["bundle_id"], "com.example.app");
+        assert_eq!(value["platform"], "ios");
         assert_eq!(value["kind"], "app-store");
         assert_eq!(value["uuid"], "0000-1111");
         assert_eq!(value["expiration"], "2030-01-01T00:00:00Z");

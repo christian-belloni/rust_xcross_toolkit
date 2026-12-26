@@ -29,7 +29,10 @@ apple_signing(
     asc_issuer_id = "00000000-0000-0000-0000-000000000000",
     asc_key_id = "TESTKEY123",
     bundle_id = "com.example.app",
-    require = ["application", "app-store"],
+    require = [
+        "application",
+        "app-store",
+    ],
     secrets = "//examples/secret_store/fixtures:all",
     team_id = "TEAM1234",
 )
@@ -44,6 +47,18 @@ apple_signing_config(
 apple_profile(
     name = "appstore_profile",
     kind = "app-store",
+    signing = ":signing_material",
+)
+
+apple_profile(
+    name = "mac_app_store_profile",
+    kind = "mac-app-store",
+    signing = ":signing_material",
+)
+
+apple_profile(
+    name = "mac_direct_profile",
+    kind = "mac-direct",
     signing = ":signing_material",
 )
 

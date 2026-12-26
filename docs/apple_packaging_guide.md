@@ -130,6 +130,31 @@ the hardened runtime.
 
 See [credentials.md](credentials.md) for the certificate sources.
 
+### Provisioning profiles
+
+The toolkit does not embed profiles itself: attach the profile to the
+application rule. From the secret store, `apple_profile` validates it and
+exposes a checked copy for both iOS and macOS:
+
+```starlark
+load("@rust_xcross_toolkit//rust_xcross_toolkit/secret_store:apple.bzl", "apple_profile")
+
+apple_profile(name = "appstore_profile", signing = ":signing", kind = "app-store")
+apple_profile(name = "mac_app_store_profile", signing = ":signing", kind = "mac-app-store")
+
+ios_application(name = "app", ..., provisioning_profile = ":appstore_profile")
+macos_application(name = "desktop", ..., provisioning_profile = ":mac_app_store_profile")
+```
+
+The `kind` names match the profile content: `app-store`, `development` and
+`ad-hoc` for iOS (`.mobileprovision`), `mac-app-store`, `mac-development` and
+`mac-direct` for macOS (`.provisionprofile`). rules_apple embeds the profile
+at the right location (`embedded.mobileprovision` on iOS,
+`Contents/embedded.provisionprofile` on macOS).
+When rules_apple signs an app with an embedded profile it expects a keychain
+identity; hermetic tests can pass `--ios_signing_cert_name=-` to use the ad-hoc
+pseudo-identity.
+
 ## Notarization
 
 ```starlark

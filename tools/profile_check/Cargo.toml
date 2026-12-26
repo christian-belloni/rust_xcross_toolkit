@@ -9,6 +9,7 @@ name = "profile_check"
 path = "src/main.rs"
 
 [dependencies]
+apple_profile = { path = "../apple_profile" }
 keystore-core = "1.0.0"
 keystore-pkcs12 = "1.0.0"
 plist = "1"

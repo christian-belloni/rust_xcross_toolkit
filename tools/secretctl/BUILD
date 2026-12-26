@@ -8,6 +8,7 @@ exports_files([
 
 _DEPS = [
     "@secretctl_crates//aes-gcm",
+    "@secretctl_crates//apple_profile",
     "@secretctl_crates//argon2",
     "@secretctl_crates//base64",
     "@secretctl_crates//hkdf",
@@ -37,7 +38,6 @@ rust_binary(
         "src/credentials.rs",
         "src/crypto.rs",
         "src/main.rs",
-        "src/profile.rs",
         "src/signing.rs",
         "src/tls.rs",
     ],
@@ -55,7 +55,6 @@ rust_test(
         "src/credentials.rs",
         "src/crypto.rs",
         "src/main.rs",
-        "src/profile.rs",
         "src/signing.rs",
         "src/tls.rs",
     ],

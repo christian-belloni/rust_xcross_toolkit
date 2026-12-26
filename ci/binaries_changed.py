@@ -46,6 +46,7 @@ BINARIES = {
     "secretctl": {
         "crate_hub": "secretctl_crates",
         "paths": [
+            "tools/apple_profile",
             "tools/secretctl/Cargo.lock",
             "tools/secretctl/Cargo.toml",
             "tools/secretctl/src",

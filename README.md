@@ -148,7 +148,8 @@ it in that 0600 file for CI). Passwords are read from `SECRETCTL_PASSWORD` or
 | `apple/developer-id-application.p12` / `.password` | Developer ID Application certificate and password |
 | `apple/developer-id-installer.p12` / `.password` | Developer ID Installer certificate and password |
 | `apple/asc-key.p8` | App Store Connect API key |
-| `apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision` | Profiles per kind (`app-store`, `development`, `ad-hoc`) |
+| `apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision` | iOS profiles per kind (`app-store`, `development`, `ad-hoc`) |
+| `apple/profiles/<team-id>/<bundle-id>/mac-app-store.provisionprofile` | macOS profiles per kind (`mac-app-store`, `mac-development`, `mac-direct`) |
 | `apple/profiles/<team-id>/<bundle-id>/app-store.metadata.json` | Expiry, bundle, team and certificate fingerprints of the profile |
 
 ```starlark

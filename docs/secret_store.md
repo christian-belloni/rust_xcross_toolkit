@@ -263,8 +263,18 @@ apple/asc-key.p8
 apple/profiles/<team-id>/<bundle-id>/app-store.mobileprovision
 apple/profiles/<team-id>/<bundle-id>/development.mobileprovision
 apple/profiles/<team-id>/<bundle-id>/ad-hoc.mobileprovision
+apple/profiles/<team-id>/<bundle-id>/mac-app-store.provisionprofile
+apple/profiles/<team-id>/<bundle-id>/mac-development.provisionprofile
+apple/profiles/<team-id>/<bundle-id>/mac-direct.provisionprofile
 apple/profiles/<team-id>/<bundle-id>/<kind>.metadata.json
 ```
+
+iOS profiles use the `.mobileprovision` extension and macOS profiles use
+`.provisionprofile`; the kind names carry the platform (`app-store`,
+`development`, `ad-hoc` for iOS; `mac-app-store`, `mac-development`,
+`mac-direct` for macOS). The profile kind is inferred from the plist payload:
+`get-task-allow` and `ProvisionedDevices` for iOS, and `Platform` plus
+`ProvisionsAllDevices` for macOS (`mac-direct`).
 
 `secretctl apple import --input <file>` validates a profile, infers that name
 from its contents and stores the profile with its metadata JSON.
@@ -282,16 +292,20 @@ apple_signing(name = "signing", bundle_id = "com.example.app", team_id = "TEAM12
 apple_signing_config(name = "installer", signing = ":signing", role = "installer")
 apple_profile(name = "appstore_profile", signing = ":signing", kind = "app-store")
 ios_application(..., provisioning_profile = ":appstore_profile")
+apple_profile(name = "mac_app_store_profile", signing = ":signing", kind = "mac-app-store")
+macos_application(..., provisioning_profile = ":mac_app_store_profile")
 ```
 
 `apple_signing` returns `AppleSigningInfo` plus one provider per available
-profile (`AppStoreProfileInfo`, `DevelopmentProfileInfo`, `AdHocProfileInfo`),
+profile (`AppStoreProfileInfo`, `DevelopmentProfileInfo`, `AdHocProfileInfo`,
+`MacAppStoreProfileInfo`, `MacDevelopmentProfileInfo`, `MacDirectProfileInfo`),
 so consumers require the provider they need and never mention the application.
 The key id and issuer id are not secrets, so they are attributes; the issuer is
 optional (individual App Store Connect keys have none).
 `appstore_credentials_from_signing` turns the same material into store
 credentials, and `apple_profile` validates the profile (expiry, bundle id,
-team id) with `profile_check`, outputting a checked copy. Its `metadata` output
+team id, kind) with `profile_check`, outputting a checked copy with the
+platform's extension. Its `metadata` output
 group holds the expiry/bundle/team/certificate JSON, `min_days` fails the build
 when the profile expires too soon, and `match_certificates` requires the
 profile to contain the application signing certificate. `apple_profile_setup`

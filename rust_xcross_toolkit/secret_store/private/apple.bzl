@@ -1,10 +1,27 @@
 """Implementation of the apple secret conventions."""
 
 load("@rules_apple_codesign//:providers.bzl", _AppleCodesignInfo = "AppleSigningInfo")
-load("//rust_xcross_toolkit/secret_store:providers.bzl", "AdHocProfileInfo", "AppStoreProfileInfo", "AppleSigningInfo", "DevelopmentProfileInfo")
+load("//rust_xcross_toolkit/secret_store:providers.bzl", "AdHocProfileInfo", "AppStoreProfileInfo", "AppleSigningInfo", "DevelopmentProfileInfo", "MacAppStoreProfileInfo", "MacDevelopmentProfileInfo", "MacDirectProfileInfo")
 load("//rust_xcross_toolkit/secret_store/private:find.bzl", "find")
 load("//rust_xcross_toolkit/signing:providers.bzl", "SigningInfo", "signing_info_from_apple")
 load("//rust_xcross_toolkit/store:providers.bzl", "StoreCredentialsInfo")
+
+# Profile kinds by platform; macOS kinds store `.provisionprofile` files.
+_IOS_KINDS = ["app-store", "development", "ad-hoc"]
+_MACOS_KINDS = ["mac-app-store", "mac-development", "mac-direct"]
+_PROFILE_KINDS = _IOS_KINDS + _MACOS_KINDS
+
+_PROFILE_PROVIDERS = {
+    "ad-hoc": AdHocProfileInfo,
+    "app-store": AppStoreProfileInfo,
+    "development": DevelopmentProfileInfo,
+    "mac-app-store": MacAppStoreProfileInfo,
+    "mac-development": MacDevelopmentProfileInfo,
+    "mac-direct": MacDirectProfileInfo,
+}
+
+def _profile_extension(kind):
+    return ".provisionprofile" if kind in _MACOS_KINDS else ".mobileprovision"
 
 # Interactive setup script: ensures a profile is in the secret store.
 _SETUP_SCRIPT = """#!/usr/bin/env bash
@@ -14,7 +31,8 @@ TEAM="@TEAM@"
 TEAM_ID="@TEAM_ID@"
 BUNDLE_ID="@BUNDLE_ID@"
 KIND="@KIND@"
-SECRET="apple/profiles/${TEAM_ID}/${BUNDLE_ID}/${KIND}.mobileprovision"
+EXT="@EXT@"
+SECRET="apple/profiles/${TEAM_ID}/${BUNDLE_ID}/${KIND}${EXT}"
 
 resolve() {
     local rel="$1" base prefix
@@ -35,15 +53,15 @@ PROFILE_CHECK=$(resolve "@PROFILE_CHECK@") || { echo "cannot find profile_check 
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/apple-profile-setup.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-profile="$work/profile.mobileprovision"
+profile="$work/profile${EXT}"
 
 check() {
     if ! "$SECRETCTL" get --team "$TEAM" --secret "$SECRET" --output "$profile" 2>"$work/get.err"; then
         cat "$work/get.err" >&2
         return 1
     fi
-    "$PROFILE_CHECK" --input "$profile" --output "$work/validated.mobileprovision" \\
-        --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID"
+    "$PROFILE_CHECK" --input "$profile" --output "$work/validated${EXT}" \\
+        --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID" --kind "$KIND"
 }
 
 if check; then
@@ -103,6 +121,7 @@ def _apple_profile_setup_impl(ctx):
     content = _SETUP_SCRIPT
     for key, value in {
         "BUNDLE_ID": ctx.attr.bundle_id,
+        "EXT": _profile_extension(ctx.attr.kind),
         "KIND": ctx.attr.kind,
         "PREFIXES": " ".join(seen),
         "PROFILE_CHECK": _runfile_path(ctx, profile_check.executable),
@@ -130,7 +149,7 @@ apple_profile_setup = rule(
         "kind": attr.string(
             default = "app-store",
             doc = "Profile kind to ensure.",
-            values = ["ad-hoc", "app-store", "development"],
+            values = _PROFILE_KINDS,
         ),
         "secretctl": attr.label(
             cfg = "exec",
@@ -180,12 +199,9 @@ def _apple_signing_impl(ctx):
         "asc-key": bool(find(files, "apple/asc-key.p8")),
         "installer": bool(find(files, "apple/developer-id-installer.p12")),
     }
-    for provider, kind in [
-        (AppStoreProfileInfo, "app-store"),
-        (DevelopmentProfileInfo, "development"),
-        (AdHocProfileInfo, "ad-hoc"),
-    ]:
-        profile = find(files, profiles + "/" + kind + ".mobileprovision")
+    for kind in _PROFILE_KINDS:
+        provider = _PROFILE_PROVIDERS[kind]
+        profile = find(files, profiles + "/" + kind + _profile_extension(kind))
         available[kind] = bool(profile)
         if profile:
             providers.append(provider(profile = profile))
@@ -217,7 +233,7 @@ apple_signing = rule(
             mandatory = True,
         ),
         "require": attr.string_list(
-            doc = "Material that must be present: application, installer, asc-key, app-store, development or ad-hoc.",
+            doc = "Material that must be present: application, installer, asc-key, app-store, development, ad-hoc, mac-app-store, mac-development or mac-direct.",
         ),
         "secrets": attr.label(
             doc = "Target whose files follow the secret conventions, e.g. the generated repository's :secrets filegroup.",
@@ -233,11 +249,7 @@ apple_signing = rule(
 
 def _apple_profile_impl(ctx):
     signing = ctx.attr.signing[AppleSigningInfo]
-    provider = {
-        "ad-hoc": AdHocProfileInfo,
-        "app-store": AppStoreProfileInfo,
-        "development": DevelopmentProfileInfo,
-    }[ctx.attr.kind]
+    provider = _PROFILE_PROVIDERS[ctx.attr.kind]
     if provider not in ctx.attr.signing:
         fail("apple_profile '%s': %s has no %s profile" % (
             ctx.label.name,
@@ -250,7 +262,7 @@ def _apple_profile_impl(ctx):
     # bundle/team fails here instead of during signing. The metadata JSON
     # (expiry, bundle, team, certificates) is available as the "metadata"
     # output group.
-    out = ctx.actions.declare_file(ctx.label.name + ".mobileprovision")
+    out = ctx.actions.declare_file(ctx.label.name + _profile_extension(ctx.attr.kind))
     metadata = ctx.actions.declare_file(ctx.label.name + ".metadata.json")
     args = ctx.actions.args()
     args.add("--input", profile)
@@ -258,6 +270,7 @@ def _apple_profile_impl(ctx):
     args.add("--metadata", metadata)
     args.add("--bundle-id", signing.bundle_id)
     args.add("--team-id", signing.team_id)
+    args.add("--kind", ctx.attr.kind)
     if ctx.attr.min_days:
         args.add("--min-days", ctx.attr.min_days)
     inputs = [profile]
@@ -294,7 +307,7 @@ apple_profile = rule(
         "kind": attr.string(
             default = "app-store",
             doc = "Profile kind to expose.",
-            values = ["ad-hoc", "app-store", "development"],
+            values = _PROFILE_KINDS,
         ),
         "match_certificates": attr.bool(
             doc = "Require the profile to contain the application signing certificate.",

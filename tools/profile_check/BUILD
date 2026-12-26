@@ -7,6 +7,7 @@ exports_files([
 ])
 
 _DEPS = [
+    "@profile_check_crates//apple_profile",
     "@profile_check_crates//keystore-core",
     "@profile_check_crates//keystore-pkcs12",
     "@profile_check_crates//plist",

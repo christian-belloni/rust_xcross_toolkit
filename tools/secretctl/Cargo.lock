@@ -99,6 +99,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "apple_profile"
+version = "0.0.0"
+dependencies = [
+ "plist",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2283,6 +2292,7 @@ name = "secretctl"
 version = "0.0.0"
 dependencies = [
  "aes-gcm 0.11.1",
+ "apple_profile",
  "argon2 0.6.0",
  "base64",
  "hkdf",
