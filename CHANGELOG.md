@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.3 (2026-12-26)
+
+- The macOS release binaries (`aarch64-apple-darwin`, `x86_64-apple-darwin`) are cross-compiled on Linux with the hermetic LLVM toolchain and macOS SDK (`.bazelrc` `cross_macos` config); the release workflow no longer uses macOS runners
+- Documented cross-compiling to macOS from Linux in `docs/toolchains.md`
+
 ## 2.0.2 (2026-12-26)
 
 - First-class macOS provisioning profile support: `MacAppStoreProfileInfo`, `MacDevelopmentProfileInfo` and `MacDirectProfileInfo` providers; `apple_signing`, `apple_profile` and `apple_profile_setup` accept the `mac-app-store`, `mac-development` and `mac-direct` kinds and the `.provisionprofile` extension
