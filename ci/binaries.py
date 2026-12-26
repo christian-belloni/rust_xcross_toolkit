@@ -52,13 +52,24 @@ TOOLS = {
 # Runner jobs and the targets each one builds (sequentially).
 PLATFORMS = [
     {
-        "name": "macos-arm64",
-        "os": "macos-latest",
+        # Cross-compiled on Linux with the hermetic LLVM toolchain and macOS
+        # SDK: hosted macOS runners are scarce and get cancelled at 15 minutes.
+        "name": "macos",
+        "os": "ubuntu-latest",
         "targets": [
-            {"triple": "aarch64-apple-darwin", "platform": ""},
+            {
+                "triple": "aarch64-apple-darwin",
+                "platform": (
+                    "--platforms=@build_bazel_apple_support//platforms:macos_arm64 "
+                    "--config=cross_macos"
+                ),
+            },
             {
                 "triple": "x86_64-apple-darwin",
-                "platform": "--platforms=@build_bazel_apple_support//platforms:macos_x86_64",
+                "platform": (
+                    "--platforms=@build_bazel_apple_support//platforms:macos_x86_64 "
+                    "--config=cross_macos"
+                ),
             },
         ],
     },

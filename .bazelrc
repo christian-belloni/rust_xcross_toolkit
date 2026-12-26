@@ -31,6 +31,14 @@ build:macos --strategy=MacosDmg=local
 common --repo_env=ACCEPTED_ANDROID_SDK_LICENSE_VERSION=37.0
 common --repo_env=ACCEPTED_ANDROID_NDK_LICENSE_VERSION=r29
 
+# Cross-compile to macOS with the hermetic LLVM toolchain and macOS SDK
+# (used for the macOS release binaries built on Linux). The Security framework
+# is needed by the keyring crate of secretctl.
+build:cross_macos --extra_toolchains=@llvm//toolchain:all
+build:cross_macos --@rules_rust//rust/settings:experimental_use_cc_common_link=True
+build:cross_macos --linkopt=-framework
+build:cross_macos --linkopt=Security
+
 # rules_rs Windows Rust toolchains need the LLVM Windows ABI constraint on the host.
 common:windows --host_platform=//platforms:local_windows_gnullvm
 common:windows --extra_toolchains=@llvm//toolchain:all

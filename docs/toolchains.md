@@ -165,6 +165,28 @@ build:remote --action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Develop
 `ci/remote_execution_check.py` fails when a rule action inherits the shell
 environment (`use_default_shell_env`) without being marked `no-remote`.
 
+## Cross-compiling to macOS from Linux
+
+The Rust helper tools can be built for `aarch64-apple-darwin` and
+`x86_64-apple-darwin` on a Linux host (this is how the macOS release binaries
+are built). The `.bazelrc` `cross_macos` config selects the hermetic LLVM
+toolchain with its macOS SDK, rules_rs's `cc_common.link` integration, and the
+`Security` framework used by `secretctl`'s keyring crate:
+
+```sh
+bazel build -c opt //tools/secretctl:secretctl \
+  --platforms=@build_bazel_apple_support//platforms:macos_arm64 \
+  --config=cross_macos
+```
+
+`//tools/notary:notary --platforms=@build_bazel_apple_support//platforms:macos_x86_64
+--config=cross_macos` builds the Intel binary the same way. `llvm` is a dev
+dependency of this module; a downstream module cross-compiling needs to add
+`bazel_dep(name = "llvm", version = "0.8.28")` itself.
+
+rules_apple targets (`macos_application`, `ios_application`, Swift) still
+need a macOS host and Xcode; only the Rust tools are cross-compiled.
+
 ## Troubleshooting
 
 - **"No matching toolchain found"**: `register_toolchains(...)` is missing, or
