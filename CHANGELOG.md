@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.4 (2026-12-26)
+
+- `SECRETCTL_TLS_ROOTS=platform` (alias `system`) makes `secretctl` use the operating system trust store for the secret server (macOS Keychain, Windows certificate store, Linux system certificates); `ASC_TLS_ROOTS=platform` does the same for App Store Connect
+- Default roots remain the built-in Mozilla WebPKI certificates; a pinned `SECRETCTL_CA_CERT` / `ASC_CA_CERT` takes precedence
+- Enabled ureq's `platform-verifier` feature and documented the option
+
 ## 2.0.3 (2026-12-26)
 
 - The macOS release binaries (`aarch64-apple-darwin`, `x86_64-apple-darwin`) are cross-compiled on Linux with the hermetic LLVM toolchain and macOS SDK (`.bazelrc` `cross_macos` config); the release workflow no longer uses macOS runners
